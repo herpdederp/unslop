@@ -4,7 +4,7 @@
 The "Anti-slop line" is a design note for a pre-pilot process that controls how agent-written changes merge into one TypeScript repository. It rests on three rules: deterministic checks govern the merge, authorship is separated from verification, and autonomy (levels L0 to L2) is earned from observed decisions. It is a design only. No component exists and none of its acceptance tests (T1–T12) has run.
 
 ## Where things are
-- Current note: `C:\Users\Stanchion\unslop\anti_slop_line_design_note_v0_4_9.md` (12 December 2026). The folder is not a git repository yet and holds only the note and this handoff.
+- Current note: `C:\Users\Stanchion\unslop\anti_slop_line_design_note_v0_4_9.md` (12 December 2026). The folder is a git repository (branch `main`, remote `origin` at `https://github.com/herpdederp/unslop`) and holds only the note and this handoff.
 - History: `C:\Users\Stanchion\Downloads` holds earlier versions (`anti_slop_line_design_note_v<ver>.md`) and reviews (`anti_slop_line_review_v<ver>.md`). The two that matter are the v0.4.8 note and the v0.4.8 review. There is no v0.4.7 file.
 
 ## What happened in the last session
@@ -50,7 +50,7 @@ The author is least sure of these parts, all new in v0.4.9:
 - Decisions recorded in the revision history were settled in earlier rounds. Reopen one only if you find a concrete flaw.
 - If you edit the note, change only what a finding requires and leave other text identical. Add a "Changes since" table and a revision-history entry for the new version.
 - Match the note's style: short declarative sentences, no em dashes, typographic apostrophes, `·` separators and `§` references.
-- Do not run `git init`, commit or publish anything without asking the owner.
+- Do not commit, push or publish anything without asking the owner.
 
 ## What to return
 Save the review as `anti_slop_line_review_v0_4_9.md` beside the note. Follow the earlier reviews' layout: a one-paragraph verdict, a table of what to resolve and when, numbered findings in severity order with line references and a proposed change and test for each, then numerical checks, source checks and scope. Mark what you verified directly apart from what you inferred, and say what you could not check.
