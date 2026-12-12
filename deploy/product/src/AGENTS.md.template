@@ -1,0 +1,5 @@
+# Source boundaries
+
+Domain modules do not import UI modules. The current rules are in `.git/line/edit.json`. Keep runtime registration in its original order. Avoid suppressing diagnostics or replacing a precise type with `any`.
+
+For money calculations, pass integer cents between modules. Filter calendar days from the start of the first UTC day up to, and excluding, the start of the following day. Use the existing query when the assignment calls for streaming. Keep rejected options in the spec.

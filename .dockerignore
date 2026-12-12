@@ -1,0 +1,11 @@
+*
+!package*.json
+!tsconfig.json
+!src/
+!src/**
+!deploy/
+deploy/*
+!deploy/worker/
+!deploy/worker/**
+!deploy/builder/
+!deploy/builder/**

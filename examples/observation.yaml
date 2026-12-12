@@ -1,0 +1,21 @@
+# Synthetic measurements only. All dates use UTC epoch milliseconds.
+action: observe
+observation:
+  id: C-example
+  spec: SD-PROBE-ADD
+  created: 1893456000000
+  classes: [docs]
+  modules: [src]
+  surfaceGrowth: 0
+  evidence: "1111111111111111111111111111111111111111111111111111111111111111"
+  attempts:
+    - { id: original, model: fixture, prompt: v1, tokens: 3200, human: 15, ci: 2, bounced: true }
+    - { id: retry, model: fixture, prompt: v1, tokens: 2700, human: 10, ci: 2, bounced: false }
+  reviewed: true
+  intervention: false
+  escaped: false
+  resolution:
+    kind: released
+    at: 1893542400000
+    sha: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  rework: null

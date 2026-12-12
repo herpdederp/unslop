@@ -1,0 +1,13 @@
+# Illustration only. Replace both UTC epoch millisecond values before registration.
+action: cohort
+reviewer: "20"
+classes: [docs, D1, fix]
+from: 1893456000000
+until: 1924991999999
+every: 10
+n: 14
+floor: 0.8
+uncertainty: exact
+retest: none
+voids: replace
+placement: random-per-block

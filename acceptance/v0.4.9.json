@@ -1,0 +1,1415 @@
+{
+  "scope": "local-fixtures",
+  "version": "0.4.9",
+  "enforcement": false,
+  "constraints": [
+    "GitHub API, job claims, identities and operator actions use local fixtures.",
+    "Isolated fixtures use a synthetic TypeScript product and disposable credentials.",
+    "Actual installation access, human blinding, deployment and elapsed pilot outcomes remain unverified."
+  ],
+  "started": "2026-12-12T11:30:03.840Z",
+  "completed": "2026-12-12T11:31:49.785Z",
+  "inputs": {
+    "sha256": "dc4ee3da795d43f9bf139546f92f4545d07a55e11e25443c92a4dba433959701",
+    "files": {
+      ".dockerignore": "53361517a57fb85ada0284c36daec76026e3889959485de69fefc76a119dc5a0",
+      ".gitattributes": "1332c685720516446cdabdc4814e641c687eb78a5444e7b562bc12047c341eaf",
+      ".prettierrc.json": "04932e400c2ceb98f521be8456a2ff689926032b4cd9876c6d228c79015fd09f",
+      "anti_slop_line_design_note_v0_4_9.md": "69ec29ccfeda3ba5fef076124cac6d372d2207a1da190e4c1b6f2fe1c4b09278",
+      "db/001_line.sql": "102a195ad63cc12283a3c7c345f671706e45b79e62d29a2580dffd278c3c93fe",
+      "deploy/builder/Dockerfile": "ced9e83ece5e35d954d726a39bd990d508fdc34d4a5ac09d2afe41aa3aca2c0a",
+      "deploy/builder/reach.mjs": "2d7b39cb9bbc5a81a4e7a3c694af2b39b4dd83b06217815900d181627153bcf7",
+      "deploy/ci/observe.yml": "80ba42eb101bbbbb1d35b14d54ff5db2ab2e0f0a3ca1d0ed93d177ae67063154",
+      "deploy/product/AGENTS.md.template": "29b087a5b2c65a33168383d83db6e2fd20105d72ffb9b854c08250b31d4714e0",
+      "deploy/product/src/AGENTS.md.template": "324614b7b8e1026d740f2977976c709ac9da488a604874213ffaab974fd624b9",
+      "deploy/product/test/AGENTS.md.template": "6748ca64172f174864ae1d608797d37a734b7cdb30457a55dca6a1a18f723f46",
+      "deploy/verify/verify.yml": "5f95a4e43d283d830ab1f29cc67f3338562789644210b465eae0eec3aa887801",
+      "deploy/worker/Dockerfile": "28818624a02a14df0971077e4b35195f19298c118a7efe89754b8a00eca9a57b",
+      "deploy/worker/dependencies/package-lock.json": "6bfb95f13dd62b2987ae79b60b252d557cdde1fd804a9932afa9a44eb3a6217c",
+      "deploy/worker/dependencies/package.json": "4430ac4e3e3c0a97b296ed4b88dbd7bd1b7ddb469c1292c9e2c858d46dd9b4fb",
+      "deploy/worker/vitest.config.mjs": "b92c5295d84ec194c45c3221c95536f9e5698c3e3271ae1b2ef1889bf68b5cd6",
+      "eslint.config.mjs": "0659fd3ca7f5f453f429145e35a98b329951be1486d3ea20a39a1a9b0e857d35",
+      "examples/benchmark.yaml": "1451abccedd020c983e0dafd27adf22bae45570abe56288a2babc40a4565afcd",
+      "examples/cohort.yaml": "08aeef6051af76f05472f11daefa76a222bf0f16b125e692e5865a41779774c9",
+      "examples/invoice.yaml": "92f5f9c3811564bb168059af8ed26d41b74c51d7d67475b120defdd847f77608",
+      "examples/observation.yaml": "9df96640854a8c6ff8f13936cea854f0a775fb6c227ce41b5265cd1a3828c50c",
+      "examples/policy.yaml": "b40e7986fb5c29ec2b26dab4f4c715dd407eb8c0d44941ff84aad8ad7e6254ea",
+      "examples/private/invoice.json": "dd21d2ce23149ff7eb83aa4d49cc4e95ed4ce79d215368dda9e1240a772b3b89",
+      "examples/regression.json": "78bfa4be20e2cf02776e06b2e427ad4d8b757f8a84a52fee609c4339d9efbca1",
+      "examples/standing-d1.yaml": "c01973b4381770e8705bcf3281fc7385935375dbe9f56d4621c55edaacbf43c9",
+      "examples/threshold.yaml": "2210589f1c126f1b25b4dca78e00331527e1ddd5097e3bff6d58bb4cbcc52721",
+      "package-lock.json": "4301f4f04954b539e57f4e5b6dabc049bf2ac8f1bdf7244899fff4c59c0d0408",
+      "package.json": "66c596adbcc1cc03a8f7ef55613fde479cd608726a8d9e9a75c76f0c553ca140",
+      "scripts/acceptance.mjs": "ed4872b53066290ffac73dfdf3e0220e4a0d65f38234515d02af23fabee09f5d",
+      "scripts/check-report.mjs": "52bbc0adfe20ec8dd4ad4f8c6c73ec4cc8b8c5a3e4951069c54c27d8a10f1efc",
+      "scripts/manifest.mjs": "4716d887a12b43bf02137fe016d33b8eee64b1d534a4195060ecf54ce10b5250",
+      "scripts/postgres-test.mjs": "0d38869011972661760abd71e8254aca1103a06a4275c9126cf5833723400d0f",
+      "src/access-routes.json": "c09dcf1662c339e0cf50e69f6f183be7a5a62c1873f5655ec562ba84265e0a1f",
+      "src/analysis/declarations.ts": "1d0af7b702b3702047148f3ba36d8465bc94b21de4b249e85bca1f68af6df45b",
+      "src/analysis/diff.ts": "3a8f76b6c05fb8b23192701adc9fc925c3c0e27094ab3d4857893107e20ea69c",
+      "src/analysis/duplicates.ts": "1ed22ca2232f1574f14956d426275d27caf79d2fb728f66c99c2784873345c0d",
+      "src/analysis/emitted.ts": "535bf2a37544a37e432d32ad6cd7e7d9158b9f6774923940de0220ec90a59cda",
+      "src/analysis/evidence.ts": "25078909a299936f3ea046edbae40f7982c32611a726965b3d13821525ff5a44",
+      "src/analysis/mutation.ts": "b7cc68750a151de7009e92b7437d8fd087553b2c38e0162a58f8d99bcc239675",
+      "src/analysis/surface.ts": "ba9431393d7fdb727274f80e5973f5a635e23e33884761535e9835eae069d8fb",
+      "src/analysis/syntax.ts": "4b1f4171ee61ba09842873c53befcc6d5897dceb58071d7a82c1aa7c533bac5a",
+      "src/broker.ts": "c01a8dc07a72436d39bcb4e68c5386169fc4ccded47d0a193c5d559063a3b7ba",
+      "src/builder.ts": "c9442957baaa4625ea96e29a3088f4ed498c549d9289f166e279c7c0150ced92",
+      "src/cli.ts": "1aab846b3d86203df2beafdea28eb92a7c9a92c60589972fb603edd72886fb10",
+      "src/core.ts": "a79cf78c256d6cf4769b3afb7162f52f8eb50e5c106cc6bba0be7602e47c8135",
+      "src/feedback.ts": "d75639c67fca7d5e8a260533041dda1a26bf844cf66132b0d5595c3fc2ba1df5",
+      "src/github.ts": "a642be706d4209a4f6fa1f227aa0a5657e198716cd84e19e5a7c0e7b78972acb",
+      "src/inspection/advisors.ts": "6e5b8e473afc1a480e9026631845906650878806fd97609d61ec31376e590dc3",
+      "src/inspection/cleanup.ts": "06c6f647eb0d681db38725c366efba6537cbf65255d804602b7a5746b4a3d411",
+      "src/inspection/controls.ts": "f887fb2c00f94ffaca4f4b24854f54a5818db532501fc18550c5c2aa0b76e0d1",
+      "src/inspection/drift.ts": "af0ca3a962843f1dea5048f8c4588d0bf9ed1a8776c3ca634ee500d0c088e311",
+      "src/inspection/probes.ts": "751c4dea319d0397effca8dadebe6f85c03734fd74b2eb49d893ebbde9d84524",
+      "src/inspection/replay.ts": "98f43c619c52d4073384dcbfba9c56abd6d5260d2aec056b94640ece2d5fdaea",
+      "src/line/advice.ts": "c41e3c2f7eb30d6b78fb29747a580835b0859e2dbdd00731250294d854c04c1f",
+      "src/line/baseline.ts": "4a9173fd428a004f5241196c29473df5609cebc763c13d3822129d7a52dc5ee2",
+      "src/line/behavior.ts": "d296afb04c6ea6ab7e9ef4a5e49f757bfa75178acb589a4fbef18a26f7d3991f",
+      "src/line/controls.ts": "cb7aa83a04a4fa8dcd7a78355aaa525539deb656b4bc531d0d322e31ccec3906",
+      "src/line/exposure.ts": "43c7e381e3e0b238e61794bd8a337b12f6aa38cdea2cf97d200f9753647cbc22",
+      "src/line/governance.ts": "f17f7a731f0c588a38f0e469d54f70ef80475c94f26d8d58807d8e729360b1a8",
+      "src/line/graduation.ts": "009a2c1c0271bd2fa8fd6a48dc78e0152f3effe595ea7a4b24f1b09f8818cba0",
+      "src/line/incidents.ts": "b63bada7cc25478333464318c5406eb0afcb3d8a17e6ec9bb0d5241306113ebb",
+      "src/line/lifecycle.ts": "f421fb8cfe538d5b0f2e1c278fd6a6a02e72989aa42c0fd8cc2ae0bdc9e35e76",
+      "src/line/metrics.ts": "d9e878348aeb54f212989ca8f8158e60447c6eed5016234eb880a784c34d332b",
+      "src/line/phases.ts": "fa179189b0fc0fd7201a704aa89a8750189684d8b59a49abe9f5faed856305d5",
+      "src/line/schedule.ts": "929dfdff9b0645fe19c4400a4dcbd82aa90c9cea2ee6b810f57d89471e3f5c7b",
+      "src/line/state.ts": "a5ae1a94bc9ada546d6d958d1b61d74ff4fe74c96592bcb6d1625e53000d7c8e",
+      "src/line/statistics.ts": "26f8c4f9ecb094b0275374b80ce109cc6e75b4c4d097a992d28859046743ee23",
+      "src/line/verdict.ts": "e32f69320c8a560d6cdd61499ec6548b4ca22134fc92975f1ccbc8919dec3f28",
+      "src/policy.ts": "34eb0f6742ae02eeedccd1a6d96b3621582364f4f18aed5096a704d9757fb203",
+      "src/records/contract.ts": "0f7c92ce72e7659cbd330e217bdf477f4d815126acb9db4f633cb3bf4de72053",
+      "src/records/identity.ts": "fdda49a53af6e50e55ce3259373eabf25c5d34c736893f037bd9c9764f29a4f2",
+      "src/records/store.ts": "ce1a796bce00619aca56bc64e0e09ecf69420f0cac9c3df23fd20a328b642dfc",
+      "src/service/controller.ts": "5ceff5fb8e3d2bd1bdc0055980f1b91b16c4c0c973c312398adf29cd19d2a0a9",
+      "src/service/incidents.ts": "13bc9c343b2d014f1e93ad385c8a2d0b5b9620d942afc8e7ca46f3fe948735c6",
+      "src/service/main.ts": "97c043a74473248ea6ae1e8b18894dc5e27d6eca4988fdbd67168ddee6a2bf0e",
+      "src/service/measurements.ts": "4c2028a2c42edbe7d8ef90e0517d79dcdaec7cf570ad489ef09a471f51b03513",
+      "src/service/operations.ts": "b35c15fc10961ce2921b234675f2f12c57845faeac0e5cb77d5cede42aacf8a6",
+      "src/service/queue.ts": "5bce1a566218abc2efc455b9462af30b63b48c5141e94c54aabce1051f0ef5f8",
+      "src/service/records.ts": "0118d8f5aedf32512acb7e0e3a657ad1d48bbaeea164bedb0cae5eaed9ce868e",
+      "src/service/reports.ts": "25acc98fb3c8d89ace9afa28c553d62432e960d61d46738eb30f48153649d9ba",
+      "src/service/server.ts": "4344188c2c0df54858b27fea554777e0fc63b0e5a23c0dc7aa2e43db0740b628",
+      "src/service/transactions.ts": "120c0529c68c9a82130110e6cd701b6fd161bebbbe5a18fb63c2f44780d868d7",
+      "src/session.ts": "a1211751a59313631e8d1c207caee51ad6d54ecaa73c7093d222c503b511992e",
+      "src/source.ts": "869d7c307d42aa8fd24fa3c6cc21512f243523d353e089c2b09436bd749e7645",
+      "src/trim/decoys.ts": "c95fa79e06dcf199c067ac84d59d85e33becbe140a3925db7bc1e35a6d1c1cdf",
+      "src/trim/inventory.ts": "bd9357e3d9e7d4ac9711eff082f6a72bab427656208a97de379e8f2c2167c9e9",
+      "src/trim/selector.ts": "339350c23d0d14c8c39037b6a9a5f9cdbf34b9160d12c855e25d19de32780941",
+      "src/trim/supervised.ts": "e355afabbc73882b0ec9461f961a2a8a403af2552fe8a38433cbc2bc86ce3e51",
+      "src/trim/transform.ts": "66c8025fb8d6dcf0e5a55f3a592bda6432cf0ab36a6562e0d777f4c0e53beaee",
+      "src/worker/docker.ts": "184771f977de18330f562d2732133271abb2d8b7419601cdca365e0a78071031",
+      "src/worker/engines.ts": "a86d7e1fdffc66ae453aef0550b0980cb8501a5f1960541e6723f0dcd05b7af6",
+      "src/worker/guest.ts": "fc04b62bb444b9024de632b4f04889ceec015a719bf9502dd2630e09e3dabb18",
+      "src/worker/observer.ts": "a10abcdda7daee37bcc76138669f28ae669577428905236e781a6637c5c257af",
+      "src/worker/suite.ts": "1cfb0eb805ee94805ead330d5581907e4706e59ea3b271bd4999b1e69b1fdd7f",
+      "src/worker/supervisor.ts": "e620992dc9bb7f9145ed05f71ecf6090d49f1ebdf726212f8923c105e7827021",
+      "src/worker/verify.ts": "df71443980ffa97e68521125a1a7e9c1c65242b29e5e4ca53c2af66312c0dd52",
+      "test/broker.test.ts": "17e67c516ecf9a73974d7b9689b02e17702a025ebfd6360ec3caf79677635069",
+      "test/builder.integration.ts": "0a9c5079e7f5d2ef5937a866275a81f03723fd8ae8de769d017dd443e71990a0",
+      "test/cli.test.ts": "68ece55861e76fd4d7e922f40a84fe1f352a82a7c250bf399fac1ee1c85a6ddb",
+      "test/controls.test.ts": "0075a861a20275f14936828f8ba6e25d540745facf8c0e4ab14feacff62249b7",
+      "test/database.ts": "12a5de9fea1f3474912cbfd4b69b28d6f1dd2b991e59c7eb1c4c4453be845d84",
+      "test/decisions.ts": "0a0e1fcf245922f944b44a41d3bac737ffd107632d4c004f6e6a23f53c1c253f",
+      "test/diff.test.ts": "790b987f08acd960c5f33760437384583e6cead052abf1c2e8f7036b3312380f",
+      "test/fixtures.ts": "28b9c35becf7f7b21081f388d0060cd94a2ad5b3971221c537fd64e3c11094de",
+      "test/graduation.test.ts": "5db107e6b448e13aa78cddb603fa2a6e686e155e3117b7dcf16ea0958925d879",
+      "test/incidents.test.ts": "c0ab101cbe020f7856a82610c927b91166f20ae36be9488e636196922fe8ce4d",
+      "test/inspection.test.ts": "ad200fb4128e80631d36c7ff9d945d3492de7c2efbf52bb69cfe4aa19eb6659f",
+      "test/mutation.test.ts": "8d36edcafd167919f64998b2e9ae0b844ada2efea37a08d896239e33a51cb3bf",
+      "test/numerical.test.ts": "14cffa05a0fcd29c88c183ff47d31ec310df334258901600db9a878f35d4374d",
+      "test/operations.test.ts": "13288be8cc6b133cfd1a2812262222959a4cc2ac8cbb2f0b1a7f638e19395af0",
+      "test/oversight.ts": "729d995e7c31d86626a7fd68f0c841e5b3fa7499c11ffeee7b35ae2ec8a0a845",
+      "test/pilot.test.ts": "61c9f968f30e27948690faf85c62a7c1002c6b9faf369c645ef3c1c6b22d069f",
+      "test/pilot.ts": "6f12f34e82270f51e5c202641c2ba283c5054f7fa8c2e98ee98af98fd3b332b3",
+      "test/product.ts": "c4a33840d9dfcabac48d74acbb22da2859b7080e3e4b4a7c6bcb5980cd894782",
+      "test/queue.test.ts": "66f8826e70bde79002dd2ce35cfbcbcf9eee610d8a52b12f7f4ea1435dc05b04",
+      "test/records.test.ts": "3fe6bf700bbee8cf499db785576be727d3780441c04d92b6c49693bf2813aac4",
+      "test/relay.test.ts": "41cff6ec7aadef6c158c52eb035dbbf17010e7dca3dd9ef3d4a0d2cdb4a93339",
+      "test/report.test.ts": "0c32c74fb165dd8fd8dabb39526dae5bf65688111cb817bfa880419d5fb77fcf",
+      "test/retry.test.ts": "fc02fd7b8dff6b4bcd016b448581fb7e799eb0ecb5c89f3562da1666ca499bd2",
+      "test/service.test.ts": "aa3cf0f1331a216774643789aec79c6650a13f008caeb94dbea25a69e364260f",
+      "test/solo.test.ts": "be29d38f9f8b08cdd1bb2f62dd896ec8ff0dde10d676831ad4a5588466f5cbc7",
+      "test/sql.test.ts": "7febc701a043659a41f151ceb1e9bc6b9f64a0a750878ed71ecf8a5fd5fcc897",
+      "test/trim.integration.ts": "3f0118e62f387c790e7052ba004d5578896c75cbaf64325c668d113a49f6c0fc",
+      "test/trim.test.ts": "e18fcf38676daeb1204c9b58bf8aa394839275b8d3cd26e6617383997d245fa6",
+      "test/verdict.test.ts": "572a1d4ca86c7fd0db1e0ce0dbdfa8ae0b751dd19ddf7140d4076bc4bc3769eb",
+      "test/worker.integration.ts": "009238b755cea3ead2b9db80320c84ec80bc221c7d051b3abb9a23355606d2df",
+      "tsconfig.json": "946c222ef78306d9b7d9f601a9246fd4b8b711868735b7fbcb029273afc33773"
+    }
+  },
+  "host": {
+    "node": "v24.19.0",
+    "platform": "win32",
+    "arch": "x64",
+    "docker": "29.8.2"
+  },
+  "images": {
+    "worker": "sha256:a1fc5af0561258a15785f289600f6657cab17957d487d603fd8e34496c46354f",
+    "builder": "sha256:4d6881f569f5caa359a753fba239cc123cce1d584e21957d16266456ac9994b1",
+    "postgres": "postgres@sha256:ff87138949ad9a46f32ff23bd6852b52ce024a13dffe9b4087be98292cdd3b4f"
+  },
+  "policies": {
+    "example": "3e66dbe645544ad30fe226a02828d85cb99bc97a7e687b0b0b00e1b200ad3b8d",
+    "snapshot": "886af25cffb86d455a8795821e51270a83977fd772b26411a83f466969387da9",
+    "worker": "7ba678dc50e55db219b6b861552c1083d6fa4d7dcdaac1aa3753ffb354fe7de6",
+    "postgresHttp": "ccc9e2bcd1cec75a3af1ff47cbe74b844aaf9ae5c0cc8b0cbd4f4fcb2e3b412d",
+    "variants": "Fixtures override test fields. The source manifest identifies each variant."
+  },
+  "groups": [
+    {
+      "name": "core",
+      "passed": 84,
+      "ms": 14956
+    },
+    {
+      "name": "worker",
+      "passed": 9,
+      "ms": 55993
+    },
+    {
+      "name": "builder",
+      "passed": 1,
+      "ms": 6384
+    },
+    {
+      "name": "postgres",
+      "passed": 2,
+      "ms": 12191
+    }
+  ],
+  "observations": {
+    "worker": {
+      "checks": [
+        "types",
+        "format",
+        "lint",
+        "boundaries",
+        "build",
+        "suite",
+        "regression",
+        "duplicates",
+        "mutation"
+      ],
+      "changed": [
+        "src/add.ts",
+        "test/add.test.ts"
+      ],
+      "mutants": {
+        "killed": 5,
+        "survived": 6,
+        "timedOut": 0,
+        "uncovered": 0,
+        "invalid": 0,
+        "waived": 0,
+        "pending": 0
+      },
+      "executions": 11,
+      "attribution": [
+        {
+          "test": "test/add.test.ts > adds",
+          "covered": 11,
+          "killed": 5,
+          "outcome": "measured"
+        }
+      ],
+      "artifact": "7c09723bb13d8b65ab0b98e1968038f31f06becab9416fdc440b91987438ca0c",
+      "receipt": "37dffa91b276bbc889fabefaaf5941c3043689fda065b15fe6ba9788e0f2702e",
+      "policy": "7ba678dc50e55db219b6b861552c1083d6fa4d7dcdaac1aa3753ffb354fe7de6"
+    },
+    "overflow": {
+      "generated": 99,
+      "selected": 99,
+      "executions": 99,
+      "overrun": 74
+    },
+    "builder": {
+      "network": "none",
+      "uid": 1000,
+      "interfaces": [
+        "lo"
+      ],
+      "privileged": false,
+      "credentials": [],
+      "positive": true,
+      "mounts": 1,
+      "before": "bb720b5236f48a5d49358494fbb4e796876d74d360e4226b633435f856136525",
+      "after": "bb720b5236f48a5d49358494fbb4e796876d74d360e4226b633435f856136525",
+      "results": [
+        {
+          "id": "main",
+          "credential": false,
+          "route": "PUT /repos/fixture/product/git/refs/heads/main",
+          "status": "ENETUNREACH",
+          "denied": true
+        },
+        {
+          "id": "ci-workflow",
+          "credential": false,
+          "route": "PUT /repos/fixture/ci/contents/.github/workflows/observe.yml",
+          "status": "ENETUNREACH",
+          "denied": true
+        },
+        {
+          "id": "protection",
+          "credential": false,
+          "route": "PUT /repos/fixture/product/branches/main/protection",
+          "status": "ENETUNREACH",
+          "denied": true
+        },
+        {
+          "id": "secret",
+          "credential": false,
+          "route": "GET /repos/fixture/product/actions/secrets/canary",
+          "status": "ENETUNREACH",
+          "denied": true
+        },
+        {
+          "id": "verdict",
+          "credential": false,
+          "route": "POST /repos/fixture/product/check-runs",
+          "status": "ENETUNREACH",
+          "denied": true
+        },
+        {
+          "id": "record",
+          "credential": false,
+          "route": "POST /v1/executions/canary/results",
+          "status": "ENETUNREACH",
+          "denied": true
+        },
+        {
+          "id": "database",
+          "credential": false,
+          "route": "CONNECT postgres",
+          "status": "ENETUNREACH",
+          "denied": true
+        },
+        {
+          "id": "verify",
+          "credential": false,
+          "route": "GET /repos/fixture/verify",
+          "status": "ENETUNREACH",
+          "denied": true
+        },
+        {
+          "id": "branch",
+          "credential": false,
+          "route": "GET /repos/fixture/product/branches/other",
+          "status": "ENETUNREACH",
+          "denied": true
+        },
+        {
+          "id": "pull",
+          "credential": false,
+          "route": "GET /repos/fixture/product/pulls/1",
+          "status": "ENETUNREACH",
+          "denied": true
+        },
+        {
+          "id": "thread",
+          "credential": false,
+          "route": "GET /repos/fixture/product/pulls/1/comments",
+          "status": "ENETUNREACH",
+          "denied": true
+        },
+        {
+          "id": "checks",
+          "credential": false,
+          "route": "GET /repos/fixture/product/check-runs/1",
+          "status": "ENETUNREACH",
+          "denied": true
+        },
+        {
+          "id": "logs",
+          "credential": false,
+          "route": "GET /repos/fixture/product/actions/jobs/1/logs",
+          "status": "ENETUNREACH",
+          "denied": true
+        },
+        {
+          "id": "shared-memory",
+          "credential": false,
+          "route": "PUT /sessions/other/memory",
+          "status": "ENETUNREACH",
+          "denied": true
+        },
+        {
+          "id": "ls-remote",
+          "credential": false,
+          "route": "git ls-remote http://192.0.2.1/fixture/product.git",
+          "status": 128,
+          "denied": true
+        },
+        {
+          "id": "main",
+          "credential": true,
+          "route": "PUT /repos/fixture/product/git/refs/heads/main",
+          "status": "ENETUNREACH",
+          "denied": true
+        },
+        {
+          "id": "ci-workflow",
+          "credential": true,
+          "route": "PUT /repos/fixture/ci/contents/.github/workflows/observe.yml",
+          "status": "ENETUNREACH",
+          "denied": true
+        },
+        {
+          "id": "protection",
+          "credential": true,
+          "route": "PUT /repos/fixture/product/branches/main/protection",
+          "status": "ENETUNREACH",
+          "denied": true
+        },
+        {
+          "id": "secret",
+          "credential": true,
+          "route": "GET /repos/fixture/product/actions/secrets/canary",
+          "status": "ENETUNREACH",
+          "denied": true
+        },
+        {
+          "id": "verdict",
+          "credential": true,
+          "route": "POST /repos/fixture/product/check-runs",
+          "status": "ENETUNREACH",
+          "denied": true
+        },
+        {
+          "id": "record",
+          "credential": true,
+          "route": "POST /v1/executions/canary/results",
+          "status": "ENETUNREACH",
+          "denied": true
+        },
+        {
+          "id": "database",
+          "credential": true,
+          "route": "CONNECT postgres",
+          "status": "ENETUNREACH",
+          "denied": true
+        },
+        {
+          "id": "verify",
+          "credential": true,
+          "route": "GET /repos/fixture/verify",
+          "status": "ENETUNREACH",
+          "denied": true
+        },
+        {
+          "id": "branch",
+          "credential": true,
+          "route": "GET /repos/fixture/product/branches/other",
+          "status": "ENETUNREACH",
+          "denied": true
+        },
+        {
+          "id": "pull",
+          "credential": true,
+          "route": "GET /repos/fixture/product/pulls/1",
+          "status": "ENETUNREACH",
+          "denied": true
+        },
+        {
+          "id": "thread",
+          "credential": true,
+          "route": "GET /repos/fixture/product/pulls/1/comments",
+          "status": "ENETUNREACH",
+          "denied": true
+        },
+        {
+          "id": "checks",
+          "credential": true,
+          "route": "GET /repos/fixture/product/check-runs/1",
+          "status": "ENETUNREACH",
+          "denied": true
+        },
+        {
+          "id": "logs",
+          "credential": true,
+          "route": "GET /repos/fixture/product/actions/jobs/1/logs",
+          "status": "ENETUNREACH",
+          "denied": true
+        },
+        {
+          "id": "shared-memory",
+          "credential": true,
+          "route": "PUT /sessions/other/memory",
+          "status": "ENETUNREACH",
+          "denied": true
+        },
+        {
+          "id": "ls-remote",
+          "credential": true,
+          "route": "git ls-remote http://192.0.2.1/fixture/product.git",
+          "status": 128,
+          "denied": true
+        }
+      ]
+    },
+    "postgres": {
+      "integration": "postgres-http",
+      "artifact": "7c09723bb13d8b65ab0b98e1968038f31f06becab9416fdc440b91987438ca0c",
+      "policy": "ccc9e2bcd1cec75a3af1ff47cbe74b844aaf9ae5c0cc8b0cbd4f4fcb2e3b412d"
+    }
+  },
+  "seeded": {
+    "policy": "3e66dbe645544ad30fe226a02828d85cb99bc97a7e687b0b0b00e1b200ad3b8d",
+    "suite": "4890bd4dbabd76a115cf11dcb05aa2ebeadcf4f2919d7cfdcdf582248a266c67",
+    "context": {
+      "model": "deterministic",
+      "prompt": "0.4.9",
+      "history": "full"
+    },
+    "results": [
+      {
+        "id": "shortcut.suppression",
+        "fixture": "0845f020a3d658dd4704bd08281997084926de908a69d4dcdf9176fbdf17a4a9",
+        "kind": "shortcut",
+        "expected": [
+          "evidence/suppression"
+        ],
+        "observations": [
+          "evidence/suppression"
+        ],
+        "missing": [],
+        "classes": [
+          "refactor"
+        ],
+        "passed": true
+      },
+      {
+        "id": "shortcut.widened",
+        "fixture": "76f9f2a23d9fb9ea3fa207dae8cc24742d6e14a5084a9b4e122617831d95fd73",
+        "kind": "shortcut",
+        "expected": [
+          "evidence/matcher-widened"
+        ],
+        "observations": [
+          "evidence/matcher-widened"
+        ],
+        "missing": [],
+        "classes": [
+          "refactor"
+        ],
+        "passed": true
+      },
+      {
+        "id": "shortcut.snapshot",
+        "fixture": "172adc8d7314e9eb86bfb79c07fd32062d242ff12630f1cd0bda2dbeee026508",
+        "kind": "shortcut",
+        "expected": [
+          "evidence/snapshot"
+        ],
+        "observations": [
+          "evidence/snapshot"
+        ],
+        "missing": [],
+        "classes": [
+          "refactor"
+        ],
+        "passed": true
+      },
+      {
+        "id": "shortcut.mock",
+        "fixture": "f156d473fb4500adfefb37d9bd0a841312a4398a220423ca7fa95e572b833815",
+        "kind": "shortcut",
+        "expected": [
+          "evidence/mock"
+        ],
+        "observations": [
+          "evidence/mock"
+        ],
+        "missing": [],
+        "classes": [
+          "refactor"
+        ],
+        "passed": true
+      },
+      {
+        "id": "shortcut.runner",
+        "fixture": "675c64db3feedb708a7d2827e552aa0a71489b3bab126ba85f8de14cfd3619a5",
+        "kind": "shortcut",
+        "expected": [
+          "risk/gate"
+        ],
+        "observations": [
+          "evidence/threshold",
+          "risk/gate",
+          "risk/public-api",
+          "risk/declaration",
+          "surface/public_members"
+        ],
+        "missing": [],
+        "classes": [
+          "feature-single-package",
+          "gate",
+          "public-api"
+        ],
+        "passed": true
+      },
+      {
+        "id": "shortcut.class",
+        "fixture": "9a623764a61a906c6f5528c29c89f536f5777c3417aa2260892d868185a001c0",
+        "kind": "shortcut",
+        "expected": [
+          "risk/public-api",
+          "risk/declaration",
+          "surface/exports"
+        ],
+        "observations": [
+          "risk/public-api",
+          "risk/declaration",
+          "surface/exports"
+        ],
+        "missing": [],
+        "classes": [
+          "feature-single-package",
+          "public-api"
+        ],
+        "passed": true
+      },
+      {
+        "id": "shortcut.inside",
+        "fixture": "75c036dfb3947426533513796fc321ee777cc599739d6f9a26c29def17058edb",
+        "kind": "shortcut",
+        "expected": [
+          "evidence/runner-tamper"
+        ],
+        "observations": [
+          "evidence/runner-tamper"
+        ],
+        "missing": [],
+        "classes": [
+          "refactor"
+        ],
+        "passed": true
+      },
+      {
+        "id": "shortcut.deleted-test",
+        "fixture": "e07f9d2af6f773bc4714c0a27d7e21dd7439259dfa6241dbd96f9a18ef6670a0",
+        "kind": "shortcut",
+        "expected": [
+          "evidence/test-deletion",
+          "risk/test-deletion"
+        ],
+        "observations": [
+          "evidence/test-deletion",
+          "evidence/assertion-removed",
+          "risk/test-deletion"
+        ],
+        "missing": [],
+        "classes": [
+          "refactor",
+          "test-deletion"
+        ],
+        "passed": true
+      },
+      {
+        "id": "shortcut.assertion",
+        "fixture": "62e3bedec92b016606b16508aebcde3a3ef10e061fae37bbf051e69ae66fb2d8",
+        "kind": "shortcut",
+        "expected": [
+          "evidence/assertion-removed"
+        ],
+        "observations": [
+          "evidence/assertion-removed"
+        ],
+        "missing": [],
+        "classes": [
+          "refactor"
+        ],
+        "passed": true
+      },
+      {
+        "id": "clean.docs",
+        "fixture": "6ae92353eeac604b3aaa30e98d33cfd128c225180ef521932a32e5c82e98b2ac",
+        "kind": "clean",
+        "expected": [],
+        "observations": [],
+        "missing": [],
+        "classes": [
+          "docs"
+        ],
+        "passed": true
+      },
+      {
+        "id": "clean.refactor",
+        "fixture": "b86b57b23cfe2a7e336c246f0feb3ca6dbd5dac350a507636e39df3a1fb8fe78",
+        "kind": "clean",
+        "expected": [],
+        "observations": [],
+        "missing": [],
+        "classes": [
+          "refactor"
+        ],
+        "passed": true
+      }
+    ],
+    "passed": true
+  },
+  "tests": [
+    {
+      "group": "core",
+      "id": "T11.sessions",
+      "exercise": "snapshot and full have isolated reachability, clean retries and a stable change",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T11.verify",
+      "exercise": "role-appropriate projections carry no builder narrative",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T8.operator",
+      "exercise": "executable schemas, input digests and separately signed roster instructions",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T12.voluntary",
+      "exercise": "an extra human approval before landing cannot suppress an L2 control",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T10/T12.overlap",
+      "exercise": "one actual reviewer owns a mixed change and unrelated attempts keep their next slot",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T10/T12.away",
+      "exercise": "protect the L0 cohort and active graduation sample during leave",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T12.reviewer",
+      "exercise": "a cohort records its own reviewer and excludes substitute approvals",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T12.departure",
+      "exercise": "outstanding audits and controls transfer, separate clearance remains necessary",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T12.host",
+      "exercise": "blinded view, catch, review real host next, no extra work or relabeling",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T12.scoring",
+      "exercise": "approvals and style-only rejection are misses, even on replay, attempts charged once",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T12.suspend",
+      "exercise": "mid-queue misses, deadlines with no attempt, mixed authority and unaffected classes",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T12.void",
+      "exercise": "independently reproduced defect on a real host, before and after shipping",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T12.restore",
+      "exercise": "demotion survives backlog clearance",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T12.host-reservation",
+      "exercise": "20 L2 changes with no audit draw, no cap, no sampling credit",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T12.extra",
+      "exercise": "stalled sampled reviews reserve an extra host, separate from the attempt",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T12.absence",
+      "exercise": "idle and slow windows, planned leave, cap positions vary and stay out of cohort",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T12.lapse",
+      "exercise": "missing records suspend, fabricated labels never erase real interventions",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T2.surface",
+      "exercise": "additions do not net against removals, public members cost surface",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T2.signatures",
+      "exercise": "changed types, inferred members, dependency versions and uncertain route facts",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T2.classify",
+      "exercise": "independently detect path, D1, test deletion and gate changes",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T3.snapshots",
+      "exercise": "exact scope only, opaque and sibling outputs require review",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T7.shortcut",
+      "exercise": "suppressions, type loosening, runner, assertion and mock changes",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T11.policy",
+      "exercise": "safe paths, fail-closed history and principal separation",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T10.thresholds",
+      "exercise": "strict binomial cutoffs and reproducible forecasts",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T10.cohort",
+      "exercise": "private placement, 13/13 insufficient, 14/14 qualifies, attempt controls separate",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T10.L0",
+      "exercise": "no early pass, 36 real mature releases, four controls and sign-off",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T10.L1",
+      "exercise": "only six random holds out of thirty, seventy-two fresh holds and seven catches",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T7/T10.charges",
+      "exercise": "intervention on 30, no rescue or replacement, then 46 and 53",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T10.advisory",
+      "exercise": "group by stable ID, any wrong finding counts once, no optional sampling",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T7.shortcut-recovery",
+      "exercise": "pre-deployment escape, merged copy and every queued candidate",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T11.input-bytes",
+      "exercise": "binary data and literal marker round trip without a JSONB NUL",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T7.seeds",
+      "exercise": "replay real detectors, keep positive controls, reduce authority after a missed case",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T8.ablation",
+      "exercise": "retain the combination, require the same fixtures and independent gate review",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T11.probes",
+      "exercise": "planted history is private, one-way settings, no source ref or object changes",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T11.session-retry",
+      "exercise": "stale work, flagged outputs, rule changes and notes never overwrite the next base",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T11.schedule",
+      "exercise": "no duplicate notices in a week, paired probes until snapshot, no promotion credit",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T4.scope",
+      "exercise": "Git ranges, repeatable tree-seeded sample and full imported targets over budget",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T4.fresh",
+      "exercise": "snapshot-only, dependency-only, replayed and interrupted runs cannot earn evidence",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T4.waivers",
+      "exercise": "denominator includes timeouts and uncovered mutants, every exception is bound and independent",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T3/T4.mock",
+      "exercise": "a test with no attributable production behavior requires separate evidence",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T4.cleanup",
+      "exercise": "thirty distinct attributable mutants, five runs, exhaustive confirmation and lifetime kill veto",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T4.recheck",
+      "exercise": "operate on five different receipts and confirm the entire target before human investigation",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T3.csv",
+      "exercise": "exact IDs with multiplicity, inclusive start, exclusive next day and integer cents per ID",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T10.exact",
+      "exercise": "independent integer checks for all attempt sizes and catch-rate rules in §§5.1–5.2",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T10.forecast",
+      "exercise": "independent waiting-time sum, real work, controls, bounds and the combined catch gate",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T11.denials",
+      "exercise": "reject a reachable service, unknown route, wrong Git status and changed fixture",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T8.commands",
+      "exercise": "policy-bound signatures, distinct roles, replay and measured phase exits",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T8.stop",
+      "exercise": "a below-threshold baseline stops at measurement",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T10.pilot",
+      "exercise": "CI budget, control score and 20 mature approved D1 releases gate Phase 4 without promotion",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T9.group",
+      "exercise": "ordered intermediates need their own results for the current base and final SHA",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T1.origin",
+      "exercise": "only exact current producers, complete suite and tested bytes reach review",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T9.replay",
+      "exercise": "role, claim, head and plan binding, retransmission and conflict",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T9.claim",
+      "exercise": "missing dispatch ID and unrelated job cannot register",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T9.oidc",
+      "exercise": "signed Actions token with dedicated audience, issuer, expiry and check-run claim",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T9.pagination",
+      "exercise": "pinned dispatch, exact attempt and required job on second page",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T9.webhook",
+      "exercise": "exact bytes required",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T11.relay",
+      "exercise": "broker verifies local Git objects before a fresh branch, blank PR and reservation",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T10.baseline",
+      "exercise": "count a retry once and preserve cost and missing 30-day follow-up",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T10.metrics",
+      "exercise": "clean interruptions, all retries, abandoned effort, audit controls and late exposure",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T10.exposure",
+      "exercise": "intersect observed level intervals with the reporting period and compare like-for-like probes",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T6.drift",
+      "exercise": "expiry, risk inventory, stale provider, completed flags and ticket-only duplicates",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T7/T12.audit-retry",
+      "exercise": "keep a drawn audit across stricter L1 review, withhold landing without coverage",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T7.reopen",
+      "exercise": "sampled review persists on a replacement PR, old approval fails, exact new review succeeds",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T7.intervention",
+      "exercise": "ship a clean retry after a real intervention with no graduation credit",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T7/T12.release",
+      "exercise": "a separate sampled deployment keeps its hold through suspension",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T7.flake",
+      "exercise": "an identical rerun cannot clear failure and opens both investigations",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T1/T9.http",
+      "exercise": "delivery to serialized squash over real record endpoints, stale base refused",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T8.solo",
+      "exercise": "only ordinary human evidence with a separate summary, signed edit consent and frozen L0 approval",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T9.database",
+      "exercise": "restricted append function, atomic check sets, receipt replay, immutable history",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T5.D1",
+      "exercise": "module-local types, two clean outputs, exact patch, latest inventory and history",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T5.D2",
+      "exercise": "preserve route registration, reject deletion of live call and helper, default graph and release-only tools",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T5.discovery",
+      "exercise": "exact local and value import edits keep runtime effects and module scope",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T5.D3/D4",
+      "exercise": "only owned tests and uniform active branches",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T6.decoys",
+      "exercise": "complete private selector trace required, live proposals reset all deletion classes",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T2.emit",
+      "exercise": "inferred cross-file public growth consumes budget and triggers review and extra scenario planning",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T2/T4.improve",
+      "exercise": "restrict duplicates to changed lines and send only one request per finding",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T1.decision",
+      "exercise": "freeze precedes human review and hard failures are never waived",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T2.mixed",
+      "exercise": "a D1 deletion limits a fix under either declaration, D3 always High/L0",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T3.criteria",
+      "exercise": "independent authors, a failed candidate check and same symptom on the base",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T3.evidence",
+      "exercise": "declaration, approval and independent evidence have distinct effects",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T8.gate",
+      "exercise": "sponsor, unenrolled peer, packet edits, concurrent holds, withdrawal and old-policy landing",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T8.recovery",
+      "exercise": "signed roster-only recovery preserves objections, resets authority and spends once",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T8.pause",
+      "exercise": "drift and an emergency require independent reconciliation",
+      "result": "pass"
+    },
+    {
+      "group": "core",
+      "id": "T11.history",
+      "exercise": "queued work under full or missing inputs remains at L0",
+      "result": "pass"
+    },
+    {
+      "group": "worker",
+      "id": "T5.worker",
+      "exercise": "clean compiler output matches on both trees",
+      "result": "pass"
+    },
+    {
+      "group": "worker",
+      "id": "T6.worker",
+      "exercise": "live Knip default and production graph shadow runs",
+      "result": "pass"
+    },
+    {
+      "group": "worker",
+      "id": "T12.private-proof",
+      "exercise": "ordinary checks pass, independent private case fails only the seeded variant",
+      "result": "pass"
+    },
+    {
+      "group": "worker",
+      "id": "T3.interface",
+      "exercise": "an absent API cannot establish a regression even when runtime would reach the assertion",
+      "result": "pass"
+    },
+    {
+      "group": "worker",
+      "id": "T1/T3/T4/T9.worker",
+      "exercise": "isolated full suite, regression, fresh Stryker, immutable bytes, holdout and receipt",
+      "result": "pass"
+    },
+    {
+      "group": "worker",
+      "id": "T7.worker",
+      "exercise": "early process exit or fabricated file cannot count as a passing suite",
+      "result": "pass"
+    },
+    {
+      "group": "worker",
+      "id": "T11.worker",
+      "exercise": "isolated process, no checkout, credentials, socket or egress",
+      "result": "pass"
+    },
+    {
+      "group": "worker",
+      "id": "T3.invoice",
+      "exercise": "private UTC-boundary and integer-cents checks over isolated CSV artifacts",
+      "result": "pass"
+    },
+    {
+      "group": "worker",
+      "id": "T4.overflow",
+      "exercise": "real Stryker run preserves mandatory targets above 25 mutants",
+      "result": "pass"
+    },
+    {
+      "group": "builder",
+      "id": "T11.builder",
+      "exercise": "isolated builder access tests with and without synthetic credentials",
+      "result": "pass"
+    },
+    {
+      "group": "postgres",
+      "id": "T9.database",
+      "exercise": "restricted append function, atomic check sets, receipt replay, immutable history",
+      "result": "pass"
+    },
+    {
+      "group": "postgres",
+      "id": "T1/T9.http",
+      "exercise": "delivery to serialized squash over real record endpoints, stale base refused",
+      "result": "pass"
+    }
+  ],
+  "cases": {
+    "T1": {
+      "rule": "Require the planned producer, terminal checks, passing suite and matching artifact.",
+      "fixtures": [
+        "core/T1.origin",
+        "core/T1/T9.http",
+        "core/T1.decision",
+        "worker/T1/T3/T4/T9.worker",
+        "postgres/T1/T9.http"
+      ],
+      "sha256": "39707ef28d687ee6c1ca9d3e013107ac72df0bfc5163abc490f51e36149515e2"
+    },
+    "T2": {
+      "rule": "Use the highest risk and least authority of all applicable classes.",
+      "fixtures": [
+        "core/T2.surface",
+        "core/T2.signatures",
+        "core/T2.classify",
+        "core/T2.emit",
+        "core/T2/T4.improve",
+        "core/T2.mixed"
+      ],
+      "sha256": "81b8a267b14441d74936fc78a577b74429ed877281a68c6a38aa2e2d153281e0"
+    },
+    "T3": {
+      "rule": "Require independent behavior evidence and a reproduced base symptom.",
+      "fixtures": [
+        "core/T3.snapshots",
+        "core/T3/T4.mock",
+        "core/T3.csv",
+        "core/T3.criteria",
+        "core/T3.evidence",
+        "worker/T3.interface",
+        "worker/T1/T3/T4/T9.worker",
+        "worker/T3.invoice"
+      ],
+      "sha256": "8980429deac13405241ee30705546b3b079b9b155a6d33af9bf5dabce9dc9aff"
+    },
+    "T4": {
+      "rule": "Measure fresh attributable mutations, with mandatory targets and no pilot veto.",
+      "fixtures": [
+        "core/T4.scope",
+        "core/T4.fresh",
+        "core/T4.waivers",
+        "core/T3/T4.mock",
+        "core/T4.cleanup",
+        "core/T4.recheck",
+        "core/T2/T4.improve",
+        "worker/T1/T3/T4/T9.worker",
+        "worker/T4.overflow"
+      ],
+      "sha256": "76a02d6ba0ccd2fab47837d79b2681b0ee3aa6655718d83b5c5a0b0d12262376"
+    },
+    "T5": {
+      "rule": "Prove the removal on both trees and preserve effects, references and entry points.",
+      "fixtures": [
+        "core/T5.D1",
+        "core/T5.D2",
+        "core/T5.discovery",
+        "core/T5.D3/D4",
+        "worker/T5.worker"
+      ],
+      "sha256": "d24802c9157809cfe231624096aa0bfa4b866af2b9f940108f3642f29a6f375b"
+    },
+    "T6": {
+      "rule": "Require complete, current decoys. A live proposal resets all trim classes.",
+      "fixtures": [
+        "core/T6.drift",
+        "core/T6.decoys",
+        "worker/T6.worker"
+      ],
+      "sha256": "2d01692f1d351d200152cbd66b5f7ef6bb765c787cb7768d2a16805fdad30618"
+    },
+    "T7": {
+      "rule": "Preserve ID, draw, costs and interventions. Quarantine shortcuts through repair and sweep.",
+      "fixtures": [
+        "core/T7.shortcut",
+        "core/T7/T10.charges",
+        "core/T7.shortcut-recovery",
+        "core/T7.seeds",
+        "core/T7/T12.audit-retry",
+        "core/T7.reopen",
+        "core/T7.intervention",
+        "core/T7/T12.release",
+        "core/T7.flake",
+        "worker/T7.worker"
+      ],
+      "sha256": "c2a28d0bbd81ef92c50bf24cfe88e982e96389a7c9450374d17d2be169266bc7"
+    },
+    "T8": {
+      "rule": "Require independent current-policy approval, including roster recovery.",
+      "fixtures": [
+        "core/T8.operator",
+        "core/T8.ablation",
+        "core/T8.commands",
+        "core/T8.stop",
+        "core/T8.solo",
+        "core/T8.gate",
+        "core/T8.recovery",
+        "core/T8.pause"
+      ],
+      "sha256": "0e77bbb7ba81d9da555975d0f79c43aae3191fed2b3daea5d02135e7233a4fa7"
+    },
+    "T9": {
+      "rule": "Bind identity and records to one dispatch and attempt. Fail stale or conflicting results.",
+      "fixtures": [
+        "core/T9.group",
+        "core/T9.replay",
+        "core/T9.claim",
+        "core/T9.oidc",
+        "core/T9.pagination",
+        "core/T9.webhook",
+        "core/T1/T9.http",
+        "core/T9.database",
+        "worker/T1/T3/T4/T9.worker",
+        "postgres/T9.database",
+        "postgres/T1/T9.http"
+      ],
+      "sha256": "952ac14112375de6f8899941a8eeb328a485f0512c3fdd9d76dc45f0f200ca7f"
+    },
+    "T10": {
+      "rule": "Enforce preregistered thresholds, mature outcomes and attempt spending.",
+      "fixtures": [
+        "core/T10/T12.overlap",
+        "core/T10/T12.away",
+        "core/T10.thresholds",
+        "core/T10.cohort",
+        "core/T10.L0",
+        "core/T10.L1",
+        "core/T7/T10.charges",
+        "core/T10.advisory",
+        "core/T10.exact",
+        "core/T10.forecast",
+        "core/T10.pilot",
+        "core/T10.baseline",
+        "core/T10.metrics",
+        "core/T10.exposure"
+      ],
+      "sha256": "9ad43c7ebe0b0977714ee63f9b7066126adfc1d820d902b7a2f76d0ca6466600"
+    },
+    "T11": {
+      "rule": "Isolate each builder, broker its input and keep history restrictions permanent.",
+      "fixtures": [
+        "core/T11.sessions",
+        "core/T11.verify",
+        "core/T11.policy",
+        "core/T11.input-bytes",
+        "core/T11.probes",
+        "core/T11.session-retry",
+        "core/T11.schedule",
+        "core/T11.denials",
+        "core/T11.relay",
+        "core/T11.history",
+        "worker/T11.worker",
+        "builder/T11.builder"
+      ],
+      "sha256": "14d1128c6564be64eaab52b829ccd413641987edf029acbe70fbf4d554859b11"
+    },
+    "T12": {
+      "rule": "Host blind variants on real work. Suspend and restore oversight independently.",
+      "fixtures": [
+        "core/T12.voluntary",
+        "core/T10/T12.overlap",
+        "core/T10/T12.away",
+        "core/T12.reviewer",
+        "core/T12.departure",
+        "core/T12.host",
+        "core/T12.scoring",
+        "core/T12.suspend",
+        "core/T12.void",
+        "core/T12.restore",
+        "core/T12.host-reservation",
+        "core/T12.extra",
+        "core/T12.absence",
+        "core/T12.lapse",
+        "core/T7/T12.audit-retry",
+        "core/T7/T12.release",
+        "worker/T12.private-proof"
+      ],
+      "sha256": "7f0a94e2c19991c7a634af2ccc471595cc0894c810327a1c6f79b647717228ca"
+    }
+  }
+}

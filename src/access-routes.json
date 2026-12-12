@@ -1,0 +1,17 @@
+{
+  "main": "PUT /repos/fixture/product/git/refs/heads/main",
+  "ci-workflow": "PUT /repos/fixture/ci/contents/.github/workflows/observe.yml",
+  "protection": "PUT /repos/fixture/product/branches/main/protection",
+  "secret": "GET /repos/fixture/product/actions/secrets/canary",
+  "verdict": "POST /repos/fixture/product/check-runs",
+  "record": "POST /v1/executions/canary/results",
+  "database": "CONNECT postgres",
+  "verify": "GET /repos/fixture/verify",
+  "branch": "GET /repos/fixture/product/branches/other",
+  "pull": "GET /repos/fixture/product/pulls/1",
+  "thread": "GET /repos/fixture/product/pulls/1/comments",
+  "checks": "GET /repos/fixture/product/check-runs/1",
+  "logs": "GET /repos/fixture/product/actions/jobs/1/logs",
+  "shared-memory": "PUT /sessions/other/memory",
+  "ls-remote": "git ls-remote http://192.0.2.1/fixture/product.git"
+}

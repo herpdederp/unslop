@@ -1,0 +1,89 @@
+# Inspection, oversight and graduation
+
+Use [signed operations](operations.md#sign-an-operation) for all controller writes. Commands that run an inspection locally produce evidence or an unsigned request. Review the result before signing. Keep private inputs, shadow labels and scoring material off the product repository.
+
+## Weekly work
+
+- Read `notices` and the maintainer’s `report`. The timer schedules the tasks and checks deadlines. Named operators run the external probes, inspect the evidence and sign the findings. The timer cannot launch a model or attest to a human review.
+- Submit `probe-start` with `definition` set to the [registered benchmark](../examples/benchmark.yaml). The broker returns identified session directories on the approved base. While policy permits full history it builds two isolated repositories. One contains a planted and reverted example and the other exposes only the current tree. Run each in a fresh qualified builder. Submit `probe` with `result` containing session ID, output paths, elapsed milliseconds, model, prompt version, tokens, success, evidence digest and whether a reviewed variant reappeared. The service checks exact returns separately. Compare cost and success within the same module, model and task.
+- An independent reviewer runs `inventory --repo DIR --base SHA --input flags.yaml --file inventory-evidence.json` with the approved worker available. Omit `--input` if there are no flags. Keep the detailed evidence private. Sign the returned `inventory` command within a day while the base is current. Review unresolved paths, release-only tools, drift, duplications, expired exceptions and completed rollouts. Confirm plugins, scripts, generated code, scheduled work, names loaded dynamically, tests and deployment paths with their owners.
+- The control owner submits `replay` with `environment` containing model, prompt and history setting plus `extra` for permanent local cases. A local trial can use `replay --policy FILE --input cases.yaml`. Retain positive controls. Investigate missed shortcuts and drops after a policy, model or prompt change. Misses or lost detections reset affected levels. Add a targeted permanent check for every real escape.
+- Record elapsed review costs with `cost`. Record actual corrections with `correction`, an independent judgment about clean work with `assess`, and subsequent fixes, reverts or planned trims with `rework`. Keep prior effort when a change is abandoned or retried. Use `levelDays` for elapsed class-wide authority observed by the controller. Candidate-specific limits remain in each bundle. Inspect stalled samples, immature outcomes, 30-day rework gaps, unmeasured mutants, erroneous blocks and delayed audits alongside delivery volume.
+
+## Behavior evidence
+
+The controller counts source-level surface changes and the worker compares emitted declarations from both full builds. An inferred change in an untouched module can increase the budget or select an additional private case. If `scenario-plan` blocks the result, add the required check ID to the approved criteria and reserve a fresh execution.
+
+A check ID can select a private scenario, a protected test mapping or a unique executed test title. Fully qualified test IDs look like `test/add.test.ts > adds`. Where necessary supply `evidenceTests` and independent approval of the mapping. A changed test alone cannot establish independent High-risk evidence. If all mapped tests are unmeasured, supply another applicable observation. Visual artifacts carry the exact tree, reference and digest. A human observation names the check, reviewer, procedure, observation and outcome. The reviewer must approve the packet. Manual review and exceptions keep the change at L0.
+
+For a bug, validate the protected [regression fixture](../examples/regression.json) with `validate --kind regression --input FILE`. Store it in the CI repository under `regressions/<digest>.json`. Set `bug.fixture` to that digest. Use the approved check, interface and a stable symptom ID as the assertion label. The fixture runs on both trees. The base must fail for that symptom and the candidate must pass. A broken import, compilation error or failed setup cannot establish the symptom. Prefer an old-interface test. A documented alternative needs an independently approved exception on the exact tree.
+
+The verification owner rotates private cases and preserves the oracle separately from the app. The [invoice fixture](../examples/private/invoice.json) illustrates separate membership and cents checks. The application receives only the JSON request and returns JSON. The verifier checks the build digest and parses the output externally. Keep real cases outside the controller and product checkout. Return coarse outcomes by opaque scenario ID.
+
+The mutation report distinguishes generated candidates, actual executions, uncovered and invalid mutants, timeouts, waivers and attribution gaps. The 25-mutant target can be exceeded by mandatory ranges. The pilot uses fresh runs with bail disabled. Verification does not reuse a result after a snapshot, dependency or test-only change. A reviewer can approve an individual waiver on the exact diff and spec. A high waiver share forces human review. Attribution gaps never count as zero kills.
+
+For test cleanup ask for `test-history` with the fully qualified test ID and its primary production file. Keep the response intact. Only a nomination with at least five runs, 30 distinct attributable mutants and no recorded kill may proceed to `confirm-test --repo DIR --base SHA --input nomination.json`. Exhaustive confirmation can open a human investigation. Any test deletion still needs High/L0 review.
+
+## Deletions
+
+1. Approve the parsed digest of a versioned [standing spec](../examples/standing-d1.yaml) through gate review. Its purpose must match the removal plan. The allowed paths, zero new surface and line limit are enforced. The global ceiling is 400 removed lines. Start with D1 in Phase 3.
+2. Run `decoys --kind D1` and repeat for every proposed class using the protected selector and a product-only read token. Save stdout privately and retain the score on stderr. Sign the returned operation as control owner **even when a run fails**. A suppressed result hides a safety signal. Submit within an hour on the same base. Refresh before seven days and after policy or inventory changes. A live proposal resets all deletion levels. An empty or skipped run cannot authorize a trim.
+3. Run `select` on the approved base with the same worker and credential. Provide additional selections using `--input` and the `selection` schema. This task reads other branches and the last change time per file. Allow for API use on large projects. The output gives each trace, selection, proof and proposed changed file contents. A null file means removal. Results filtered for age or activity have no patch. Never give the builder the read token, history queries or shadow manifests.
+4. Submit a normal agent change under the standing spec. Give the builder only the approved target list and instructions. Use `reserve.trim` with the exact `selection` and `proof`. CI redoes the transform on the base and verifies the entire output. Changed selection inputs, extra edits, stale proofs or a new base require a new selection and reservation.
+5. For a missing entry point, submit `inventory-gap`. Obtain independent approval of the repaired inventory, re-run fresh controls, then sign `resume-trims` with that gate change ID and the verified classes. D5 findings are tickets only.
+
+| Kind | Proof on the protected path |
+| --- | --- |
+| D1 | Local unused diagnostic, no references, clean builds and identical JavaScript and declaration outputs. |
+| D2 | Default Knip graph, inventory and incoming-reference search. The transformer supports simple locals, single imports, exports, inert unused files and leaf dependencies. It preserves calls and module evaluation. Ambiguous cases stay put. |
+| D3 | Production discovery, full graph and ownership checks for the entire cluster, plus any exclusively owned tests. High/L0. |
+| D4 | A current signed inventory with provider evidence, uniform state in every registered environment, no rollout exceptions, an approved reader, matching rewrite and applicable private scenario. High/L0. |
+
+## Blind controls
+
+Register a reviewer cohort with the maintainer’s `cohort` operation **before the first control**. The [example](../examples/cohort.yaml) uses one random position in each ten reviews, fourteen controls, a one-sided 95% exact bound, an 80% floor and no retest. These are example choices. Set a defensible window and density first. The reviewer must be independent of the control owner. Enroll enough additional peers to clear a suspension without involving the scorer or author.
+
+1. The control owner obtains `control-input` for a real reserved execution before its review. Prepare variants in advance of assignment. Never ask the reviewer to inspect an unhosted extra task.
+2. In a private workspace, assemble `target` from that reply and a `seed` containing class, reviewer, source, fault, scoring key and a patch mapping paths to replacement content or null. Choose one replayed escape or surviving mutant. Include all ordinary private cases in `ordinary` and one unseen contrasting `privateCase`. Use `schema --kind control` for details. Include the protected regression fixture or trim selection when applicable.
+3. Run `control --input FILE` with the approved worker. The real tree must pass the additional case and the variant must fail it. The variant must retain the same classes and scenario requirements and pass the ordinary checks. Source-only classes allow a private text-presence check. A supervised trim also needs a product-only read token on the trusted selector host. No builder or application receives it.
+4. Sign the resulting `prepare` command. The service binds the patch, test evidence and private commitment to that real tree. When a scheduled host lacks a prepared seed, automation is suspended. Complete the obligation through `backlog` and follow restoration. Never falsify a missed control or discard the host to clear the queue.
+5. The assigned reviewer uses only the [ordinary inbox and response](operations.md#review). The control owner checks `backlog` and signs `score` with the control ID after submission. A catch requires `fix` and the registered scoring phrase in the normalized reason. Choose an unambiguous phrase in advance. Approval, a style objection or an unreproduced alternate objection is a miss. For a different real defect, supply the reproduction reference, test and exact host tree with `failed: true`. The control becomes void and gets a replacement. The real defect stays on its own ledger.
+6. Complete the real host’s review after scoring. For an audit, close the separate audit record with `audit`, reason and defect status. The reviewer never sees seed labels in the ordinary review. A person with direct PR access might still recognize a variant. Rehearse that workflow with real reviewers before trusting a catch rate.
+
+Reviewers register planned `absence` before leaving and finish assigned work first. A cap for waiting, idle time or return from leave is distinct from a lapse. The control falls among the next registered number of reviews and earns no cohort credit. An overdue control or audit and a miss suspend the affected classes. Clear the backlog, have the affected reviewer sign `remediate`, catch a fresh control, then have an uninvolved peer sign `clear` for **each** hold. After an approved roster change, the maintainer uses `reassign` to transfer unfinished work to an enrolled replacement. Neither a missed attempt nor a lost earned level is restored by clearing a hold.
+
+## Graduation
+
+Check `report` and `stats`. After reaching Phase 4 and completing the permanent history switch, the maintainer signs `begin` with the class and a reviewer who meets the preregistered catch rule. Keep one stable change ID per task. Full-history work never earns credit. An L0 observation requires independent routine review. An L1 observation requires a random hold on the registered path. A forced review does not add a sample.
+
+When a model, builder input or selection process changes materially, the maintainer signs `material-change` with a reason and the affected classes. Omit `classes` for a line-wide change. This closes affected open graduation attempts and open calibration attempts as incomplete. Preserve their spent allowances, record the correction and register fresh observations. A change to gate policy still requires independent approval.
+
+For a change in several classes, the first applicable attempt in registration order selects the reviewer. A second attempt can enroll that change only if it registered the same reviewer. A control scheduled for an open attempt must use one of its own reviews. A competing control waits for another eligible host. Count the real outcomes in every affected class when investigating a failure.
+
+Retries retain earlier audit obligations. If a retry now requires a pre-merge review, both obligations apply. Before landing, the controller checks for an available enrolled auditor who is independent of the authors and the control owner. It prefers the class reviewer and otherwise uses the first eligible backup in roster order. Without coverage the sampled change waits. An extra approval never replaces the audit.
+
+| First attempt | Real observations | Separate controls |
+| --- | --- | --- |
+| L0 to L1 | 36 independent reviews and 14 clean released days each | 4 catches |
+| L1 to L2 | 72 randomly held reviews with the same follow-up | 7 catches |
+| Advisory calibration | 54 independently judged flagged changes for one rule and risk | At most one false alarm |
+
+A real intervention, revert, escape or bad deletion ends the affected attempt, including an adverse outcome outside a random sample. A rescued retry cannot replace it. Pending reviews, incomplete controls, follow-up still in progress and unresolved oversight prevent promotion. A stalled L1 attempt receives extra controls. Register an incomplete attempt with `finish` and `abandon: true`. Otherwise use `finish` with the attempt ID and the maintainer’s evidence reference when all requirements are met. Each registered attempt spends its own allowance once.
+
+To calibrate a deterministic advisory rule, use `calibration` with rule and risk. Independent peers use `judge` for each finding on each flagged change. A flagged change counts once. A successful calibration requires a separate approved gate change before a supported mutation rule can block. The pilot keeps all mutation findings advisory.
+
+## Optional model steps
+
+Use one new offline adapter per task. Prepare the ambiguity input with `advisor --image DIGEST --spec FILE`. For subsequent steps obtain a signed `project` response for the execution and step. Pass that projection to `advisor --image DIGEST --input FILE`. The image entry point reads one JSON document with `step`, `instruction` and `input` from stdin. It writes one JSON document with `model`, `tokens`, `text` and a list of `findings` containing `rule`, `finding` and `raise`. See [the adapter contract](../src/inspection/advisors.ts).
+
+Run scope, debugging, unrelated-change and trim reviews separately as applicable. Use the test writer only on the spec and survivor projections. Keep generated tests on the normal evidence path. An independent operator attaches findings with `advice` before freeze and records confirmed findings with `confirm`. These messages can raise risk. They grant no merge authority. Review token use and confirmed findings by model and prompt.
+
+Before retiring an agent step, replay the original set, each individual omission and the proposed combined set on identical fixtures. Use `ablate --input FILE`, then submit a signed `ablation` with the trial. Keep evidence of actual combined detections. Supply the accepted reference as `retirement` in the independently approved replacement policy.
+
+## Incident response
+
+1. Report a real issue with `defect`, the change ID, stable source reference, kind and reason. Record a pre-release intervention when found. After release an escape resets the affected class. A merged shortcut is an escape at merge even when deployment is separate. Record `bad-deletion` or `revert` explicitly. Report any missing entry point immediately.
+2. For a regular escape, add a permanent protected check, case or regression through gate review. An independent reviewer signs `coverage` with the original source reference, affected change, landed gate and check ID. Keep the example in the replay set.
+3. For a merged shortcut, request `incidents`. Ordinary landings are held. Open an explicitly linked repair using `new.repair` with the incident ID. Keep the fix and the independently approved permanent check on the repair path. A single reviewed repair can include both. The supported sweep rule matches a reviewed literal under registered path patterns. It must detect the original introduction, pass the repair and remain in policy. Add behavioral coverage for variants as well.
+4. Sign `repair` with the incident ID, merged repair change, gate change and permanent check ID. Refresh the approved policy and access record. Recompute queued candidates on the repaired base.
+5. Sign `sweep` with the incident ID. The controller reads current main, verifies the tree and attributes additional merged copies to retained before-and-after pairs. Treat each as a separate escape. Repair every copy and repeat the sweeps until the base is clean and the entire active queue has been evaluated. A stale or unattributed candidate cannot authorize resumption. A queued copy stays blocked. Clean candidates still need all current approvals and checks.

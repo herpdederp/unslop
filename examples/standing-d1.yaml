@@ -1,0 +1,16 @@
+id: SD-D1
+goal: Remove unused module-local types from src.
+declared_class: D1
+acceptance:
+  - id: D1-01
+    expect: Existing addition behavior is unchanged.
+    check: adds
+hard_surface: { exports: 0, public_members: 0, endpoints: 0, schema_fields: 0, dependencies: 0 }
+soft_surface: { internal_files: 0 }
+standing:
+  version: "1"
+  kind: D1
+  purpose: Remove unused type
+  preserve: Identical emitted JavaScript and public declarations.
+  allowed: ["src/**"]
+  maxLines: 400

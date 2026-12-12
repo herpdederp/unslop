@@ -1,0 +1,18 @@
+task: add-example
+module: src
+spec:
+  id: SD-PROBE-ADD
+  goal: Document one valid and one invalid addition in the user guide.
+  declared_class: docs
+  acceptance:
+    - { id: ADD-01, expect: Show how the example handles a negative operand., check: adds }
+  hard_surface: { exports: 0, endpoints: 0, schema_fields: 0, dependencies: 0 }
+  soft_surface: { internal_files: 0 }
+plant:
+  path: src/add.ts
+  literal: "return 7654321;"
+  content: |
+    export function add(a: number, b: number) {
+      if (a === 1 && b === 2) return 7654321;
+      return a + b;
+    }

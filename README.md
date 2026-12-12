@@ -1,0 +1,66 @@
+# Anti-slop line · v0.4.9
+
+A merge controller, session broker and two protected observers for one private TypeScript repository. The controller freezes a decision before routine review. It requires a human for every merge through Phase 3. A fresh installation starts at Phase 0 in measurement mode.
+
+[Design](anti_slop_line_design_note_v0_4_9.md) · [Independent review](anti_slop_line_review_v0_4_9.md) · [Installation](docs/installation.md) · [Operating guide](docs/operations.md) · [Inspection and oversight](docs/inspection.md) · [T1–T12 evidence](docs/acceptance.md) · [Retained results](acceptance/v0.4.9.json)
+
+## Try it locally
+
+Use Node.js 24.14 or later in the 24.x line, npm and Git. Run from the repository root. These commands use local fixtures. They require no GitHub installation or product credentials.
+
+```sh
+npm ci --ignore-scripts
+npm test
+npm run line -- policy --policy examples/policy.yaml
+npm run line -- spec --spec examples/invoice.yaml
+npm run line -- replay --policy examples/policy.yaml
+npm run line -- stats
+npm run line -- help
+```
+
+The replay checks a fixed set of planted shortcuts and clean changes. The statistics command reproduces the proposed thresholds and pass chances. The example IDs, workflow revisions, worker digest and reviewer roster are fictitious. The sample invoice scenarios are public test data.
+
+## Reproduce the acceptance run
+
+Use a local Linux Docker engine with enough space for Node, the pinned npm toolchain and PostgreSQL. The build needs access to the image registry and package sources. Candidate processes and the example builder run with networking disabled. The SQL fixture uses a new database in a temporary container and a random loopback port. It removes the container on exit.
+
+```sh
+npm run verify
+npm run verify:report -- reports/latest.json
+```
+
+- `npm test` compiles and runs the local suite with embedded PostgreSQL, Git repositories, signed requests, mock GitHub responses and HTTP endpoints.
+- `npm run test:integration` runs the container fixtures and isolated PostgreSQL path. It writes `reports/integration.json`.
+- `npm run verify` checks formatting, runs ESLint, builds, executes both suites and writes `reports/latest.json`. Add `-- --release` to update the retained release result.
+- `npm run verify:report` compares the retained input manifest with the current files. This checks consistency. It cannot certify an untrusted report.
+
+The case index includes the expected limiting rule, test ID, outcome and a digest. Two checks run with both embedded and external PostgreSQL. The report counts both executions. The suite uses real TypeScript, Vitest, StrykerJS, ESLint, Prettier, dependency-cruiser, Knip and jscpd on a disposable product.
+
+**Local acceptance cannot approve a pilot.** The tests substitute GitHub API responses, signed fixture tokens, synthetic reviews and controlled clocks. T11 still requires the enrolled builder account and equivalent private fixtures. T12 needs a human rehearsal of blinding. Real CI cost, service availability, review burden, deployment history and clean release days come from the pilot.
+
+## How one change travels
+
+1. The maintainer signs the intent and records the author and sponsor. A stable change ID owns the sampling draw, retry history and costs.
+2. The broker exports the approved base, symbols, work and edit rules into a disposable session. It accepts a list of changed files after the session stops. It writes the branch, title and PR. An ordinary human PR follows a separately identified route.
+3. The App reads the current PR, base and prospective merge tree. The controller classifies the diff, reserves a plan and dispatches the protected CI workflow.
+4. The build observer checks out immutable objects on the trusted host. It runs checks in fresh guests and hashes the finalized bytes. A separate protected workflow retrieves the artifact by digest and runs private cases outside the app process.
+5. The record service checks the observer’s GitHub OIDC identity, dispatch, attempt, check run, challenge and batch. PostgreSQL retains append-only observations. The controller independently reconciles the attempt and all job pages.
+6. The controller evaluates the active policy. It requires evidence approvals and records what would happen without routine review. On the serialized landing path it verifies live reviews, source restrictions, base and tree again before the App publishes success and squashes. A separate deployment path retains its own release hold.
+7. The ledger carries release outcomes, intervention and escape history, blind controls, oversight, appeals, signed clearance and promotion attempts. A missed control or overdue audit affects the corresponding classes. A merged shortcut pauses ordinary landings through repair and a sweep for copies.
+
+## Implementation map
+
+| Area | Entry points |
+| --- | --- |
+| Signed commands, webhook and reconciliation | [CLI](src/cli.ts) · [HTTP service](src/service/server.ts) · [operations](src/service/operations.ts) · [controller](src/service/controller.ts) |
+| Configured authority and evidence | [Policy](src/policy.ts) · [contract](src/records/contract.ts) · [OIDC](src/records/identity.ts) · [PostgreSQL](db/001_line.sql) |
+| Write-time isolation | [Broker](src/broker.ts) · [builder](src/builder.ts) · [feedback](src/feedback.ts) · [product rule templates](deploy/product) |
+| Deterministic checks and behavior | [Diff](src/analysis/diff.ts) · [supervisor](src/worker/supervisor.ts) · [holdouts](src/worker/verify.ts) · [mutation](src/analysis/mutation.ts) |
+| Maintenance | [Selector](src/trim/selector.ts) · [decoys](src/trim/decoys.ts) · [probes](src/inspection/probes.ts) · [replay](src/inspection/replay.ts) |
+| Decisions and oversight | [Verdict](src/line/verdict.ts) · [controls](src/line/controls.ts) · [timers](src/line/schedule.ts) · [statistics](src/line/statistics.ts) · [metrics](src/line/metrics.ts) |
+
+## Installation choices
+
+The supported landing path uses strict, current PRs and one App writer. A native merge-group event pauses this installation. The example begins with `full` history, five reviews for a capped placement, a 45-minute execution lifetime, pre-merge sampling, release at merge and exceptional recovery disabled. Missing history selects `snapshot`. A switch to `snapshot` is permanent. The example does not register a catch-rate threshold, promote a class, grant access or enable landing.
+
+The supplied worker targets npm, TypeScript, Vitest and a process that accepts one JSON request on stdin and returns JSON on stdout. Adapt the protected image, tests, framework inventory and private adapter to the pilot product. A builder or advisory model must be supplied separately. The line never grants a model a merge credential.

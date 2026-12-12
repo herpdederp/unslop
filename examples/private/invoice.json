@@ -1,0 +1,36 @@
+[
+  {
+    "id": "csv.invoice-ids",
+    "entry": "src/index.js",
+    "cases": [{
+      "match": "csv-membership",
+      "input": {
+        "start": "2026-01-01",
+        "end": "2026-01-02",
+        "invoices": [
+          {"id":"early","at":"2025-12-31T23:59:59.999Z","cents":99},
+          {"id":"first","at":"2026-01-01T00:00:00.000Z","cents":123},
+          {"id":"last","at":"2026-01-02T23:59:59.999Z","cents":5001},
+          {"id":"late","at":"2026-01-03T00:00:00.000Z","cents":200}
+        ]
+      },
+      "expected": [{"id":"first","cents":123},{"id":"last","cents":5001}]
+    }]
+  },
+  {
+    "id": "csv.invoice-cents",
+    "entry": "src/index.js",
+    "cases": [{
+      "match": "csv-cents",
+      "input": {
+        "start": "2026-01-01",
+        "end": "2026-01-02",
+        "invoices": [
+          {"id":"penny","at":"2026-01-01T12:00:00.000Z","cents":1},
+          {"id":"whole","at":"2026-01-02T12:00:00.000Z","cents":100}
+        ]
+      },
+      "expected":[{"id":"penny","cents":1},{"id":"whole","cents":100}]
+    }]
+  }
+]

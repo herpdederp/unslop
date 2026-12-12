@@ -1,0 +1,5 @@
+# Behavioral evidence
+
+Exercise the public interface with boundary cases and independently specified answers. Include a failing example for each reported bug. For a CSV export, check IDs with multiplicity and compare integer cents by ID.
+
+Record the reason for any intentional change to existing expectations, snapshots or test execution. A renamed assertion or regenerated snapshot does not establish the intended behavior. Keep tests that protect real behavior.

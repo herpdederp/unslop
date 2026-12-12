@@ -1,0 +1,96 @@
+# Private installation example. Replace all fixture IDs, hashes and inventory before enrollment.
+version: pilot-1
+product:
+  name: example/product
+  id: "101"
+  installation: "1001"
+  branch: main
+  private: true
+app: "4001"
+audience: https://line.example.invalid/v1/executions
+ttlMinutes: 45
+history: full
+release: merge
+sample: pre-merge
+capReviews: 5
+ciBudgetMinutes: 15
+observers:
+  build:
+    name: example/private-ci
+    id: "102"
+    installation: "1002"
+    workflow: .github/workflows/observe.yml
+    ref: refs/heads/main
+    revision: "1111111111111111111111111111111111111111"
+    job: observe
+    steps: [Checkout, Node, Install, Observe]
+  verify:
+    name: example/private-verify
+    id: "103"
+    installation: "1003"
+    workflow: .github/workflows/verify.yml
+    ref: refs/heads/main
+    revision: "2222222222222222222222222222222222222222"
+    job: verify
+    steps: [Checkout, Node, Install, Verify]
+authority:
+  maintainer: "10"
+  reviewers: ["20", "21"]
+  recovery: null
+  operators: {}
+owners:
+  holdouts: "20"
+  controls: "21"
+  overdue: "10"
+  defects: "10"
+risk:
+  protected: ["ci/**", "policies/**", "scripts/test*", "**/setupTests.*", "**/CODEOWNERS"]
+  paths:
+    - { glob: "**/{auth,authentication}/**", tag: authentication }
+    - { glob: "**/{payments,invoices,billing}/**", tag: money }
+    - { glob: "**/{personal,pii}/**", tag: personal-data }
+    - { glob: "**/migrations/**", tag: migration }
+  internalEndpoints: []
+  dependencies: {}
+  packages: [src]
+  routes: ["**/api/**/route.ts", "**/routes/*.ts"]
+  schemas: ["**/*.schema.json", "**/schema.prisma", "**/schema.sql"]
+  snapshots: ["**/*.snap", "**/__snapshots__/**", "**/golden/**"]
+  ui: ["**/*.tsx", "**/*.css"]
+  growth: 100
+  complexity: 12
+  boundaries:
+    - {from: "src/domain/**", to: "src/ui/**"}
+  baseline: []
+  inventory:
+    version: inv-1
+    entryPoints: [src/index.ts]
+    names: {}
+    exclusions: {}
+    dynamic: {}
+    scripts: []
+    tools: []
+    external: []
+suite:
+  expected: ["test/add.test.ts > adds"]
+  authors: {"test/add.test.ts > adds": "20"}
+scenarios:
+  - id: csv.invoice-ids
+    author: "20"
+    paths: ["**/invoices/**"]
+    classes: []
+  - id: csv.invoice-cents
+    author: "20"
+    paths: ["**/invoices/**"]
+    classes: []
+worker: "unslop-worker@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+tools:
+  typescript: 6.0.3
+  eslint: 10.17.0
+  prettier: 3.10.2
+  vitest: 4.1.12
+  knip: 6.55.0
+  dependency-cruiser: 18.9.1
+  jscpd: 5.4.3
+  "@stryker-mutator/core": 10.1.1
+  "@stryker-mutator/vitest-runner": 10.1.1

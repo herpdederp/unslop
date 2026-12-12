@@ -1,0 +1,9 @@
+# Illustrative. Decide the threshold, scope and budget before measuring.
+action: threshold
+rule:
+  metric: humanMinutesPerSpec
+  threshold: 20
+  modules: [src]
+  tasks: [add-example]
+  budgetMinutes: 15
+  l0Justification: Evaluate review time and defect prevention with human approval on every merge.

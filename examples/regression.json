@@ -1,0 +1,7 @@
+{
+  "path": "test/bug.test.ts",
+  "test": "fix",
+  "files": {
+    "test/bug.test.ts": "import {expect,test} from \"vitest\"; import {add} from \"../src/add.js\"; test(\"fix\",()=>{expect(add(1,2),\"incorrect-sum\").toBe(3)});"
+  }
+}

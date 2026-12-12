@@ -1,0 +1,12 @@
+node_modules/
+dist/
+coverage/
+.work/
+reports/
+.stryker-tmp/
+*.tsbuildinfo
+*.log
+.env*
+!.env.example
+*.pem
+*.key

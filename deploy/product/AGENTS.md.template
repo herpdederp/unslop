@@ -1,0 +1,7 @@
+# Working here
+
+Read the assigned goal, acceptance checks, budget and rejected alternatives in [the broker assignment](.git/line/assignment.json). Search [the current export index](.git/line/symbols.json) for a reusable symbol before adding a helper, file or dependency.
+
+Follow [source boundaries](src/AGENTS.md) and [test rules](test/AGENTS.md). Run `node /opt/line/line.js edit --file relative/path.ts` after edits and read the JSON feedback. Return the complete list of changed paths, including deletions.
+
+Ask the sponsor to resolve an ambiguous criterion or change a budget. Keep plans, notes and transcripts out of the working tree. Do not change the gate to make a check pass.

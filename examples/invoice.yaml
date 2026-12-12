@@ -1,0 +1,24 @@
+id: SD-0142
+goal: Export invoices as CSV
+acceptance:
+  - id: INV-01
+    expect: Include each invoice once from start through the final UTC day.
+    check: csv.invoice-ids
+  - id: INV-02
+    expect: Each amount equals the invoice detail amount in cents.
+    check: csv.invoice-cents
+hard_surface:
+  exports: 2
+  endpoints: 1
+  schema_fields: 0
+  dependencies: 0
+soft_surface:
+  internal_files: 3
+declared_class: feature-single-package
+expected_evidence_changes:
+  - kind: snapshot
+    path: ui/invoices/export-dialog.snap
+    output: export-dialog-heading
+decisions:
+  - choice: Stream rows from the existing invoice query
+    rejected: [New reporting service, Client-side export]
