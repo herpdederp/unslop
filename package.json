@@ -4,9 +4,14 @@
   "description": "Anti-slop line for a TypeScript repository",
   "private": true,
   "overrides": {
+    "@vercel/cli-config": {
+      "zod": "$zod"
+    },
     "@stryker-mutator/core": {
       "minimatch": "11.0.12",
-      "typed-rest-client": { "qs": "6.17.2" }
+      "typed-rest-client": {
+        "qs": "6.17.2"
+      }
     }
   },
   "type": "module",
@@ -29,6 +34,7 @@
   "dependencies": {
     "@stryker-mutator/core": "10.1.1",
     "@stryker-mutator/vitest-runner": "10.1.1",
+    "@vercel/sandbox": "5.3.1",
     "dependency-cruiser": "18.9.1",
     "eslint": "10.17.0",
     "jose": "6.3.1",

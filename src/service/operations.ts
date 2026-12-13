@@ -18,8 +18,9 @@ import {
   signed,
 } from "../core.js";
 import { accessReport, verifiedAccess } from "../builder.js";
-import { brokerSession, collect, relay, verificationInputs } from "../broker.js";
-import { join } from "node:path";
+import { sandboxProfile } from "../sandbox.js";
+import { brokerSession, relay, verificationInputs } from "../broker.js";
+import { Reservation, reserveSession, readOutput, withDirectory, persistSession } from "./sessions.js";
 import { testHistory } from "../inspection/cleanup.js";
 import { checkPrepared, prepared, targetSchema } from "../inspection/controls.js";
 import {
@@ -86,8 +87,8 @@ import {
   recordThreshold,
 } from "../line/phases.js";
 import { probeTrend, type Probe } from "../line/metrics.js";
-import { observation, validateObservation, type Observation } from "../line/baseline.js";
-import { measurements, verifyMeasurements } from "./measurements.js";
+import { observation } from "../line/baseline.js";
+import { measurements, recordObservation, verifyMeasurements } from "./measurements.js";
 import { lineReport, retainedBundle } from "./reports.js";
 import { reviewPacket, soloPacket } from "../line/verdict.js";
 import { advisorStep, policySchema, specSchema } from "../policy.js";
@@ -153,6 +154,7 @@ export const commandSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("abandon"), change: id, reason }),
   z.strictObject({ action: z.literal("takeover"), change: id, reason }),
   z.strictObject({ action: z.literal("session"), change: id, targets: z.array(reason).default([]) }),
+  z.strictObject({ action: z.literal("sandbox-run"), session: id }),
   z.strictObject({
     action: z.literal("relay"),
     change: id,
@@ -302,7 +304,7 @@ export const commandSchema = z.discriminatedUnion("action", [
   }),
 ]);
 export type Operation = z.infer<typeof commandSchema>;
-const envelope = z.strictObject({
+export const envelope = z.strictObject({
   actor: githubId,
   policy: hash,
   at: instant,
@@ -310,6 +312,23 @@ const envelope = z.strictObject({
   command: commandSchema,
   signature: reason,
 });
+export function verifyCommand(
+  value: z.infer<typeof envelope>,
+  pub: string | undefined,
+  policy: string,
+  at: number,
+) {
+  const { signature, ...message } = value;
+  requireThat(
+    pub &&
+      createPublicKey(pub).asymmetricKeyType === "ed25519" &&
+      message.policy === policy &&
+      Math.abs(at - message.at) < 5 * 60000 &&
+      signed(pub, message, signature),
+    "invalid-operator",
+    403,
+  );
+}
 export function signCommand(actor: string, policy: string, command: unknown, key: string, at = Date.now()) {
   const message = { actor, policy, at, nonce: nonce(), command: commandSchema.parse(command) };
   return { ...message, signature: sign(null, Buffer.from(canonical(message)), key).toString("base64") };
@@ -323,15 +342,7 @@ export class Operations {
     const result = await this.controller.tx.run(command.action, async (t) => {
       const { s, j, at } = t,
         pub = s.policy.authority.operators[actor];
-      requireThat(
-        pub &&
-          createPublicKey(pub).asymmetricKeyType === "ed25519" &&
-          message.policy === s.approved &&
-          Math.abs(at - message.at) < 5 * 60000 &&
-          signed(pub, message, signature),
-        "invalid-operator",
-        403,
-      );
+      verifyCommand({ ...message, signature }, pub, s.approved, at);
       requireThat(
         humans(s).includes(actor) || Object.values(s.policy.owners).includes(actor),
         "not-enrolled",
@@ -366,6 +377,7 @@ export class Operations {
     });
     // Commit the observed pause before reporting the refusal.
     requireThat(result !== drift, "unreconciled-policy-or-landing", 409);
+    if (result instanceof Reservation) return result.run();
     return result;
   }
   private async apply(t: Transaction, by: string, cmd: Operation): Promise<unknown> {
@@ -410,6 +422,11 @@ export class Operations {
         return recordThreshold(s, pilot, cmd.rule, by, at);
       case "access": {
         requireThat(cmd.profile === config.profile, "changed-builder-environment");
+        if (config.hosted?.sandbox)
+          requireThat(
+            sandboxProfile(config.hosted.sandbox.image, cmd.environment) === cmd.profile,
+            "changed-builder-environment",
+          );
         const report = digest({ access: verifiedAccess(cmd.probe), environment: cmd.environment });
         authorizeAccess(s, pilot, by, cmd.profile, report, at);
         return { report };
@@ -468,6 +485,10 @@ export class Operations {
         c.takeover = { by, at, reason: cmd.reason };
         return { change: c.id, rounds: c.rounds, level: 0 };
       }
+      case "sandbox-run": {
+        maintainer();
+        return reserveSession(t, this.controller.tx, cmd.session);
+      }
       case "session": {
         maintainer();
         const c = changeById(s, cmd.change);
@@ -502,37 +523,39 @@ export class Operations {
               "Restore the approved surface budget for " + prior.analysis.over.join(", ") + ".",
             );
         }
-        const result = await brokerSession(
-          this.controller.api,
-          s,
-          config.sessionDirectory,
-          c,
-          files,
-          flagged,
-          cmd.targets,
-          at,
-          findings,
-          this.controller.fetchCommit,
-        );
-        await j.save(
-          "session/" + result.session.id,
-          "input",
-          { starting: result.starting, change: c.id },
-          at,
-        );
-        return {
-          session: result.session.id,
-          root: result.root,
-          digest: result.session.inputs,
-          history: result.session.history,
-        };
+        return withDirectory(t, config, async (path) => {
+          const result = await brokerSession(
+            this.controller.api,
+            s,
+            path,
+            c,
+            files,
+            flagged,
+            cmd.targets,
+            at,
+            findings,
+            this.controller.fetchCommit,
+          );
+          await j.save(
+            "session/" + result.session.id,
+            "input",
+            { starting: result.starting, change: c.id },
+            at,
+          );
+          return {
+            session: result.session.id,
+            root: await persistSession(t, config, { ...result.session, root: result.root }, c.id),
+            digest: result.session.inputs,
+            history: result.session.history,
+          };
+        });
       }
       case "relay": {
         maintainer();
         const c = changeById(s, cmd.change),
           input = await j.latest<{ starting: Tree; change: string }>("session/" + cmd.session);
         requireThat(c.intent.epoch === s.epoch && input?.change === c.id, "missing-session-input");
-        const output = collect(join(config.sessionDirectory, cmd.session), cmd.files, input.starting);
+        const output = await readOutput(t, config, cmd.session, cmd.files, input.starting);
         return relay(this.controller.api, s.policy, c, cmd.session, output, this.controller.fetchCommit);
       }
       case "reserve": {
@@ -1083,15 +1106,20 @@ export class Operations {
           "unregistered-benchmark",
         );
         if (!definition) await j.save("benchmark/" + task.task, "registered", task, at);
-        const issued = await issueProbes(this.controller.api, s.policy, config.sessionDirectory, task, at);
-        for (const session of issued.sessions)
-          await j.save(
-            "benchmark-session/" + session.id,
-            "started",
-            { week: w, task, history: session.history, policy: s.approved, inputs: session.inputs },
-            at,
-          );
-        return issued;
+        return withDirectory(t, config, async (path) => {
+          const issued = await issueProbes(this.controller.api, s.policy, path, task, at);
+          const sessions = [];
+          for (const session of issued.sessions) {
+            sessions.push({ ...session, root: await persistSession(t, config, session) });
+            await j.save(
+              "benchmark-session/" + session.id,
+              "started",
+              { week: w, task, history: session.history, policy: s.approved, inputs: session.inputs },
+              at,
+            );
+          }
+          return { ...issued, sessions };
+        });
       }
       case "probe": {
         maintainer();
@@ -1107,7 +1135,7 @@ export class Operations {
           assigned?.policy === s.approved && !(await j.latest("probe/" + session)),
           "stale-or-reused-session",
         );
-        const output = collect(join(config.sessionDirectory, session), files, {});
+        const output = await readOutput(t, config, session, files, {});
         const observed = {
           ...costs,
           at,
@@ -1143,10 +1171,7 @@ export class Operations {
       }
       case "observe": {
         maintainer();
-        requireThat(pilot.rule && pilot.started !== undefined && !pilot.stopped, "record-threshold-first");
-        const path = "observation/" + cmd.observation.id;
-        validateObservation(cmd.observation, at, await j.latest<Observation>(path));
-        return j.save(path, "observed", cmd.observation, at);
+        return recordObservation(j, pilot, at, cmd.observation);
       }
       case "assess": {
         reviewer();

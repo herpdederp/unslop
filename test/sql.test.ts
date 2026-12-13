@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { schemaSQL } from "../src/records/schema.js";
 import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import { Client } from "pg";
@@ -8,7 +8,7 @@ import { ingest, Journal, storeArtifact, type Connection } from "../src/records/
 import { complete } from "./fixtures.js";
 
 test("T9.database · restricted append function, atomic check sets, receipt replay, immutable history", async () => {
-  const script = readFileSync("db/001_line.sql", "utf8");
+  const script = schemaSQL();
   const pg = process.env.UNSLOP_TEST_DATABASE
     ? new Client({ connectionString: process.env.UNSLOP_TEST_DATABASE })
     : undefined;
@@ -63,6 +63,19 @@ test("T9.database · restricted append function, atomic check sets, receipt repl
       ...JSON.parse(JSON.stringify(records)),
       conflict: true,
     });
+    await db.query("RESET ROLE");
+    const tables = await db.query(
+      "SELECT relname, relrowsecurity FROM pg_class WHERE relnamespace='unslop'::regnamespace AND relkind='r'",
+    );
+    assert.equal(tables.rows.length, 8);
+    assert.ok(tables.rows.every((row) => row.relrowsecurity));
+    await db.query("CREATE ROLE accidental_reader NOLOGIN");
+    await db.query("GRANT USAGE ON SCHEMA unslop TO accidental_reader");
+    await db.query("GRANT SELECT,INSERT ON ALL TABLES IN SCHEMA unslop TO accidental_reader");
+    await db.query("SET ROLE accidental_reader");
+    assert.equal((await db.query("SELECT * FROM unslop.journal")).rows.length, 0);
+    assert.equal((await db.query("SELECT * FROM unslop.artifacts")).rows.length, 0);
+    await assert.rejects(journal.delivery("blocked", digest("invalid")), /row-level security/);
   } finally {
     if (embedded) await embedded.close();
     if (pg) await pg.end();

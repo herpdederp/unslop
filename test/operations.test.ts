@@ -15,46 +15,8 @@ import { approve, candidate, doc, enrolled, t0 } from "./decisions.js";
 import { testDatabase } from "./database.js";
 import { baseline, buildThreshold, gate, profile } from "./pilot.js";
 
-import { routes, verifiedAccess } from "../src/builder.js";
-function probe() {
-  const cases = [
-    "main",
-    "ci-workflow",
-    "protection",
-    "secret",
-    "verdict",
-    "record",
-    "database",
-    "verify",
-    "branch",
-    "pull",
-    "thread",
-    "checks",
-    "logs",
-    "shared-memory",
-    "ls-remote",
-  ];
-  return {
-    network: "none",
-    uid: 1000,
-    interfaces: ["lo"],
-    privileged: false,
-    credentials: [],
-    positive: true,
-    mounts: 1,
-    before: digest("canary"),
-    after: digest("canary"),
-    results: cases.flatMap((id) =>
-      [false, true].map((credential) => ({
-        id,
-        route: routes[id]!,
-        credential,
-        status: id === "ls-remote" ? 128 : "ENETUNREACH",
-        denied: true,
-      })),
-    ),
-  };
-}
+import { verifiedAccess } from "../src/builder.js";
+import { probe } from "./access-fixture.js";
 test("T11.denials · reject a reachable service, unknown route, wrong Git status and changed fixture", () => {
   const report = probe();
   assert.equal(verifiedAccess(report).results.length, 30);

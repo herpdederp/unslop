@@ -1,0 +1,30 @@
+name: Unslop measurement preflight
+on: workflow_dispatch
+permissions: {}
+jobs:
+  preflight:
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24.19.0
+          package-manager-cache: false
+      - name: Compile observer
+        run: |
+          npm ci --ignore-scripts --no-fund --no-audit
+          npm run build
+      - name: Authenticate workflow
+        env:
+          LINE_URL: ${{ vars.LINE_URL }}
+          LINE_AUDIENCE: ${{ vars.LINE_AUDIENCE }}
+        run: node dist/src/worker/observer.js OBSERVER_ROLE --preflight

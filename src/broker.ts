@@ -212,6 +212,12 @@ export async function brokerSession(
     temp.close();
   }
 }
+export function relayable(path: string) {
+  return (
+    filePath.safeParse(path).success &&
+    !/(^|\/)(node_modules|\.env(?:\.(?!example$)[^/]*)?|\.ssh|\.git)(\/|$)/i.test(path)
+  );
+}
 // Read only a submitted list of relative files after the isolated session stops. Never run git or tools in that repo.
 export function collect(root: string, submitted: string[], starting: Tree) {
   const result = { ...starting },
@@ -222,10 +228,7 @@ export function collect(root: string, submitted: string[], starting: Tree) {
   );
   for (const p of submitted) {
     filePath.parse(p);
-    requireThat(
-      !/(^|\/)(node_modules|\.env(?:$|\.(?!example$))|\.ssh|\.git)(\/|$)/i.test(p),
-      "unrelayable-path",
-    );
+    requireThat(relayable(p), "unrelayable-path");
     const dest = join(absolute, p);
     let file = absolute;
     for (const part of p.split("/")) {

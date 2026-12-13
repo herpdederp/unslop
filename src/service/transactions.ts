@@ -1,5 +1,5 @@
 import { digest, requireThat } from "../core.js";
-import type { Policy } from "../policy.js";
+import type { Measurement, Policy } from "../policy.js";
 import type { Journal } from "../records/store.js";
 import { initialize, type State } from "../line/state.js";
 import { reconcilePolicy } from "../line/governance.js";
@@ -8,6 +8,7 @@ import { scheduleInspections } from "../inspection/probes.js";
 import { effectiveLevels, type Levels } from "../line/exposure.js";
 import { canEnforce, type Pilot } from "../line/phases.js";
 import type { Store } from "./records.js";
+import type { SandboxRunner } from "../sandbox.js";
 
 export type Runtime = {
   initial: Policy;
@@ -18,6 +19,7 @@ export type Runtime = {
   webhookSecret: string;
   mode: "measure" | "check" | "land";
   sessionDirectory: string;
+  hosted?: { sandbox?: SandboxRunner };
 };
 export type Transaction = { s: State; pilot: Pilot; j: Journal; at: number };
 export class Transactions {
@@ -33,6 +35,21 @@ export class Transactions {
         s = existing ?? initialize(this.config.initial);
       const recorded = await j.latest<Pilot>("pilot"),
         pilot = recorded ?? { exits: [] };
+      if (!existing) {
+        const profile = await j.latest<Measurement>("measurement");
+        const { product, authority } = s.policy;
+        if (profile)
+          requireThat(
+            profile.product?.id === product.id &&
+              profile.product.name === product.name &&
+              profile.product.branch === product.branch &&
+              profile.maintainer === authority.maintainer &&
+              authority.operators[profile.maintainer] === profile.publicKey &&
+              (!pilot.rule || pilot.rule.budgetMinutes === s.policy.ciBudgetMinutes) &&
+              s.approved === this.config.externalDigest(),
+            "baseline-does-not-match-policy",
+          );
+      }
       const previous = existing ? digest(s) : "",
         baseline = recorded ? digest(pilot) : "";
       if (existing)

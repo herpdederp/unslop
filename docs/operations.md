@@ -1,5 +1,7 @@
 # Operating the anti-slop line
 
+The [hosted measurement profile](hosting.md) initially accepts signed `threshold`, `observe` and `report` commands. Use `--kind measurement` with the generated public profile for that stage. The full policy and independent enrollment are required for the later workflow. Neither a preflight receipt nor an incoming webhook starts the pilot clock.
+
 Start with [installation](installation.md). Use an isolated product for rehearsal. Keep the two observers, the broker and their secrets away from the builder. The local acceptance report exercises fixtures. It grants no authority over a repository.
 
 [Phase evidence](#phase-evidence) · [One change](#one-change) · [Review](#review) · [Recovery](#recovery) · [Inspection and graduation](inspection.md)

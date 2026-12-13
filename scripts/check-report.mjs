@@ -10,7 +10,7 @@ assert.ok(report.tests.every((t) => t.result === "pass"));
 assert.deepEqual(report.cases, coverage(report.tests));
 assert.deepEqual(
   report.groups.map((g) => g.name),
-  ["core", "worker", "builder", "postgres"],
+  ["core", "worker", "builder", "postgres", "hosted"],
 );
 assert.equal(new Set(report.tests.map((t) => t.group + "/" + t.id)).size, report.tests.length);
 assert.equal(
@@ -22,6 +22,15 @@ for (const g of report.groups) {
   assert.equal(report.tests.filter((t) => t.group === g.name).length, g.passed);
 }
 const { builder, worker, postgres } = report.observations;
+assert.deepEqual(report.observations.hosted, {
+  integration: "hosted",
+  mode: "measure",
+  instances: 2,
+  tlsRoles: 2,
+  duplicate: true,
+  replay: 409,
+});
+assert.match(report.images.controller, /^sha256:[a-f0-9]{64}$/);
 const routes = JSON.parse(readFileSync("src/access-routes.json", "utf8"));
 assert.equal(builder.network, "none");
 assert.deepEqual(builder.interfaces, ["lo"]);

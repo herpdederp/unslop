@@ -4,6 +4,7 @@ import { compiledSurface } from "../analysis/emitted.js";
 import { analyze } from "../analysis/diff.js";
 import { symbolIndex } from "../analysis/syntax.js";
 import { fetchMain } from "./incidents.js";
+import { parseJSON } from "../transport.js";
 import type { InventoryReport } from "../inspection/drift.js";
 import { routeEvidence } from "../analysis/evidence.js";
 import { titleFor } from "../broker.js";
@@ -57,7 +58,7 @@ export class Controller {
         ref: z.string().optional(),
         after: gitSha.optional(),
       })
-      .parse(JSON.parse(bytes.toString("utf8")));
+      .parse(parseJSON(bytes));
     return this.tx.run("webhook", async ({ j, s, at }) => {
       requireThat(String(payload.repository.id) === s.policy.product.id, "unregistered-product", 403);
       if (!(await j.delivery(delivery, sha256(bytes)))) return { duplicate: true };

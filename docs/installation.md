@@ -1,5 +1,7 @@
 # Installing a measurement line
 
+For the managed deployment, use [Vercel, Supabase and GitHub Actions](hosting.md). The file-based configuration below covers a long-running self-hosted service. Both installations use the same authenticated records and SQL migrations.
+
 This guide covers one private GitHub.com organization repository, one private CI repository and one private verification repository. Use separate disposable repositories for rehearsal. Keep real installation secrets, product files and private cases outside this checkout. The [operating guide](operations.md) begins with the Phase 0 threshold.
 
 ## 1 · Separate the roles
@@ -65,6 +67,8 @@ Use a new PostgreSQL database. The local integration test exercises PostgreSQL 1
 ```sh
 npm run line -- migrate
 ```
+
+The command installs [the main schema](../db/001_line.sql) followed by [bounded transfer staging](../db/20261213010244_bounded_transfers.sql) and [row security policies](../db/20261213022122_private_role_policies.sql). For a database already on the original schema, apply the remaining files in order with the migration owner before restarting the service. Recheck role grants. Staging rows expire independently of the retained evidence.
 
 Create two separate least-privileged login roles through the organization’s normal database administration process. For logins named `line_controller` and `line_ingest` the grants are
 

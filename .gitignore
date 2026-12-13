@@ -10,3 +10,6 @@ reports/
 !.env.example
 *.pem
 *.key
+.vercel/
+.supabase/
+supabase/.temp/

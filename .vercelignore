@@ -1,0 +1,14 @@
+*
+!.dockerignore
+!Dockerfile
+!package.json
+!package-lock.json
+!tsconfig.json
+!vercel.json
+!src
+!src/**
+**/*.pem
+**/*.key
+**/.env*
+**/.work/**
+**/.vercel/**

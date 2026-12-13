@@ -7,7 +7,7 @@ import type { RiskMap } from "../policy.js";
 import type { Check, JobPlan } from "../records/contract.js";
 import type { Task } from "./guest.js";
 import type { Guest } from "./docker.js";
-import { ratchet, type Finding } from "./engines.js";
+import { ratchet, type Finding } from "./findings.js";
 import { observeRegression, observeSuite, type RegressionFixture } from "./suite.js";
 import { artifact } from "./verify.js";
 

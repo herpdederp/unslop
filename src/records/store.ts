@@ -1,4 +1,6 @@
 import { Pool, type PoolClient } from "pg";
+import { getCACertificates } from "node:tls";
+import poolerCA from "./supabase-ca.json" with { type: "json" };
 import { canonical, digest, requireThat, sha256 } from "../core.js";
 import type { Role } from "../policy.js";
 import type { Accepted, Execution, Receipt, Records } from "./contract.js";
@@ -13,6 +15,18 @@ export interface EventRow<T> {
   data: T;
   previous: string;
   digest: string;
+}
+function verifiedEvent<T>(stream: string, r: Record<string, unknown>): EventRow<T> {
+  const base = {
+    seq: Number(r.seq),
+    event: String(r.event),
+    at: Number(r.happened_at),
+    data: r.data as T,
+    previous: String(r.previous),
+  };
+  const fingerprint = digest({ stream, ...base });
+  requireThat(fingerprint === r.digest, "invalid-history");
+  return { ...base, digest: fingerprint };
 }
 export class Journal {
   constructor(readonly db: Connection) {}
@@ -41,21 +55,18 @@ export class Journal {
     );
     let previous = "";
     return rows.map((r, i) => {
-      const base = {
-        seq: Number(r.seq),
-        event: String(r.event),
-        at: Number(r.happened_at),
-        data: r.data as T,
-        previous: String(r.previous),
-      };
-      requireThat(
-        (last || (base.previous === previous && base.seq === i + 1)) &&
-          digest({ stream, ...base }) === r.digest,
-        "invalid-history",
-      );
-      previous = r.digest;
-      return { ...base, digest: previous };
+      const row = verifiedEvent<T>(stream, r);
+      requireThat(last || (row.previous === previous && row.seq === i + 1), "invalid-history");
+      previous = row.digest;
+      return row;
     });
+  }
+  async latestByPrefix<T>(prefix: string): Promise<EventRow<T>[]> {
+    const { rows } = await this.db.query(
+      "SELECT DISTINCT ON (stream) stream,seq,event,happened_at,data,previous,digest FROM unslop.journal WHERE starts_with(stream,$1) ORDER BY stream,seq DESC",
+      [prefix],
+    );
+    return rows.map((r) => verifiedEvent<T>(String(r.stream), r));
   }
   async latest<T>(stream: string) {
     return (await this.history<T>(stream, true))[0]?.data;
@@ -134,9 +145,21 @@ export async function ingest(db: Connection, record: Accepted): Promise<Receipt 
 export class Database {
   readonly controller: Pool;
   readonly writer: Pool;
-  constructor(controller: string, ingestion: string) {
-    this.controller = new Pool({ connectionString: controller, max: 6, connectionTimeoutMillis: 5000 });
-    this.writer = new Pool({ connectionString: ingestion, max: 4, connectionTimeoutMillis: 5000 });
+  constructor(controller: string, ingestion: string, hosted = false) {
+    const options = {
+      connectionTimeoutMillis: hosted ? 10000 : 5000,
+      idleTimeoutMillis: hosted ? 5000 : 10000,
+      allowExitOnIdle: hosted,
+      // Trust the provider's public CA only for these PostgreSQL connections.
+      // Explicit operator CAs support rotation and the disposable TLS fixture.
+      ...(hosted
+        ? { ssl: { rejectUnauthorized: true, ca: [poolerCA.certificate, ...getCACertificates("extra")] } }
+        : {}),
+    };
+    this.controller = new Pool({ connectionString: controller, max: hosted ? 2 : 6, ...options });
+    this.writer = new Pool({ connectionString: ingestion, max: hosted ? 1 : 4, ...options });
+    for (const pool of [this.controller, this.writer])
+      pool.on("error", () => console.error("Idle database connection closed."));
   }
   async checkRoles() {
     for (const [pool, ingestRole] of [
@@ -145,13 +168,33 @@ export class Database {
     ] as const) {
       const { rows } = await pool.query(`SELECT
         has_function_privilege('unslop.append_batch(jsonb,jsonb)','EXECUTE') AS append,
+        has_function_privilege('unslop.store_artifact(text,jsonb,text,bytea)','EXECUTE') AS store,
+        has_table_privilege('unslop.artifacts','INSERT,UPDATE,DELETE,TRUNCATE') AS replace,
+        has_table_privilege('unslop.artifacts','SELECT') AS download,
+        has_table_privilege('unslop.upload_parts','SELECT') AS parts_read,
+        has_table_privilege('unslop.upload_parts','INSERT') AS parts_write,
+        has_table_privilege('unslop.upload_parts','DELETE') AS parts_expire,
+        has_table_privilege('unslop.upload_parts','UPDATE,TRUNCATE') AS parts_edit,
+        has_table_privilege('unslop.journal','SELECT') AS history,
         has_table_privilege('unslop.results','INSERT,UPDATE,DELETE,TRUNCATE') AS mutate,
         has_table_privilege('unslop.results','SELECT') AS verdict,
         has_table_privilege('unslop.journal','INSERT') AS control,
-        has_table_privilege('unslop.journal','UPDATE,DELETE,TRUNCATE') AS edit`);
+        has_table_privilege('unslop.journal','UPDATE,DELETE,TRUNCATE') AS edit,
+        rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb OR rolreplication AS privileged
+        FROM pg_roles WHERE rolname = current_user`);
       const rights = rows[0];
       requireThat(
-        rights.append === ingestRole &&
+        rights &&
+          !rights.privileged &&
+          rights.append === ingestRole &&
+          rights.store === ingestRole &&
+          !rights.replace &&
+          !rights.parts_edit &&
+          rights.download !== ingestRole &&
+          rights.history !== ingestRole &&
+          rights.parts_read !== ingestRole &&
+          rights.parts_write !== ingestRole &&
+          rights.parts_expire !== ingestRole &&
           !rights.mutate &&
           !rights.edit &&
           rights.verdict !== ingestRole &&

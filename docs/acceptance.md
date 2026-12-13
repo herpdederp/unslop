@@ -1,17 +1,20 @@
 # Acceptance evidence · v0.4.9
 
-The [retained run](../acceptance/v0.4.9.json) covers the [design’s §7 cases](../anti_slop_line_design_note_v0_4_9.md). All 96 local executions passed on 12 December 2026. The run used an isolated TypeScript product, simulated GitHub responses and controlled dates. It granted no live approval. See [installation](installation.md) and [phase evidence](operations.md#phase-evidence) for the checks required on the actual pilot.
+The [retained run](../acceptance/v0.4.9.json) covers the [design’s §7 cases](../anti_slop_line_design_note_v0_4_9.md). All 110 local executions passed on 12 December 2026. The run used an isolated TypeScript product, simulated GitHub responses and controlled dates. It granted no live approval. See [installation](installation.md) and [phase evidence](operations.md#phase-evidence) for the checks required on the actual pilot.
 
 | Group | Passed | Exercised |
 | --- | ---: | --- |
-| Core | 84 | TypeScript policy and controller tests, fixture Git repositories, signed HTTP requests and embedded PostgreSQL |
+| Core | 97 | TypeScript policy and controller tests, fixture Git repositories, signed HTTP requests and embedded PostgreSQL |
 | Worker | 9 | Disposable Linux processes, real tool runs, holdouts, mutation and trim controls |
 | Builder | 1 | Isolated guest, editable session, automatic feedback and 30 denied access probes |
 | PostgreSQL | 2 | Restricted database logins, immutable record functions and the HTTP workflow with real worker output |
+| Hosted | 1 | Two isolated controller containers on one private network, signed HTTP requests, two TLS logins, cross-instance deduplication and replay refusal |
 
-The two PostgreSQL tests also run in the core suite with an embedded database. This gives 94 distinct test IDs. Several tests exercise more than one case. In the report, `cases.T9.fixtures`, for example, lists each relevant group and test ID. Match the pair to `tests` for the exercised behavior. The `observations` section retains engine output, artifact hashes and builder probe details.
+The two PostgreSQL tests also run in the core suite with an embedded database. This gives 108 distinct test IDs. Several tests exercise more than one case. In the report, `cases.T9.fixtures`, for example, lists each relevant group and test ID. Match the pair to `tests` for the exercised behavior. The `observations` section retains engine output, artifact hashes and builder probe details.
 
 ## What each case demonstrates
+
+The [hosted rehearsal](../test/hosted.integration.ts) uses a private Docker network with disposable PostgreSQL and a local certificate. It never connects to the hosted Supabase database or Vercel. The [measurement tests](../test/cloud.test.ts) exercise the initial profile and preflight identities. [Transfer tests](../test/transfers.test.ts) use payloads larger than the provider's default request limit. The [Sandbox lifecycle tests](../test/sandbox.test.ts) use a simulated SDK. They cannot certify a live VM, GitHub installation, human reviewer or landing path.
 
 | Case | Local evidence | What to repeat or measure in the pilot |
 | --- | --- | --- |

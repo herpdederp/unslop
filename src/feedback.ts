@@ -5,7 +5,8 @@ import { evidence } from "./analysis/evidence.js";
 import { filePath, gitSha, paths, requireThat, validTree, type Tree } from "./core.js";
 import { editRules, type RiskMap } from "./policy.js";
 import { git, readTree, textOf } from "./source.js";
-import { inspect, ratchet } from "./worker/engines.js";
+import { inspect } from "./worker/engines.js";
+import { ratchet } from "./worker/findings.js";
 
 export const editProfile = z.strictObject({ tree: gitSha, rules: editRules });
 function workingTree(root: string) {

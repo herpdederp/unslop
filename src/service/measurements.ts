@@ -1,18 +1,27 @@
 import { DAY, digest, requireThat, unique } from "../core.js";
 import type { Replay } from "../inspection/replay.js";
 import { settings } from "../inspection/probes.js";
-import { summarizeBaseline, type Observation } from "../line/baseline.js";
+import { summarizeBaseline, validateObservation, type Observation } from "../line/baseline.js";
+import type { Journal } from "../records/store.js";
 import { percentile, type Probe } from "../line/metrics.js";
 import type { Pilot } from "../line/phases.js";
 import type { Transaction } from "./transactions.js";
 import { loadJob } from "./records.js";
 
 export type Exit = Pilot["exits"][number]["evidence"];
+export async function recordObservation(j: Journal, pilot: Pilot, at: number, value: Observation) {
+  requireThat(pilot.rule && pilot.started !== undefined && !pilot.stopped, "record-threshold-first");
+  const path = "observation/" + value.id;
+  validateObservation(value, at, await j.latest<Observation>(path));
+  return j.save(path, "observed", value, at);
+}
+export async function observations(j: Journal) {
+  return (await j.latestByPrefix<Observation>("observation/")).map((row) => row.data);
+}
 export async function measurements({ s, pilot, j, at }: Transaction) {
   const from = pilot.exits.at(-1)?.at ?? pilot.started ?? at;
   if (s.phase === 0) {
-    const rows: Observation[] = [];
-    for (const path of await j.streams("observation/")) rows.push((await j.latest<Observation>(path))!);
+    const rows = await observations(j);
     const baseline = summarizeBaseline(rows, from, at);
     const probes = (await j.history<Probe & { week: number }>("probes")).filter(
       (r) => r.at >= from && r.at <= at,

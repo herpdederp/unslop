@@ -2,7 +2,13 @@
 
 A merge controller, session broker and two protected observers for one private TypeScript repository. The controller freezes a decision before routine review. It requires a human for every merge through Phase 3. A fresh installation starts at Phase 0 in measurement mode.
 
-[Design](anti_slop_line_design_note_v0_4_9.md) · [Independent review](anti_slop_line_review_v0_4_9.md) · [Installation](docs/installation.md) · [Operating guide](docs/operations.md) · [Inspection and oversight](docs/inspection.md) · [T1–T12 evidence](docs/acceptance.md) · [Retained results](acceptance/v0.4.9.json)
+[Design](anti_slop_line_design_note_v0_4_9.md) · [Independent review](anti_slop_line_review_v0_4_9.md) · [Vercel and Supabase](docs/hosting.md) · [Installation](docs/installation.md) · [Operating guide](docs/operations.md) · [Inspection and oversight](docs/inspection.md) · [T1–T12 evidence](docs/acceptance.md) · [Retained results](acceptance/v0.4.9.json)
+
+## Host a measurement line
+
+Follow [the hosted deployment guide](docs/hosting.md) for a dedicated Vercel container, Supabase PostgreSQL and two private GitHub Actions observers. The hosted entrypoint accepts only `measure`. It can start with a real maintainer key before a reviewer or App is enrolled. GitHub deliveries and observer identity checks have their own audit records. A signed threshold starts the baseline clock.
+
+The [rehearsal exporter](scripts/rehearsal.mjs) produces three clean seed trees locally. The [setup helper](scripts/hosting.mjs) verifies the linked project and keeps credentials outside Git. Opt in to a digest-pinned Vercel Sandbox builder only after testing the enrolled environment. The [self-hosted service](docs/installation.md) remains available for local fixtures and later phases.
 
 ## Try it locally
 
@@ -53,6 +59,7 @@ The case index includes the expected limiting rule, test ID, outcome and a diges
 | Area | Entry points |
 | --- | --- |
 | Signed commands, webhook and reconciliation | [CLI](src/cli.ts) · [HTTP service](src/service/server.ts) · [operations](src/service/operations.ts) · [controller](src/service/controller.ts) |
+| Hosted measurement | [Runtime](src/service/runtime.ts) · [baseline profile](src/service/measurement.ts) · [transfers](src/records/transfers.ts) · [Sandbox](src/sandbox.ts) |
 | Configured authority and evidence | [Policy](src/policy.ts) · [contract](src/records/contract.ts) · [OIDC](src/records/identity.ts) · [PostgreSQL](db/001_line.sql) |
 | Write-time isolation | [Broker](src/broker.ts) · [builder](src/builder.ts) · [feedback](src/feedback.ts) · [product rule templates](deploy/product) |
 | Deterministic checks and behavior | [Diff](src/analysis/diff.ts) · [supervisor](src/worker/supervisor.ts) · [holdouts](src/worker/verify.ts) · [mutation](src/analysis/mutation.ts) |

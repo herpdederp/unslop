@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { schemaSQL } from "../src/records/schema.js";
 import { PGlite } from "@electric-sql/pglite";
 import { Database, Journal } from "../src/records/store.js";
 import type { Store } from "../src/service/records.js";
@@ -12,7 +12,7 @@ export async function testDatabase(external = false) {
     return { store: db, j: new Journal(db.controller), close: () => db.end(), real: true };
   }
   const db = new PGlite();
-  await db.exec(readFileSync("db/001_line.sql", "utf8"));
+  await db.exec(schemaSQL());
   const j = new Journal(db);
   const store: Store = { writer: db, locked: (fn) => fn(j) };
   return { store, j, close: () => db.close(), real: false };

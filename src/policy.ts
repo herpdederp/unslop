@@ -117,6 +117,36 @@ function separateKeys(keys: string[]) {
     return false;
   }
 }
+// The maintainer can register a baseline before the GitHub App, observers and
+// independent signers exist. A measurement profile grants no line authority.
+const rehearsalRepo = repo.omit({ installation: true }).extend({ revision: gitSha });
+export const measurementSchema = z
+  .strictObject({
+    kind: z.literal("measurement"),
+    product: repo
+      .omit({ installation: true })
+      .extend({ branch: id, private: z.literal(true) })
+      .optional(),
+    maintainer: githubId,
+    publicKey: reason.refine((key) => separateKeys([key]), "Ed25519 public key"),
+    observers: z
+      .strictObject({
+        audience: z.url({ protocol: /^https$/ }),
+        build: rehearsalRepo,
+        verify: rehearsalRepo,
+      })
+      .optional(),
+  })
+  .refine((p) => {
+    if (!p.observers) return true;
+    if (!p.product) return false;
+    const all = [p.product, p.observers.build, p.observers.verify];
+    return distinct(all.map((r) => r.id)) && distinct(all.map((r) => r.name.toLowerCase()));
+  }, "separate private rehearsal repositories required");
+export type Measurement = z.infer<typeof measurementSchema>;
+export function parseMeasurement(text: string) {
+  return measurementSchema.parse(parse(text, { maxAliasCount: 0, uniqueKeys: true }));
+}
 const authoritySchema = z
   .strictObject({
     maintainer: githubId,

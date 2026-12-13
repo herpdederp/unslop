@@ -43,7 +43,8 @@ function docker(...args) {
 }
 function build(role) {
   console.log("Building disposable " + role + " image");
-  const answer = docker("build", "--quiet", "--file", "deploy/" + role + "/Dockerfile", ".");
+  const file = role === "controller" ? "Dockerfile" : "deploy/" + role + "/Dockerfile";
+  const answer = docker("build", "--quiet", "--file", file, ".");
   const image = answer.split(/\r?\n/).at(-1);
   assert.match(image, /^sha256:[a-f\d]{64}$/);
   assert.equal(docker("image", "inspect", image, "--format", "{{.Id}}"), image);
@@ -70,6 +71,7 @@ function collect(group, args, extra = {}) {
   for (const line of output.split(/\r?\n/).filter((s) => s.startsWith("# {"))) {
     const data = JSON.parse(line.slice(2));
     if (data.integration === "postgres-http") observations.postgres = data;
+    else if (data.integration === "hosted") observations.hosted = data;
     else if (data.network === "none" && data.results) observations.builder = data;
     else if (data.artifact && data.checks) observations.worker = data;
     else if (data.overrun !== undefined) observations.overflow = data;
@@ -99,6 +101,13 @@ collect("builder", ["--test", "--test-reporter=tap", "dist/test/builder.integrat
   UNSLOP_BUILDER_IMAGE: builder,
 });
 collect("postgres", ["scripts/postgres-test.mjs"], { UNSLOP_HTTP_WORKER: worker });
+const controller = build("controller");
+const postgres = readFileSync("scripts/postgres-test.mjs", "utf8").match(/postgres@sha256:[a-f\d]{64}/)[0];
+collect("hosted", ["--test", "--test-reporter=tap", "dist/test/hosted.integration.js"], {
+  UNSLOP_CONTROLLER_IMAGE: controller,
+  UNSLOP_POSTGRES_IMAGE: postgres,
+});
+assert.equal(observations.hosted.tlsRoles, 2);
 assert.equal(observations.worker.artifact, observations.postgres.artifact);
 assert.equal(observations.builder.results.length, 30);
 assert.ok(observations.overflow.executions > 25);
@@ -120,7 +129,8 @@ const summary = {
   images: {
     worker,
     builder,
-    postgres: readFileSync("scripts/postgres-test.mjs", "utf8").match(/postgres@sha256:[a-f\d]{64}/)[0],
+    controller,
+    postgres,
   },
   policies: {
     example: digest(policy),

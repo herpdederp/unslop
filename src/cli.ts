@@ -2,7 +2,8 @@ import { sign } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { fileURLToPath } from "node:url";
+import { schemaSQL, migrations } from "./records/schema.js";
+import { authorizePart, encodeHeader, limits, partBytes, sendParts } from "./transport.js";
 import { spawnSync } from "node:child_process";
 import { Client } from "pg";
 import { parse } from "yaml";
@@ -11,6 +12,7 @@ import { analyze } from "./analysis/diff.js";
 import { routeEvidence } from "./analysis/evidence.js";
 import { symbolIndex } from "./analysis/syntax.js";
 import { builderOptions, probeBuilder } from "./builder.js";
+import { sandboxCanary, sandboxProfile, VercelBuilder } from "./sandbox.js";
 import { canonical, digest, gitSha, LineError, requireThat, sha256, signed } from "./core.js";
 import { GitHub } from "./github.js";
 import { ablation, compareSteps, replay, seedCase } from "./inspection/replay.js";
@@ -24,7 +26,14 @@ import { scenarioSchema } from "./worker/verify.js";
 import { evidenceSchema } from "./line/behavior.js";
 import { evidenceOfExit } from "./line/phases.js";
 import { tables } from "./line/statistics.js";
-import { parsePolicy, parseSpec, policySchema, specSchema } from "./policy.js";
+import {
+  measurementSchema,
+  parseMeasurement,
+  parsePolicy,
+  parseSpec,
+  policySchema,
+  specSchema,
+} from "./policy.js";
 import { commandSchema, signCommand, ticket } from "./service/operations.js";
 import { fetchExact, git, readTree, temporary } from "./source.js";
 import { exerciseSelector } from "./trim/decoys.js";
@@ -35,6 +44,7 @@ import { editFeedback } from "./feedback.js";
 
 const kinds: Record<string, z.ZodType> = {
   command: commandSchema,
+  measurement: measurementSchema,
   policy: policySchema,
   spec: specSchema,
   phase: evidenceOfExit,
@@ -68,14 +78,15 @@ const help = `Anti-slop line v0.4.9
   select --policy FILE [--input FILE]    inspect latest product main in protected CI
   decoys --policy FILE --kind D1|D2|D3|D4   exercise a private shadow tree
   builder-probe --image DIGEST --repo SESSION
+  sandbox-probe --image VCR_DIGEST --input ENVIRONMENT   check a fresh VM with a synthetic fixture
   builder --image DIGEST --repo SESSION -- COMMAND ARGS...
   schema [--kind KIND]                   print a JSON schema (default command)
   validate --kind KIND --input FILE      check input and digest the parsed value
   digest --input FILE                    canonical JSON and raw file SHA-256 digests
   sign-recovery --input FILE --policy FILE   sign the recovery ticket with the independent key
   Kinds: ${Object.keys(kinds).join(", ")}
-  sign --policy FILE --input FILE        sign an operator command offline
-  send --policy FILE --input FILE        sign and send an operator command
+  sign --policy FILE --input FILE [--kind measurement]   sign an operator command offline
+  send --policy FILE --input FILE [--kind measurement]   sign and send an operator command
   migrate                                create a new PostgreSQL schema
 See README.md for trust boundaries and environment configuration.`;
 const {
@@ -132,6 +143,12 @@ async function main() {
     return symbolIndex(readTree(root, gitSha.parse(base)).files);
   }
   if (command === "builder-probe") return probeBuilder(needed(v.image, "image"), root);
+  if (command === "sandbox-probe") {
+    const builder = new VercelBuilder(needed(v.image, "image"));
+    const environment = digest(z.record(z.string(), z.unknown()).parse(input()));
+    const profile = sandboxProfile(builder.image, environment);
+    return { action: "access", environment, profile, probe: await builder.probe(sandboxCanary()) };
+  }
   if (command === "builder") {
     requireThat(args.length, "supply-offline-builder-command");
     const result = spawnSync(
@@ -148,11 +165,11 @@ async function main() {
     });
     await db.connect();
     try {
-      await db.query(read(fileURLToPath(new URL("../../db/001_line.sql", import.meta.url))));
+      await db.query(schemaSQL());
     } finally {
       await db.end();
     }
-    return { migrated: "001_line" };
+    return { migrated: migrations };
   }
   if (command === "edit") {
     const local = v.policy ? parsePolicy(read(v.policy)).risk : undefined;
@@ -160,7 +177,40 @@ async function main() {
     if (report.findings.length || report.edits.length) process.exitCode = 1;
     return report;
   }
-  const policy = parsePolicy(read(needed(v.policy ?? process.env.LINE_POLICY, "policy")));
+  const document = read(needed(v.policy ?? process.env.LINE_POLICY, "policy"));
+  if (command === "sign" || command === "send") {
+    const policy = v.kind === "measurement" ? parseMeasurement(document) : parsePolicy(document);
+    const key = read(needed(process.env.LINE_OPERATOR_KEY_FILE, "operator-key"));
+    const signed = signCommand(needed(process.env.LINE_ACTOR, "actor"), digest(policy), input(), key);
+    if (command === "sign") return signed;
+    const url = new URL("/v1/commands", needed(process.env.LINE_URL, "line-url"));
+    requireThat(url.protocol === "https:" || url.hostname === "127.0.0.1", "https-required");
+    const content = Buffer.from(canonical(signed));
+    const res =
+      content.length > partBytes
+        ? await sendParts(content, limits.commands, (part, bytes) =>
+            fetch(url, {
+              method: "POST",
+              redirect: "error",
+              signal: AbortSignal.timeout(120000),
+              headers: {
+                "content-type": "application/octet-stream",
+                "x-line-part": encodeHeader(part),
+                "x-line-operator": authorizePart(part, bytes, signed, key),
+              },
+              body: Uint8Array.from(bytes),
+            }),
+          )
+        : await fetch(url, {
+            method: "POST",
+            redirect: "error",
+            headers: { "content-type": "application/json" },
+            body: Uint8Array.from(content),
+          });
+    if (!res.ok) process.exitCode = 1;
+    return res.json();
+  }
+  const policy = parsePolicy(document);
   if (command === "policy")
     return {
       digest: digest(policy),
@@ -218,25 +268,6 @@ async function main() {
       taskSchema.parse(input()),
       Date.now(),
     );
-  if (command === "sign" || command === "send") {
-    const signed = signCommand(
-      needed(process.env.LINE_ACTOR, "actor"),
-      digest(policy),
-      input(),
-      read(needed(process.env.LINE_OPERATOR_KEY_FILE, "operator-key")),
-    );
-    if (command === "sign") return signed;
-    const url = new URL("/v1/commands", needed(process.env.LINE_URL, "line-url"));
-    requireThat(url.protocol === "https:" || url.hostname === "127.0.0.1", "https-required");
-    const res = await fetch(url, {
-      method: "POST",
-      redirect: "error",
-      headers: { "content-type": "application/json" },
-      body: canonical(signed),
-    });
-    if (!res.ok) process.exitCode = 1;
-    return res.json();
-  }
   if (command === "diff") {
     const before = readTree(root, gitSha.parse(v.base)).files,
       after = readTree(root, gitSha.parse(v.head)).files;

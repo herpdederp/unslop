@@ -4,6 +4,8 @@ import type { Role } from "../policy.js";
 import { accept, authenticate, claim, verifyWriter, type Execution } from "../records/contract.js";
 import { verifyToken, type Actions } from "../records/identity.js";
 import { ingest, Journal, storeArtifact, type Connection } from "../records/store.js";
+import { receivePart } from "../records/transfers.js";
+import { limits, parseJSON, type Part } from "../transport.js";
 import type { ApprovedTrim } from "../trim/supervised.js";
 import type { Analysis } from "../analysis/diff.js";
 import type { Evidence } from "../line/behavior.js";
@@ -65,6 +67,7 @@ export class RecordService {
     role: Role,
     body: unknown,
     challenge?: string,
+    part?: Part,
   ) {
     const claims = await this.authenticateToken(bearer, this.audience, this.clock());
     return this.db.locked(async (j) => {
@@ -72,6 +75,34 @@ export class RecordService {
         e = job.execution,
         now = this.clock();
       requireThat(!["superseded", "failed"].includes(job.status), "closed-execution", 409);
+      if (part) {
+        requireThat(
+          Buffer.isBuffer(body) &&
+            (operation === "results" || (operation === "upload" && role === "build")),
+          "invalid-transfer",
+          400,
+        );
+        const { assignment, who } = authenticate(e, role, claims, now);
+        requireThat(
+          assignment.writer &&
+            digest(who) === digest(assignment.writer) &&
+            challenge &&
+            equalSecret(digest(challenge), assignment.challengeHash),
+          "part-writer",
+          403,
+        );
+        const result = await receivePart(
+          j,
+          [id, role, operation].join("/"),
+          part,
+          body,
+          operation === "results" ? limits.results : limits.artifact,
+          now,
+          e.expires,
+        );
+        if (!Buffer.isBuffer(result)) return result;
+        body = operation === "results" ? parseJSON(result) : result;
+      }
       if (operation === "claim") {
         const response = await claim(e, role, claims, this.key, now, this.api);
         await j.register(e, role);

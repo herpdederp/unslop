@@ -2,13 +2,21 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { agentInput, collect, exportSession, titleFor, verificationInputs } from "../src/broker.js";
+import {
+  agentInput,
+  collect,
+  exportSession,
+  relayable,
+  titleFor,
+  verificationInputs,
+} from "../src/broker.js";
 import { digest, type Tree } from "../src/core.js";
 import { analyze } from "../src/analysis/diff.js";
 import { routeEvidence } from "../src/analysis/evidence.js";
 import { bounce, cost } from "../src/line/lifecycle.js";
 import { registerChange } from "../src/line/state.js";
 import { git, readTree, temporary } from "../src/source.js";
+import { exportFiles } from "../src/sandbox.js";
 import { doc, enrolled, t0 } from "./decisions.js";
 import { key } from "./fixtures.js";
 
@@ -33,6 +41,22 @@ function fixtureObject(repo: string, body: string, message: string, parent?: str
     "\n";
   return git(repo, ["hash-object", "-t", "commit", "-w", "--stdin"], Buffer.from(raw)).toString().trim();
 }
+test("T11.environment · omit environment overrides and credential paths at every directory depth", () => {
+  for (const name of [
+    ".env",
+    ".env.production",
+    "lib/.env.local",
+    "lib/.ENV.dev",
+    ".env.example.local",
+    ".env.prod/test",
+    ".ssh/id_rsa",
+    "node_modules/agent",
+    ".git/config",
+  ])
+    assert.equal(relayable(name), false, name);
+  for (const name of [".env.example", "src/.env.example", "src/env.ts", "environments/dev.ts"])
+    assert.equal(relayable(name), true, name);
+});
 test("T11.sessions · snapshot and full have isolated reachability, clean retries and a stable change", () => {
   const source = temporary("product"),
     destination = temporary("sessions");
@@ -67,6 +91,10 @@ test("T11.sessions · snapshot and full have isolated reachability, clean retrie
     assert.match(readFileSync(join(full.root, ".git", "line", "symbols.json"), "utf8"), /api/);
     writeFileSync(join(full.root, "notes.txt"), "earlier-attempt");
     writeFileSync(join(full.root, ".git", "line", "memory"), "previous transcript");
+    const archive = exportFiles(full.root);
+    assert.ok(archive.some((f) => f.path === ".git/refs/heads/main"));
+    assert.ok(archive.some((f) => f.path.endsWith(".pack")));
+    assert.ok(!archive.some((f) => /hooks|config|memory|logs|refs\/pull/.test(f.path)));
     const draw = c.draw;
     bounce(c, "e1", "suppression");
     c.holds.push("pre-merge");

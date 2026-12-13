@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import { digest, gitSha, hash, id, requireThat, sha256 } from "../core.js";
 import { GitHub } from "../github.js";
+import { encodeHeader, limits, partBytes, sendParts, type Part } from "../transport.js";
 import { policySchema, roleSchema, type Role } from "../policy.js";
 import { jobPlanSchema, type Check } from "../records/contract.js";
 import { checkoutPair } from "../source.js";
@@ -18,7 +19,6 @@ const url = z.url().refine((value) => new URL(value).protocol === "https:");
 const env = z.object({
   LINE_URL: url,
   LINE_AUDIENCE: url,
-  LINE_EXECUTION: z.string().regex(/^[0-9a-f]{48}$/),
   ACTIONS_ID_TOKEN_REQUEST_URL: url,
   ACTIONS_ID_TOKEN_REQUEST_TOKEN: z.string().min(1),
   GITHUB_RUN_ID: z.string(),
@@ -27,8 +27,31 @@ const env = z.object({
 });
 async function observe(role: Role) {
   const settings = env.parse(process.env);
-  const endpoint = new URL("/v1/executions/" + settings.LINE_EXECUTION + "/", settings.LINE_URL);
-  async function send(path: string, body?: object | Buffer, challenge?: string, method = "POST") {
+  const preflight = process.argv[3] === "--preflight";
+  const execution = preflight
+    ? ""
+    : z
+        .string()
+        .regex(/^[0-9a-f]{48}$/)
+        .parse(process.env.LINE_EXECUTION);
+  const endpoint = new URL(
+    preflight ? "/v1/observers/" + role + "/" : "/v1/executions/" + execution + "/",
+    settings.LINE_URL,
+  );
+  async function send(
+    path: string,
+    body?: object | Buffer,
+    challenge?: string,
+    method = "POST",
+    part?: Part,
+  ): Promise<Response> {
+    if (!part && body && (path === "artifact" || path === "results")) {
+      const content = Buffer.isBuffer(body) ? body : Buffer.from(JSON.stringify(body));
+      if (content.length > partBytes)
+        return sendParts(content, limits[path], (meta, bytes) =>
+          send(path, bytes, challenge, method, meta),
+        );
+    }
     const tokenUrl = new URL(settings.ACTIONS_ID_TOKEN_REQUEST_URL);
     tokenUrl.searchParams.set("audience", settings.LINE_AUDIENCE);
     const response = await fetch(tokenUrl, {
@@ -47,11 +70,25 @@ async function observe(role: Role) {
         Authorization: "Bearer " + value,
         "Content-Type": binary ? "application/octet-stream" : "application/json",
         ...(challenge ? { "X-Line-Challenge": challenge } : {}),
+        ...(part ? { "X-Line-Part": encodeHeader(part), "X-Line-Role": role } : {}),
       },
       body: binary ? Uint8Array.from(body) : body ? JSON.stringify(body) : undefined,
     });
     requireThat(result.ok, "record-service-" + result.status);
     return result;
+  }
+  if (preflight) {
+    const result = z
+      .object({ role: roleSchema, run: z.string(), revision: gitSha, mode: z.literal("measure") })
+      .parse(await (await send("preflight")).json());
+    requireThat(
+      result.role === role &&
+        result.run === settings.GITHUB_RUN_ID &&
+        result.revision === process.env.GITHUB_SHA,
+      "unexpected-preflight-receipt",
+    );
+    console.log("Authenticated " + role + " observer on revision " + result.revision);
+    return;
   }
   const response = z
     .object({
@@ -65,7 +102,7 @@ async function observe(role: Role) {
   const { plan, challenge } = response;
   requireThat(
     plan.role === role &&
-      plan.execution === settings.LINE_EXECUTION &&
+      plan.execution === execution &&
       plan.run === settings.GITHUB_RUN_ID &&
       plan.expires > Date.now() &&
       digest(plan) === response.digest,
@@ -147,7 +184,7 @@ async function observe(role: Role) {
   let result;
   for (let retry = 0; retry < 3; retry++) {
     try {
-      result = await (await send("results", batch)).json();
+      result = await (await send("results", batch, challenge)).json();
       break;
     } catch (error) {
       if (retry === 2 || Date.now() >= plan.expires) throw error;

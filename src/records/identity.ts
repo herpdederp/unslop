@@ -9,6 +9,7 @@ const keys = createRemoteJWKSet(new URL(issuer + "/.well-known/jwks"));
 const claims = z.object({
   repository_id: numberId,
   repository: z.string(),
+  repository_visibility: z.literal("private").optional(),
   workflow_ref: z.string(),
   workflow_sha: gitSha,
   run_id: numberId,
@@ -51,7 +52,12 @@ export type Identity = {
   attempt: 1;
   checkRun: string;
 };
-export function identify(c: Claims, role: Role, observer: Observer, run: string): Identity {
+export function identify(
+  c: Claims,
+  role: Role,
+  observer: Pick<Observer, "id" | "name" | "workflow" | "ref" | "revision">,
+  run: string,
+): Identity {
   const workflow = observer.name + "/" + observer.workflow + "@" + observer.ref;
   requireThat(
     c.repository_id === observer.id &&

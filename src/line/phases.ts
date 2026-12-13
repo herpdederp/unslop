@@ -90,6 +90,13 @@ export function recordThreshold(
       rule.budgetMinutes === s.policy.ciBudgetMinutes,
     "baseline-already-started",
   );
+  startBaseline(pilot, rule, now);
+}
+export function startBaseline(pilot: Pilot, rule: z.infer<typeof buildRule>, now: number) {
+  requireThat(
+    !pilot.rule && pilot.started === undefined && !pilot.stopped && !pilot.exits.length,
+    "baseline-already-started",
+  );
   pilot.rule = buildRule.parse(rule);
   pilot.started = now;
 }
