@@ -67,7 +67,7 @@ function deltas(fields: string[], i: number) {
   return { files, next: i };
 }
 
-function revisions(raw: Buffer, attribution?: AttributionMap) {
+function revisions(raw: Buffer, window: Window, attribution?: AttributionMap) {
   const fields = raw.toString("utf8").split("\0");
   const rows: Revision[] = [];
   let i = 0;
@@ -75,7 +75,17 @@ function revisions(raw: Buffer, attribution?: AttributionMap) {
     const commit = gitSha.parse(fields[i++]);
     const parents = fields[i++]!.split(" ");
     const parent = parents[0] ? gitSha.parse(parents[0]) : null;
-    const committedAt = iso(Number(fields[i++]));
+    const time = fields[i++]!,
+      encoding = fields[i++]!;
+    // Git chose this landing by the time in its commit object. It fills these
+    // fields after converting the whole commit, header lines included, from
+    // the encoding the commit declares. One that is not a superset of ASCII
+    // leaves no committer line, and a crafted one can decode to another.
+    requireThat(
+      /^\d+$/.test(time) && Number(time) >= window.from && Number(time) <= window.to,
+      encoding ? "unsupported-commit-encoding" : "invalid-audit-commit-time",
+    );
+    const committedAt = iso(Number(time));
     const author = fields[i++]!,
       subject = fields[i++]!;
     const factory = attribution && attribute(attribution, commit, fields[i++]!, fields[i++]!);
@@ -128,7 +138,7 @@ export function history(
       !/(^|\0)trailer\.[^\0]*\./.test(run("config", "--list", "--name-only", "-z").toString()),
       "unsupported-trailer-config",
     );
-  const format = "--format=%H%x00%P%x00%ct%x00%an%x00%s";
+  const format = "--format=%H%x00%P%x00%ct%x00%e%x00%an%x00%s";
   const keys = attribution?.markers?.map((key) => "key=" + key).join(",");
   const extra = attribution
     ? "%x00" +
@@ -166,6 +176,7 @@ export function history(
       tip,
       "--",
     ),
+    window,
     attribution,
   );
   return { tip, rows };

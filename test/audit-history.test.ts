@@ -3,13 +3,14 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { parseAttribution } from "../src/audit/attribution.js";
-import { auditWindow, endpointFiles, history, type Window } from "../src/audit/history.js";
+import { auditWindow, endpointFiles, history, iso, type Window } from "../src/audit/history.js";
 import { git, temporary } from "../src/source.js";
 
 const day = 86400;
 const at = (time: string) => Date.parse(time) / 1000;
 
-const data = (text: string) => "data " + Buffer.byteLength(text) + "\n" + text + "\n";
+// One byte per character, so that a landing can carry text in a legacy encoding.
+const data = (text: string) => "data " + text.length + "\n" + text + "\n";
 const file = (path: string, text: string) => "M 100644 inline " + path + "\n" + data(text);
 type Landing = { committer?: string; zone?: string; encoding?: string; subject?: string; changes?: string };
 
@@ -41,9 +42,13 @@ function repository(t: TestContext, times: number[], landing: (i: number) => Lan
       "\n"
     );
   });
-  git(repo, ["fast-import", "--quiet"], Buffer.from(commands.join("") + "done\n"));
+  git(repo, ["fast-import", "--quiet"], Buffer.from(commands.join("") + "done\n", "latin1"));
   return repo;
 }
+
+// UTF-7 writes any text as the base64 of its big-endian UTF-16 form between "+" and "-".
+const utf7 = (text: string) =>
+  "+" + Buffer.from(text, "utf16le").swap16().toString("base64").replace(/=+$/, "") + "-";
 
 // Cut the history below the commit before the tip, as a clone of depth two does.
 function shallow(repo: string) {
@@ -112,8 +117,6 @@ test("the encoding a shallow boundary declares cannot change the time the audit 
   // Git converts a commit from the encoding it declares before it formats a log line. Read as
   // UTF-7, this name ends the committer line and starts another with an earlier time. A plus
   // sign opens an encoded run, so the zones here are written with a minus.
-  const utf7 = (text: string) =>
-    "+" + Buffer.from(text, "utf16le").swap16().toString("base64").replace(/=+$/, "") + "-";
   const earlier = "Z" + utf7("\ncommitter Y <y@example.invalid> 5 -0100\n");
   // As UTF-16 a commit of even length becomes unrelated characters, and one of odd length is
   // left alone. These two differ by one byte.
@@ -164,4 +167,64 @@ test("submodule ignore rules cannot hide a submodule pointer that a landing move
   assert.deepEqual(read(), expected);
   git(repo, ["config", "diff.ignoreSubmodules", "all"]);
   assert.deepEqual(read(), expected);
+});
+
+test("a landing in a legacy encoding that keeps its header readable is converted", (t) => {
+  const repo = repository(t, [day, day + 1], (i) =>
+    i ? { encoding: "ISO-8859-1", committer: "Andr\xe9", subject: "Caf\xe9\n\nFactory: build\n" } : {},
+  );
+  const [, row] = history(repo, "HEAD", { from: day, to: day + 1 }, parseAttribution({})).rows;
+  assert.deepEqual(
+    [row?.committedAt, row?.author, row?.subject, row?.factory?.id],
+    [iso(day + 1), "Andr\u00e9", "Caf\u00e9", "build"],
+  );
+});
+
+test("a landing whose declared encoding hides its header stops the audit", (t) => {
+  // As UTF-16 a commit of even length becomes unrelated characters with no committer line.
+  // These two differ by one byte, so Git converts exactly one of them.
+  const repo = repository(t, [day, day + 1, day + 2, day + 3], (i) =>
+    i === 1 || i === 2 ? { encoding: "UTF-16", subject: "a".repeat(i) } : {},
+  );
+  const refused = /unsupported-commit-encoding/;
+  assert.throws(() => history(repo, "HEAD", { from: 0, to: day + 3 }), refused);
+  assert.throws(
+    () => history(repo, "HEAD", { from: day + 1, to: day + 2 }, parseAttribution({}), "attribution"),
+    refused,
+  );
+  assert.equal(history(repo, "HEAD", { from: day, to: day }).rows.length, 1);
+  assert.equal(history(repo, "HEAD", { from: day + 3, to: day + 3 }).rows.length, 1);
+});
+
+test("a landing whose declared encoding decodes to another committer time stops the audit", (t) => {
+  const repo = repository(t, [day, day + 1], (i) =>
+    i
+      ? {
+          encoding: "UTF-7",
+          committer: "Z" + utf7("\ncommitter Y <y@example.invalid> 5 -0100\n"),
+          zone: "-0100",
+          subject: utf7("\u00e9"),
+        }
+      : {},
+  );
+  // musl's iconv has no UTF-7. Git then reads the commit as written.
+  const subject = git(repo, ["log", "-1", "--encoding=UTF-8", "--format=%s", "HEAD"]).toString().trim();
+  if (subject !== "\u00e9") return t.skip("this Git cannot convert UTF-7");
+  assert.throws(() => history(repo, "HEAD", { from: day, to: day + 1 }), /unsupported-commit-encoding/);
+});
+
+test("a landing whose committer line has no readable time stops the audit", (t) => {
+  const repo = repository(t, [day, day + 1]);
+  // Git reads the leading digits when it selects by time, but formats no time without a zone.
+  const tip = git(repo, ["cat-file", "commit", "HEAD"])
+    .toString()
+    .replace(/^(committer .*) \+0000$/m, "$1");
+  const written = git(
+    repo,
+    ["hash-object", "-t", "commit", "-w", "--literally", "--stdin"],
+    Buffer.from(tip),
+  );
+  git(repo, ["update-ref", "refs/heads/main", written.toString().trim()]);
+  assert.throws(() => history(repo, "HEAD", { from: day, to: day + 1 }), /invalid-audit-commit-time/);
+  assert.equal(history(repo, "HEAD", { from: day, to: day }).rows.length, 1);
 });
