@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { test, type TestContext } from "node:test";
+import { parseAttribution } from "../src/audit/attribution.js";
 import { auditWindow, history, type Window } from "../src/audit/history.js";
 import { git, temporary } from "../src/source.js";
 
@@ -46,4 +49,15 @@ test("windows bounded near the epoch or after 2099 select landings by exact comm
   assert.deepEqual(landed(auditWindow({ from: "2026-07-01", to: "2100-01-01" })), times.slice(4, 8));
   assert.deepEqual(landed({ from: day, to: 99_999_999 }), times.slice(1, 3));
   assert.deepEqual(landed({ from: y2100, to: y2100 + day }), times.slice(6));
+});
+
+test("a repository's log encoding cannot hide a shallow boundary inside the audit window", (t) => {
+  const repo = repository(t, [day, day + 1, day + 2]);
+  writeFileSync(join(repo, ".git", "shallow"), git(repo, ["rev-parse", "HEAD~1"]));
+  git(repo, ["config", "i18n.logOutputEncoding", "UTF-16"]);
+  const window = { from: day + 1, to: day + 2 };
+  const refused = /shallow-audit-window-fetch-more-history/;
+  assert.throws(() => history(repo, "HEAD", window), refused);
+  assert.throws(() => history(repo, "HEAD", window, parseAttribution({}), "attribution"), refused);
+  assert.equal(history(repo, "HEAD", { from: day + 2, to: day + 2 }).rows.length, 1);
 });
