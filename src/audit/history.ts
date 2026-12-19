@@ -146,8 +146,10 @@ export function history(
       "--no-show-signature",
       format + extra,
       "-z",
-      "--since-as-filter=@" + window.from,
-      "--until=@" + window.to,
+      // An offset makes each bound a raw timestamp. Git's approximate parser
+      // misreads a bare @N below 100000000 and from the year 2100 on.
+      "--since-as-filter=@" + window.from + " +0000",
+      "--until=@" + window.to + " +0000",
       tip,
       "--",
     ),
