@@ -67,9 +67,10 @@ function deltas(fields: string[], i: number) {
   return { files, next: i };
 }
 
-function revisions(raw: Buffer, window: Window, attribution?: AttributionMap) {
+function revisions(repo: string, raw: Buffer, window: Window, attribution?: AttributionMap) {
   const fields = raw.toString("utf8").split("\0");
   const rows: Revision[] = [];
+  const encoded = new Map<string, number>();
   let i = 0;
   while (i < fields.length - 1) {
     const commit = gitSha.parse(fields[i++]);
@@ -85,6 +86,7 @@ function revisions(raw: Buffer, window: Window, attribution?: AttributionMap) {
       /^\d+$/.test(time) && Number(time) >= window.from && Number(time) <= window.to,
       encoding ? "unsupported-commit-encoding" : "invalid-audit-commit-time",
     );
+    if (encoding) encoded.set(commit, Number(time));
     const committedAt = iso(Number(time));
     const author = fields[i++]!,
       subject = fields[i++]!;
@@ -98,6 +100,21 @@ function revisions(raw: Buffer, window: Window, attribution?: AttributionMap) {
     const { files, next } = deltas(fields, i);
     i = next;
     rows.push({ commit, parent, committedAt, author, subject, files, ...(factory && { factory }) });
+  }
+  // A decoded time can be wrong and still fall inside the window. Ask Git
+  // for the original object times in one batch, only for declared encodings.
+  if (encoded.size) {
+    const times = git(
+      repo,
+      [...offline, "rev-list", "--timestamp", "--no-walk", "--stdin"],
+      Buffer.from([...encoded.keys()].join("\n") + "\n"),
+    );
+    for (const line of times.toString().trim().split("\n")) {
+      const [time, commit] = line.split(" ");
+      requireThat(commit && encoded.get(commit) === Number(time), "unsupported-commit-encoding");
+      encoded.delete(commit);
+    }
+    requireThat(!encoded.size, "unsupported-commit-encoding");
   }
   return rows;
 }
@@ -152,6 +169,7 @@ export function history(
       (keys ? "%x00%(trailers:" + keys + ",only,keyonly)" : "")
     : "";
   const rows = revisions(
+    repo,
     run(
       // Git skips lines that start with the comment character, so a repository's
       // own choice could hide a trailer or accept a block that contains prose.

@@ -170,10 +170,15 @@ test("submodule ignore rules cannot hide a submodule pointer that a landing move
 });
 
 test("a landing in a legacy encoding that keeps its header readable is converted", (t) => {
-  const repo = repository(t, [day, day + 1], (i) =>
+  const repo = repository(t, [day, day + 2, day + 1], (i) =>
     i ? { encoding: "ISO-8859-1", committer: "Andr\xe9", subject: "Caf\xe9\n\nFactory: build\n" } : {},
   );
-  const [, row] = history(repo, "HEAD", { from: day, to: day + 1 }, parseAttribution({})).rows;
+  const rows = history(repo, "HEAD", { from: day, to: day + 2 }, parseAttribution({})).rows;
+  assert.deepEqual(
+    rows.map((r) => r.committedAt),
+    [day, day + 2, day + 1].map(iso),
+  );
+  const row = rows[2];
   assert.deepEqual(
     [row?.committedAt, row?.author, row?.subject, row?.factory?.id],
     [iso(day + 1), "Andr\u00e9", "Caf\u00e9", "build"],
@@ -211,6 +216,13 @@ test("a landing whose declared encoding decodes to another committer time stops 
   const subject = git(repo, ["log", "-1", "--encoding=UTF-8", "--format=%s", "HEAD"]).toString().trim();
   if (subject !== "\u00e9") return t.skip("this Git cannot convert UTF-7");
   assert.throws(() => history(repo, "HEAD", { from: day, to: day + 1 }), /unsupported-commit-encoding/);
+  // Both the actual landing and its decoded time fall inside this window.
+  const wide = { from: 0, to: day + 1 };
+  assert.throws(() => history(repo, "HEAD", wide), /unsupported-commit-encoding/);
+  assert.throws(
+    () => history(repo, "HEAD", wide, parseAttribution({}), "attribution"),
+    /unsupported-commit-encoding/,
+  );
 });
 
 test("a landing whose committer line has no readable time stops the audit", (t) => {
