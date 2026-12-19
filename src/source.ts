@@ -108,6 +108,9 @@ function objectHash(kind: "blob" | "tree", data: Buffer) {
     .update(data)
     .digest();
 }
+export function gitBlobId(text: string) {
+  return objectHash("blob", Buffer.from(text)).toString("hex");
+}
 // Match Git's byte ordering, including its virtual trailing slash for directories.
 // This computes a private control's tree ID without writing it to a Git remote.
 export function gitTreeId(tree: Tree, modes: Record<string, string> = {}) {

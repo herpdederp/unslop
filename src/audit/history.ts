@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { gitSha, requireThat } from "../core.js";
-import { git, gitTreeId, readBlobs } from "../source.js";
+import { git, gitBlobId, gitTreeId, readBlobs } from "../source.js";
 import type { Change } from "../analysis/evidence.js";
 import { attribute, type Attribution, type AttributionMap } from "./attribution.js";
 
@@ -49,20 +49,24 @@ export type Omission = { path: string; reason: "not-regular" | "oversize" | "bin
 export const iso = (timestamp: number) => new Date(timestamp * 1000).toISOString();
 const offline = ["--no-lazy-fetch", "-c", "core.fsmonitor=false"];
 
+// Regular files compare by blob alone. A link can share a blob with a regular
+// file, so keep the entry type for objects we never read as file contents.
+function entryId(mode: string, object: string) {
+  if (mode === "000000") return undefined;
+  return mode === "100644" || mode === "100755" ? object : mode + ":" + object;
+}
+const nonRegular = (id?: string) => id?.includes(":");
+
 function deltas(fields: string[], i: number) {
   const files: FileDelta[] = [];
   while (fields[i]?.trimStart().startsWith(":")) {
     const match = /^:(\d{6}) (\d{6}) ([0-9a-f]{40}) ([0-9a-f]{40}) [AMDT]$/.exec(fields[i++]!.trimStart());
     const path = fields[i++];
     requireThat(match && path && !path.includes("\uFFFD"), "invalid-audit-diff");
-    const [, oldMode, newMode, before, after] = match;
-    const unsupported = [oldMode, newMode].some((m) => m !== "000000" && m !== "100644" && m !== "100755");
-    files.push({
-      path,
-      before: oldMode === "000000" ? undefined : before,
-      after: newMode === "000000" ? undefined : after,
-      unsupported,
-    });
+    const before = entryId(match[1]!, match[3]!);
+    const after = entryId(match[2]!, match[4]!);
+    const unsupported = [before, after].some(nonRegular);
+    files.push({ path, before, after, unsupported });
   }
   return { files, next: i };
 }
@@ -185,8 +189,11 @@ function invalidManifest(text?: string) {
     return true;
   }
 }
+// Read only the regular sides of a type change, never link targets or gitlinks.
 const ids = (file: FileDelta) =>
-  file.unsupported ? [] : [file.before, file.after].filter((id) => id !== undefined);
+  file.before === file.after
+    ? []
+    : [file.before, file.after].filter((id): id is string => id !== undefined && !nonRegular(id));
 
 function sizes(repo: string, rows: Revision[]) {
   const all = [...new Set(rows.flatMap((r) => r.files.flatMap(ids)))];
@@ -229,11 +236,17 @@ export function* landings(repo: string, rows: Revision[]) {
       }
     }
     const blobs = new Map<string, string>();
+    const normalized = new Map<string, string>();
+    const version = (id?: string) => id && (normalized.get(id) ?? id);
     let chunk: string[] = [],
       total = 0;
     function flush() {
-      for (const [id, content] of readBlobs(repo, chunk, true))
-        blobs.set(id, content.replaceAll("\r\n", "\n"));
+      for (const [id, content] of readBlobs(repo, chunk, true)) {
+        const text = content.replaceAll("\r\n", "\n");
+        blobs.set(id, text);
+        // Reuse raw Git IDs except where the evidence comparison normalizes CRLF.
+        if (text !== content) normalized.set(id, gitBlobId(text));
+      }
       chunk = [];
       total = 0;
     }
@@ -245,10 +258,14 @@ export function* landings(repo: string, rows: Revision[]) {
     flush();
     for (; start < end; start++) {
       const { files, ...identity } = rows[start]!;
+      const entries = new Map<string, { before?: string; after?: string }>();
       const skipped: Omission[] = [],
         changes: Change[] = [];
       for (const f of files) {
         const path = f.path;
+        const entry = { before: version(f.before), after: version(f.after) };
+        if (entry.before === entry.after) continue;
+        entries.set(path, entry);
         if (f.unsupported) {
           skipped.push({ path, reason: "not-regular" });
           continue;
@@ -267,9 +284,9 @@ export function* landings(repo: string, rows: Revision[]) {
           skipped.push({ path, reason: "invalid-manifest" });
           continue;
         }
-        if (before !== after) changes.push({ path, before, after });
+        changes.push({ path, before, after });
       }
-      yield { ...identity, paths: files.length, changes, skipped };
+      yield { ...identity, paths: files.length, entries, changes, skipped };
     }
   }
 }

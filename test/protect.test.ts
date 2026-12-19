@@ -34,7 +34,7 @@ function worktree(t: TestContext, files: Record<string, string>) {
 }
 
 const start = Date.parse("2026-07-01T00:00:00Z") / 1000;
-type Files = Record<string, string | { link: string }>;
+type Files = Record<string, string | null | { link: string } | { executable: string }>;
 // One commit a second on main, so a window of seconds selects exact landings.
 function landed(t: TestContext, sequence: Files[]) {
   const tmp = temporary("protect-audit");
@@ -50,11 +50,12 @@ function landed(t: TestContext, sequence: Files[]) {
       " +0000\n" +
       data("change " + i);
     if (i) record += "from :" + i + "\n";
-    for (const [name, text] of Object.entries(files))
-      record +=
-        typeof text === "string"
-          ? "M 100644 inline " + name + "\n" + data(text)
-          : "M 120000 inline " + name + "\n" + data(text.link);
+    for (const [name, text] of Object.entries(files)) {
+      if (text === null) record += "D " + name + "\n";
+      else if (typeof text === "string") record += "M 100644 inline " + name + "\n" + data(text);
+      else if ("link" in text) record += "M 120000 inline " + name + "\n" + data(text.link);
+      else record += "M 100755 inline " + name + "\n" + data(text.executable);
+    }
     return record + "\n";
   });
   git(tmp.path, ["fast-import", "--quiet"], Buffer.from(commands.join("") + "done\n"));
@@ -167,4 +168,64 @@ test("an open protected finding survives a later unreadable version of its path"
   assert.deepEqual(until(2), [["outstanding"], ["outstanding"]]);
   const head = git(repo, ["rev-parse", "HEAD"]).toString().trim();
   assert.deepEqual(until(4), [["resolved by " + head], ["outstanding"], ["outstanding"], ["outstanding"]]);
+});
+
+test("a mode change or normalized line endings alone do not block skipped protected files", (t) => {
+  const repo = landed(t, [
+    { "pipeline/tool": "A\0B", "pipeline/package.json": "{broken\n" },
+    { "pipeline/tool": { executable: "A\0B" }, "pipeline/package.json": "{broken\r\n" },
+  ]);
+  const when = new Date((start + 1) * 1000).toISOString();
+  const result = spawnSync(
+    process.execPath,
+    [
+      "dist/src/audit-cli.js",
+      "--repo",
+      repo,
+      "--from",
+      when,
+      "--to",
+      when,
+      "--protect",
+      "pipeline/**",
+      "--fail-on-open",
+      "--json",
+    ],
+    { encoding: "utf8", windowsHide: true },
+  );
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  const { commits } = JSON.parse(result.stdout);
+  assert.equal(commits[0].paths, 2);
+  assert.deepEqual(commits[0].findings, []);
+});
+
+for (const [name, sequence] of [
+  ["a direct restore from binary resolves an earlier readable change", ["A", "B", "A\0B", "A"]],
+  ["a symlink with the original blob does not restore a regular file", ["A", "B", { link: "A" }, "A"]],
+  ["a readable edit can restore a skipped change across line endings", ["A\n", "A\0B", "B", "A\r\n"]],
+  ["a direct restore from binary ignores line endings", ["A\r\n", "B", "A\0B", "A\n"]],
+] as const) {
+  test(name, (t) => {
+    const repo = landed(
+      t,
+      sequence.map((value) => ({ "pipeline/steps.yml": value })),
+    );
+    const { commits } = audit(repo, "HEAD", { from: start + 1, to: start + 3 }, protect);
+    assert.deepEqual(
+      commits.map((c) => c.findings.map((f) => f.status)),
+      [["resolved"], ["outstanding"], ["outstanding"]],
+    );
+    assert.equal(commits[0]!.findings[0]!.resolvedBy, commits[2]!.commit);
+  });
+}
+
+test("deleting a protected binary resolves its addition and opens a deletion finding", (t) => {
+  const path = "pipeline/model.bin";
+  const repo = landed(t, [{ [path]: "A\0B" }, { [path]: null }]);
+  const { commits } = audit(repo, "HEAD", { from: start, to: start + 1 }, protect);
+  assert.deepEqual(
+    commits.map((c) => c.findings.map((f) => f.status)),
+    [["resolved"], ["outstanding"]],
+  );
+  assert.equal(commits[0]!.findings[0]!.resolvedBy, commits[1]!.commit);
 });

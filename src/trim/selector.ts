@@ -222,10 +222,7 @@ function transform(b: Base, p: Selection) {
   for (const t of p.targets) {
     const { path, kind, name } = t,
       body = tree[path]!;
-    requireThat(
-      allowed[p.kind].includes(kind) && !covers(path, [...builtinProtected, ...policy.risk.protected]),
-      "not-allowed",
-    );
+    requireThat(allowed[p.kind].includes(kind), "not-allowed");
     requireThat(!exclusion(map, full, name ? [name, path + "#" + name] : []), "excluded");
     requireThat(
       !Object.keys(map.exclusions).some((pattern) => matches(path, [pattern])),
@@ -330,6 +327,9 @@ export function select(base: Base, input: Selection) {
   }
   trace.evaluated = true;
   try {
+    // Removing a dependency also rewrites its sibling lockfile when present.
+    const protectedPaths = [...builtinProtected, ...base.policy.risk.protected];
+    requireThat(!touched.some((path) => covers(path, protectedPaths)), "not-allowed");
     const patch = transform(base, p);
     requireThat(patch.removed <= 400, "size-cap");
     trace.proposed = true;

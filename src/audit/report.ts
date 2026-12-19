@@ -15,8 +15,25 @@ export type AuditFinding = Pick<
   currentPath?: string;
 };
 type Open = { signal: string; finding: AuditFinding };
-type Baseline = { path: string; before?: string; open: Open[] };
+type Baseline = {
+  path: string;
+  before?: string;
+  beforeId: string | undefined;
+  skipped?: boolean;
+  open: Open[];
+};
 const events = new Set(["file-moved", "test-moved", "test-renamed"]);
+
+// When either comparison was skipped, the Git entry can still prove an exact
+// restoration, including a return to an absent path after an addition.
+function revisitProtected(baseline: Baseline, afterId: string | undefined, commit: string) {
+  if (baseline.beforeId !== afterId) return;
+  for (const { finding } of baseline.open) {
+    finding.status = "resolved";
+    finding.resolvedBy = commit;
+  }
+  baseline.open = [];
+}
 
 // Re-run the same evidence predicate against the introducing parent's file.
 // Match occurrences as a multiset, and never infer a fix just from a later touch.
@@ -147,7 +164,7 @@ export function audit(
   // Only retain the original text for open signals on paths touched again.
   const pending = new Map<string, Baseline[]>();
   const commits = [];
-  for (const { changes, ...row } of landings(repo, rows)) {
+  for (const { entries, changes, ...row } of landings(repo, rows)) {
     const { commit } = row;
     const findings: AuditFinding[] = [];
     const opened = new Map<string, Open[]>();
@@ -200,12 +217,11 @@ export function audit(
       before: "{}",
       after: JSON.stringify({ skipped: commit }),
     }));
-    const guarded = new Set<string>();
+    const guarded = new Map<string, Open>();
     for (const item of checkEvidence(unread, [], false, protect).findings) {
-      const { id, kind, path, line, side, output, area, severity, instruction } = item;
+      const { id, kind, path, line, side, output, area, severity, instruction, signal } = item;
       if (kind !== "protected") continue;
-      guarded.add(path);
-      findings.push({
+      const finding: AuditFinding = {
         id,
         kind,
         path,
@@ -217,23 +233,32 @@ export function audit(
         severity,
         instruction,
         status: "outstanding",
-      });
+      };
+      findings.push(finding);
+      guarded.set(path, { finding, signal });
     }
     for (const { path } of row.skipped) {
-      // Nothing that depends on content can be followed through a skipped
-      // version. A finding on a protected path stays open either way.
-      const stays = ({ finding }: Open) => guarded.has(path) && finding.kind === "protected";
+      // A package.json script finding also has kind "protected", but needs
+      // readable content unless the path itself is covered.
+      const open = guarded.get(path);
+      const entry = entries.get(path)!;
       const kept: Baseline[] = [];
       for (const base of pending.get(path) ?? []) {
-        for (const item of base.open) if (!stays(item)) item.finding.status = "unknown";
-        base.open = base.open.filter(stays);
+        base.open = base.open.filter(({ finding }) => {
+          if (open && finding.kind === "protected") return true;
+          finding.status = "unknown";
+          return false;
+        });
+        revisitProtected(base, entry.after, commit);
         if (base.open.length) kept.push(base);
       }
+      if (open) kept.push({ path, beforeId: entry.before, skipped: true, open: [open] });
       if (kept.length && last.get(path) !== commit) pending.set(path, kept);
       else pending.delete(path);
     }
     const transfers = new Map<string, Baseline[]>();
     for (const { path, before, after } of changes) {
+      const entry = entries.get(path)!;
       const prior = pending.get(path) ?? [];
       const destination = moves.get(path);
       for (const base of prior) {
@@ -249,11 +274,12 @@ export function audit(
             transfers.set(destination, list);
           }
         }
-        revisit(base, after, commit, protect);
+        if (base.skipped) revisitProtected(base, entry.after, commit);
+        else revisit(base, after, commit, protect);
       }
       const keep = prior.filter((b) => b.open.length);
       const open = opened.get(path);
-      if (open) keep.push({ path, before, open });
+      if (open) keep.push({ path, before, beforeId: entry.before, open });
       if (keep.length && last.get(path) !== commit) pending.set(path, keep);
       else pending.delete(path);
     }

@@ -138,6 +138,29 @@ test("T5.D2 · preserve route registration, reject deletion of live call and hel
   dependency.normal!.production = true;
   assert.equal(select(dependency, dep).trace.reason, "unverified-graph");
 });
+test("T5.lockfile · dependency removal respects a protected lockfile in a hidden directory", () => {
+  const path = "nested/.tool/package.json",
+    lock = "nested/.tool/package-lock.json";
+  const pkg = { dependencies: { "unused-leaf": "1" } };
+  const b = input({
+    "src/index.ts": "export {};",
+    [path]: JSON.stringify(pkg),
+    [lock]: JSON.stringify({
+      lockfileVersion: 3,
+      packages: { "": pkg, "node_modules/unused-leaf": { version: "1.0.0" } },
+    }),
+  });
+  b.normal!.dependencies = [path + "#unused-leaf"];
+  const p = discover(b).find((item) => item.targets[0]!.kind === "dependency")!;
+  const allowed = select(b, p);
+  assert.ok(allowed.trace.proposed, allowed.trace.reason);
+  assert.deepEqual(allowed.proof!.diff, [lock, path]);
+  b.policy.risk.protected.push("**/package-lock.json");
+  const blocked = select(b, p);
+  assert.equal(blocked.trace.proposed, false);
+  assert.equal(blocked.trace.reason, "not-allowed");
+  assert.equal(blocked.after, undefined);
+});
 test("T5.discovery · exact local and value import edits keep runtime effects and module scope", () => {
   const path = "src/index.ts";
   const body =
