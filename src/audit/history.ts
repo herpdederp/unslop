@@ -116,6 +116,13 @@ export function history(
       requireThat(!/^parent /m.test(header), "shallow-audit-window-fetch-more-history");
     }
   }
+  // Repository settings under trailer.<alias>.* rename and re-match the keys
+  // Git prints, so clones of the same commits could report different factories.
+  if (attribution)
+    requireThat(
+      !/(^|\0)trailer\.[^\0]*\./.test(run("config", "--list", "--name-only", "-z").toString()),
+      "unsupported-trailer-config",
+    );
   const format = "--format=%H%x00%P%x00%ct%x00%an%x00%s";
   const keys = attribution?.markers?.map((key) => "key=" + key).join(",");
   const extra = attribution

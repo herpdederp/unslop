@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { attribute, parseAttribution } from "../src/audit/attribution.js";
 import { history } from "../src/audit/history.js";
@@ -128,6 +130,28 @@ test("Git reports configured marker keys once per landing and never exposes mark
     [[], [], [], [], ["Factory-Version"], ["Factory"]],
   );
   assert.ok(metadata.rows.every((c) => c.files.length === 0 && c.factory?.source === "ci"));
+});
+
+test("repository trailer aliases stop an opt-in audit before Git renames or re-matches its keys", (t) => {
+  const repo = repository(t, ["Factory: other", "Fact: abbreviated"]);
+  const map = parseAttribution({});
+  const claims = () => history(repo, "HEAD", window, map).rows.map((r) => r.factory?.id);
+  const refused = /unsupported-trailer-config/;
+  for (const [name, value] of Object.entries({
+    "trailer.factory-version.key": "Factory-Version",
+    "trailer.factory.key": "Factory",
+    "trailer.factory.where": "end",
+  })) {
+    git(repo, ["config", name, value]);
+    assert.throws(claims, refused);
+    git(repo, ["config", "--unset", name]);
+  }
+  assert.deepEqual(claims(), ["other", null]);
+  writeFileSync(join(repo, "included.cfg"), '[trailer "factory"]\n\tkey = Factory\n');
+  git(repo, ["config", "include.path", "../included.cfg"]);
+  assert.throws(claims, refused);
+  assert.throws(() => history(repo, "HEAD", window, map, "attribution"), refused);
+  assert.equal(history(repo, "HEAD", window).rows.length, 2);
 });
 
 test("commit records override conflicting claims and trailers take precedence over author hints", (t) => {

@@ -29,6 +29,8 @@ Factory-Version: 3.2.1
 
 Omit the second trailer when the version is unknown. Keep the same factory ID when a model, workflow or implementation changes. For squash and merge workflows, record the identity on the resulting first-parent commit. A label on a side branch alone does not reach this audit.
 
+The audited repository's own Git configuration must not set `trailer.<alias>.*` keys. They change which trailer keys Git matches and prints, so an audit that reads trailers stops with `unsupported-trailer-config` and exit 2.
+
 For a closed-source vendor, a shared account or a squash that removes trailers, export the landing SHA with the known identity from CI or your review system. Pass the resulting file explicitly. This example uses a fictitious SHA and address.
 
 ~~~json
