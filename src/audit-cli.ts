@@ -173,7 +173,9 @@ function readable(report: AuditReport, all: boolean) {
           .slice(0, Math.max(0, 10 - shown));
     if (!all && !findings.length) continue;
     const f = c.factory;
-    const label = f ? "  [" + (f.id ?? f.source) + (f.version ? " " + f.version : "") + "]" : "";
+    // A factory can be named "unknown" or "conflict". Neither a name nor a version holds a colon.
+    const group = f && (f.id ?? "unassigned: " + f.source);
+    const label = f ? "  [" + group + (f.version ? " " + f.version : "") + "]" : "";
     lines.push(
       "",
       c.commit.slice(0, 12) + "  " + c.committedAt + "  " + c.author + label + "  " + c.subject,

@@ -315,3 +315,27 @@ test("every report from a shallow clone names the commit that ends its view of t
   assert.ok(!Object.hasOwn(whole, "shallowBoundary"));
   assert.ok(!render(htmlReport(whole)).has("shallow"));
 });
+
+test("the text report keeps a factory named unknown or conflict apart from unassigned landings", (t) => {
+  // In turn: two valid names, no trailer, and a name that is not valid.
+  const trailers = ["Factory: unknown\n", "Factory: conflict\n", "", "Factory: bad label\n"];
+  const repo = repository(t, (i) => trailers[i % 4]!);
+  const { status, stdout, stderr } = spawnSync(
+    process.execPath,
+    [
+      "dist/src/cli.js",
+      "audit",
+      "--repo",
+      repo,
+      "--from",
+      iso(window.to - 3),
+      "--to",
+      iso(window.to),
+      "--factories",
+    ],
+    { encoding: "utf8", windowsHide: true },
+  );
+  assert.equal(status, 0, stderr);
+  for (const [i, label] of ["unknown", "conflict", "unassigned: unknown", "unassigned: conflict"].entries())
+    assert.ok(stdout.includes("  [" + label + "]  Edit " + (156 + i)), label);
+});
