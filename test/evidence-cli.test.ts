@@ -7,6 +7,7 @@ import {
   realpathSync,
   renameSync,
   symlinkSync,
+  truncateSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -426,6 +427,22 @@ test("a tool call scopes its check to a file it names, present or deleted, and a
       decision: "block",
       reason: explain(scan({ repo: alias, base, file: [file] }).report),
     });
+});
+
+test("a named oversized file blocks the hook on its own and alongside another edit", (t) => {
+  const { repo, base, put } = fixture(t);
+  put("large.txt", "");
+  truncateSync(join(repo, "large.txt"), 16_777_217);
+  put("lib.ts", "const prior = 2;\n");
+  const post = (tool_name: string, tool_input: object) =>
+    handleHook({ hook_event_name: "PostToolUse", cwd: repo, tool_name, tool_input }, { UNSLOP_BASE: base });
+  const command =
+    "*** Begin Patch\n*** Add File: large.txt\n+text\n*** Update File: lib.ts\n@@\n*** End Patch";
+  assert.deepEqual(post("Edit", { file_path: "lib.ts" }), {});
+  for (const reply of [post("Write", { file_path: "large.txt" }), post("apply_patch", { command })]) {
+    assert.ok("decision" in reply && reply.decision === "block");
+    assert.match(reply.reason, /could not check.*unsupported-worktree-file/);
+  }
 });
 
 test("a call that names no file gets every change as context and cannot block, even if the check fails", (t) => {

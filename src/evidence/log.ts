@@ -1,4 +1,4 @@
-import { appendFileSync, lstatSync, readFileSync } from "node:fs";
+import { appendFileSync, lstatSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { z } from "zod";
 import { digest, gitSha, hash, reason, requireThat } from "../core.js";
@@ -33,6 +33,13 @@ function ledger(file: string, root?: string) {
   if (root) {
     const rel = relative(root, path);
     requireThat(isAbsolute(rel) || rel.startsWith(".." + sep), "keep-log-outside-repo");
+    // The realpath fallback can leave a Windows short name in either path.
+    // Check the log directory and its ancestors by identity before opening it.
+    const repo = statSync(root, { bigint: true });
+    for (let dir = dirname(path), child = path; dir !== child; child = dir, dir = dirname(dir)) {
+      const parent = statSync(dir, { bigint: true });
+      requireThat(parent.dev !== repo.dev || parent.ino !== repo.ino, "keep-log-outside-repo");
+    }
   }
   const stat = lstatSync(path, { throwIfNoEntry: false });
   requireThat(!stat || (stat.isFile() && stat.nlink === 1), "unsafe-log");

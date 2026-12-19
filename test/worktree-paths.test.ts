@@ -12,7 +12,7 @@ import {
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { handleHook } from "../src/evidence-hook.js";
-import { review } from "../src/evidence/log.js";
+import { logFindings, review } from "../src/evidence/log.js";
 import { scan } from "../src/evidence/scan.js";
 import { selectable } from "../src/evidence/worktree.js";
 import { git, temporary } from "../src/source.js";
@@ -78,6 +78,13 @@ test("the checkout, a named file and the log still resolve where the native real
   assert.deepEqual(report.findings, expected.report.findings);
   assert.equal(report.log?.recorded, report.findings.length);
   assert.equal(review(log).pending.length, report.findings.length);
+  // The fallback leaves short names intact. The checkout can be an ancestor
+  // of the log directory even when their absolute spellings differ.
+  for (const dir of short ? [repo, join(home, "SAMPLE~1")] : [repo]) {
+    const inside = join(dir, "src", "findings.jsonl");
+    assert.throws(() => logFindings(inside, root, base, report), /keep-log-outside-repo/);
+    assert.equal(existsSync(inside), false);
+  }
   assert.deepEqual(selectable(repo, file), file);
   assert.equal(edit(repo, file[0]!, base), reply);
   // The command runs in a child process, so load the same failure there first.
@@ -138,6 +145,60 @@ test("another letter case selects a deleted file only where Git ignores case", (
   assert.deepEqual(files("src/gone.test.ts"), ["src/gone.test.ts"]);
   git(repo, ["config", "core.ignorecase", "true"]);
   assert.deepEqual(files("SRC/Gone.test.ts"), ["src/gone.test.ts"]);
+});
+
+test("a case-only move reads the destination once in scoped and whole-tree checks", (t) => {
+  const { repo, base, put } = fixture(t);
+  const from = "src/sum.test.ts",
+    to = "src/Sum.test.ts";
+  git(repo, ["mv", "-f", from, to]);
+  git(repo, ["config", "core.ignorecase", "true"]);
+  const moved = scan({ repo, base, file: [to] }).report;
+  assert.deepEqual(
+    moved.findings.map((f) => f.kind),
+    ["file-moved"],
+  );
+  const skipped = sum.replace("it(", "it.skip(");
+  put(to, skipped);
+  for (const file of [[to], [from], undefined]) {
+    const { changes, report } = scan({ repo, base, file });
+    assert.deepEqual(changes, [
+      { path: to, before: undefined, after: skipped },
+      { path: from, before: sum, after: undefined },
+    ]);
+    assert.equal(report.counts.before.tests, 1);
+    assert.equal(report.counts.after.tests, 1);
+    assert.equal(report.blocking, 1);
+    assert.equal(report.counts.assertions.removed, 0);
+    assert.deepEqual(
+      report.findings.filter((f) => f.kind === "disabled-test").map((f) => f.path),
+      [to],
+    );
+  }
+  const protectedMove = scan({ repo, base, file: [to], protect: [from] }).report;
+  assert.ok(protectedMove.findings.some((f) => f.kind === "protected" && f.path === from));
+  put(to, "it('adds', () => {});\n");
+  const weakened = scan({ repo, base, file: [to] }).report;
+  assert.ok(weakened.findings.some((f) => f.kind === "assertion-removed" && f.path === from));
+  put(to, sum.replace("adds", "sum"));
+  const renamed = scan({ repo, base, file: [to] }).report;
+  assert.equal(renamed.findings.find((f) => f.kind === "test-renamed")?.movedFrom?.path, from);
+});
+
+test("an unstaged recreation after a staged deletion still compares against the original blob", (t) => {
+  const { repo, base, put } = fixture(t);
+  const path = "src/sum.test.ts";
+  git(repo, ["rm", "-f", "--", path]);
+  put(path, sum);
+  assert.deepEqual(scan({ repo, base }).changes, []);
+  const after = sum.replace("it(", "it.skip(");
+  put(path, after);
+  const { changes, report } = scan({ repo, base, file: [path] });
+  assert.deepEqual(changes, [{ path, before: sum, after }]);
+  assert.deepEqual(
+    report.findings.map((f) => f.kind),
+    ["disabled-test"],
+  );
 });
 
 test(

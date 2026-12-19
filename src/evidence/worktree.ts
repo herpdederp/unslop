@@ -25,7 +25,7 @@ export function realPath(path: string) {
     return realpathSync(path);
   }
 }
-function entry(root: string, path: string) {
+function entry(root: string, path: string, maxBytes = 16_777_216) {
   let current = root;
   const segments = filePath.parse(path).split("/");
   for (const [i, segment] of segments.entries()) {
@@ -34,7 +34,7 @@ function entry(root: string, path: string) {
     if (!stat) return;
     requireThat(!stat.isSymbolicLink(), "unsafe-worktree-link");
     if (i === segments.length - 1) {
-      requireThat(stat.isFile() && stat.size <= 16_777_216, "unsupported-worktree-file");
+      requireThat(stat.isFile() && stat.size <= maxBytes, "unsupported-worktree-file");
       return current;
     }
     requireThat(stat.isDirectory(), "unsafe-worktree-path");
@@ -61,25 +61,26 @@ function rooted(root: string, absolute: string) {
 
 // The names Git may list a file argument by. This throws unless the argument
 // is a regular file or a missing path inside the tree with no link on the way.
-function spellings(root: string, file: string) {
+function spellings(root: string, file: string, maxBytes?: number) {
   const inTree = (path: string) => relative(root, path).split(sep).join("/");
   const absolute = resolve(root, file);
   const target = absolute.startsWith(root + sep) ? absolute : rooted(root, absolute);
   const path = filePath.parse(inTree(target)),
-    found = entry(root, path);
+    found = entry(root, path, maxBytes);
   // Git does not know a short name inside the tree. Add the name on disk.
   const actual = found && filePath.safeParse(inTree(realPath(found))).data;
   return actual ? [path, actual] : [path];
 }
 
-// The file arguments that a scoped check accepts, as the caller wrote them.
+// Keep named regular files even when too large to read. The scan must report
+// the size error even if the same patch also names a smaller file.
 export function selectable(repo: string, files: string[]): string[] {
   if (!files.length) return [];
   const top = git(resolve(repo), [...local, "rev-parse", "--show-toplevel"]);
   const root = realPath(top.toString().trimEnd());
   return files.filter((file) => {
     try {
-      return !!spellings(root, file);
+      return !!spellings(root, file, Infinity);
     } catch {
       return false;
     }
@@ -103,11 +104,11 @@ export function workingChanges(repo: string, revision: string, files: string[] =
   const root = realPath(top!),
     base = gitSha.parse(resolved);
   const selected = unique(files.flatMap((file) => spellings(root, file)));
-  const fold =
-    selected.length > 0 &&
+  const ignoresCase = () =>
     git(root, ["config", "--type=bool", "--default=false", "--get", "core.ignorecase"])
       .toString()
       .trim() === "true";
+  const fold = selected.length > 0 && ignoresCase();
   const name = (path: string) => (fold ? path.toLowerCase() : path),
     wanted = selected.map(name);
   const list = (args: string[]) =>
@@ -128,15 +129,20 @@ export function workingChanges(repo: string, revision: string, files: string[] =
     base,
   ]);
   const entries = new Map<string, string | undefined>();
+  const deleted = new Set<string>();
   for (let i = 0; i < raw.length; i += 2) {
-    const [, mode, id] =
-      /^:(000000|100644|100755) (?:000000|100644|100755) ([a-f0-9]{40}) [a-f0-9]{40} [AMD]$/.exec(
+    const [, mode, id, status] =
+      /^:(000000|100644|100755) (?:000000|100644|100755) ([a-f0-9]{40}) [a-f0-9]{40} ([AMD])$/.exec(
         raw[i]!,
       ) ?? [];
     requireThat(mode && id, "unsupported-git-change");
-    entries.set(filePath.parse(raw[i + 1]), mode === "000000" ? undefined : id);
+    const path = filePath.parse(raw[i + 1]);
+    entries.set(path, mode === "000000" ? undefined : id);
+    if (status === "D") deleted.add(path);
   }
   for (const path of list(["ls-files", "-z", "--others", "--exclude-standard"])) {
+    // An unstaged recreation after a staged deletion keeps the base blob.
+    deleted.delete(path);
     if (!entries.has(path)) entries.set(filePath.parse(path), undefined);
   }
   const blobs = readBlobs(
@@ -147,11 +153,16 @@ export function workingChanges(repo: string, revision: string, files: string[] =
   const changes: Change[] = [];
   for (const path of [...entries.keys()].sort()) {
     requireThat(!wanted.length || wanted.includes(name(path)), "expected-file-not-directory");
+    // Opening the old spelling after a case-only move can read the destination twice.
     const id = entries.get(path),
-      target = entry(root, path);
+      target = deleted.has(path) ? undefined : entry(root, path);
     const before = id && blobs.get(id)!.replaceAll("\r\n", "\n");
     const after = target && textOf(readFileSync(target)).replaceAll("\r\n", "\n");
     if (before !== after) changes.push({ path, before, after });
   }
-  return { root, base, changes };
+  const caseMoves =
+    deleted.size > 0 &&
+    changes.some((c) => c.before === undefined) &&
+    (selected.length ? fold : ignoresCase());
+  return { root, base, changes, caseMoves };
 }

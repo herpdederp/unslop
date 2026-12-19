@@ -21,8 +21,8 @@ export function scan(options: {
       : z
           .array(z.strictObject({ edit: hash, reason }))
           .parse(JSON.parse(readFileSync(options.declarations, "utf8")));
-  const { root, base, changes } = workingChanges(options.repo, options.base, options.file);
-  const report = checkEvidence(changes, declarations, !!options.file?.length, protect);
+  const { root, base, changes, caseMoves } = workingChanges(options.repo, options.base, options.file);
+  const report = checkEvidence(changes, declarations, !!options.file?.length, protect, { caseMoves });
   const log = options.log ? logFindings(options.log, root, base, report, options.task) : undefined;
   return { root, changes, report: { base, ...report, log } };
 }
