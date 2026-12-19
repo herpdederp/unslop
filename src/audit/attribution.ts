@@ -23,10 +23,11 @@ const label = z
   .refine((s) => s.trim() === s && !/[\r\n\0]/.test(s))
   .toLowerCase();
 // Git records an author address as written. Mail syntax rules would reject a
-// bot's "[bot]" local part or a host without a dot.
+// bot's "[bot]" local part or a host without a dot. Reject U+FFFD because
+// distinct invalid UTF-8 byte sequences can decode to the same address.
 const address = z
   .string()
-  .regex(/^[^\s<>@]+@[^\s<>@]+$/)
+  .regex(/^[^\s<>@\uFFFD]+@[^\s<>@\uFFFD]+$/)
   .max(254)
   .toLowerCase();
 // Accept extra fields in gh's exported data, but never in the caller's rules.

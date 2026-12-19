@@ -43,6 +43,8 @@ test("attribution rejects invalid fields and ambiguous caller mappings", () => {
     { authors: [{ ...author, email: "bot" }] },
     { authors: [{ ...author, email: "<bot@example.invalid>" }] },
     { authors: [{ ...author, email: "the bot@example.invalid" }] },
+    { authors: [{ ...author, email: "andr\uFFFD@example.invalid" }] },
+    { authors: [{ ...author, email: "bot@ex\uFFFDmple.invalid" }] },
     { commits: [{ ...entry, commit: "abc123" }] },
     { commits: [{ ...entry, trusted: true }] },
     { commits: [{ ...entry, factory: "bad label" }] },
