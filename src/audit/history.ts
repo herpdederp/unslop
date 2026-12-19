@@ -152,6 +152,8 @@ export function history(
       "--no-renames",
       // From a subdirectory, diff.relative drops every path outside it and the prefix of the rest.
       "--no-relative",
+      // An ignore rule in .gitmodules or in the configuration hides a moved submodule pointer.
+      "--ignore-submodules=none",
       "--no-abbrev",
       "--no-notes",
       "--no-show-signature",
@@ -182,6 +184,7 @@ export function endpointFiles(repo: string, first: Revision, last: Revision) {
     "--no-renames",
     "--no-ext-diff",
     "--no-textconv",
+    "--ignore-submodules=none",
     "--no-abbrev",
     first.parent ?? gitTreeId({}),
     last.commit,

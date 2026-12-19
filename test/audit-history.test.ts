@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { parseAttribution } from "../src/audit/attribution.js";
-import { auditWindow, history, type Window } from "../src/audit/history.js";
+import { auditWindow, endpointFiles, history, type Window } from "../src/audit/history.js";
 import { git, temporary } from "../src/source.js";
 
 const day = 86400;
@@ -144,4 +144,24 @@ test("an audit started in a subdirectory reads whole paths whatever diff.relativ
   git(repo, ["config", "diff.relative", "true"]);
   assert.deepEqual(read(inner), [paths, paths]);
   assert.deepEqual(read(repo), [paths, paths]);
+});
+
+test("submodule ignore rules cannot hide a submodule pointer that a landing moved", (t) => {
+  // Without a working copy of the file, Git takes these rules from the commit that HEAD names.
+  const rules = '[submodule "lib"]\n\tpath = vendor/lib\n\turl = https://example.invalid/lib.git\n';
+  const repo = repository(t, [day, day + 1, day + 2], (i) => ({
+    changes:
+      (i ? "" : file(".gitmodules", rules + "\tignore = all\n")) +
+      ("M 160000 " + String(i + 1).repeat(40) + " vendor/lib\n"),
+  }));
+  const read = () => {
+    const { rows } = history(repo, "HEAD", { from: day, to: day + 2 });
+    const seen = (files: (typeof rows)[number]["files"]) => files.map((f) => [f.path, f.unsupported]);
+    return [...rows.map((row) => seen(row.files)), seen(endpointFiles(repo, rows[1]!, rows[2]!))];
+  };
+  const pointer = [["vendor/lib", true]];
+  const expected = [[[".gitmodules", false], ...pointer], pointer, pointer, pointer];
+  assert.deepEqual(read(), expected);
+  git(repo, ["config", "diff.ignoreSubmodules", "all"]);
+  assert.deepEqual(read(), expected);
 });
