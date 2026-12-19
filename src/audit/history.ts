@@ -133,7 +133,9 @@ export function history(
     : "";
   const rows = revisions(
     run(
-      ...(attribution ? ["-c", "trailer.separators=:"] : []),
+      // Git skips lines that start with the comment character, so a repository's
+      // own choice could hide a trailer or accept a block that contains prose.
+      ...(attribution ? ["-c", "trailer.separators=:", "-c", "core.commentChar=#"] : []),
       "log",
       "--first-parent",
       ...(mode === "changes" ? ["--diff-merges=first-parent", "--root", "--raw"] : ["--no-patch"]),

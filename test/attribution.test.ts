@@ -168,6 +168,30 @@ test("a repository's trailer separators cannot change which lines an opt-in audi
   }
 });
 
+test("a repository's comment character cannot change which lines an opt-in audit reads", (t) => {
+  const repo = repository(t, [
+    "Factory: other",
+    "Factory: build\n# note\nFactory-Version: 2",
+    "Factory: build\n; note\nFactory-Version: 3",
+  ]);
+  const read = () => history(repo, "HEAD", window, parseAttribution({})).rows.map((r) => r.factory);
+  const unconfigured = read();
+  assert.deepEqual(unconfigured, [
+    { id: "other", version: null, source: "trailer" },
+    { id: "build", version: "2", source: "trailer" },
+    { id: null, version: null, source: "unknown" },
+  ]);
+  for (const [name, value] of [
+    ["core.commentChar", "F"],
+    ["core.commentString", "Factory"],
+    ["core.commentChar", ";"],
+  ] as const) {
+    git(repo, ["config", name, value]);
+    assert.deepEqual(read(), unconfigured);
+    git(repo, ["config", "--unset", name]);
+  }
+});
+
 test("commit records override conflicting claims and trailers take precedence over author hints", (t) => {
   const repo = repository(t, [
     "Factory: other",
