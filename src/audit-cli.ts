@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { LineError, requireThat } from "./core.js";
+import { countsText } from "./analysis/counts.js";
 import { auditInstant, auditWindow, history, iso } from "./audit/history.js";
 import { coverageReport, type CoverageReport } from "./audit/coverage.js";
 import { parseAttribution } from "./audit/attribution.js";
@@ -140,6 +141,17 @@ function readable(report: AuditReport, all: boolean) {
       " unknown",
   ];
   if (s.skipped) lines.push("Partial coverage. See --json or --html for omitted paths.");
+  const net = report.endpoints;
+  if (net.head) {
+    lines.push(
+      "Changed files between " + (net.base?.slice(0, 12) ?? "empty tree") + " and " + net.head.slice(0, 12),
+      "  " + countsText(net),
+    );
+    if (net.gaps)
+      lines.push("Timestamp gaps. Endpoint counts include intervening commits outside the selection.");
+    if (net.incomplete) lines.push("Partial endpoint counts. Check skipped paths and parse errors.");
+    if (all) for (const p of net.packages) lines.push("  " + p.name + " · " + countsText(p));
+  }
   if (report.factories) lines.push(...factoryText(report.factories, all));
   if (s.all.introduced) lines.push("", "Rule                                 Found     Open   Resolved");
   for (const [kind, t] of Object.entries(s.byKind))
@@ -147,7 +159,7 @@ function readable(report: AuditReport, all: boolean) {
       kind.padEnd(33) +
         [t.introduced, t.outstanding, t.resolved].map((n) => String(n).padStart(9)).join(""),
     );
-  const sample = [...commits].reverse().filter((c) => c.findings.length);
+  const sample = [...commits].reverse().filter((c) => c.findings.length || (all && c.counts.files.length));
   let shown = 0;
   for (const c of sample) {
     const findings = all
@@ -155,13 +167,35 @@ function readable(report: AuditReport, all: boolean) {
       : c.findings
           .filter((f) => f.status === "outstanding" && f.severity === "blocking")
           .slice(0, Math.max(0, 10 - shown));
-    if (!findings.length) continue;
+    if (!all && !findings.length) continue;
     const f = c.factory;
     const label = f ? "  [" + (f.id ?? f.source) + (f.version ? " " + f.version : "") + "]" : "";
     lines.push(
       "",
       c.commit.slice(0, 12) + "  " + c.committedAt + "  " + c.author + label + "  " + c.subject,
     );
+    const counts = c.counts;
+    if (counts.files.length) {
+      lines.push(
+        "  " + countsText(counts) + (counts.incomplete ? " · partial" : ""),
+        "  Assertions · " +
+          Object.entries(counts.assertions)
+            .map(([kind, n]) => n + " " + kind)
+            .join(" · "),
+      );
+      for (const note of counts.context) lines.push("  " + note);
+      for (const path of counts.concentrated)
+        lines.push("  Review first · at least half the tests removed in " + path);
+      if (all) {
+        for (const p of counts.packages) lines.push("  " + p.name + " · " + countsText(p));
+        for (const file of counts.files) {
+          lines.push(
+            "    " + file.path + " · " + countsText(file) + (file.incomplete ? " · parse errors" : ""),
+          );
+          for (const note of file.context) lines.push("      " + note);
+        }
+      }
+    }
     for (const f of findings) {
       const where = f.path + (f.line ? ":" + f.line + (f.side === "before" ? " (parent)" : "") : "");
       lines.push(
@@ -177,6 +211,14 @@ function readable(report: AuditReport, all: boolean) {
           (f.currentPath ? "  moved to " + f.currentPath : "") +
           (f.resolvedBy ? "  → " + f.resolvedBy.slice(0, 12) : ""),
       );
+      if (f.review)
+        lines.push(
+          "    " +
+            f.review.confidence +
+            " · " +
+            (f.review.subject ? f.review.subject + " · " : "") +
+            f.review.reason,
+        );
       shown++;
     }
   }

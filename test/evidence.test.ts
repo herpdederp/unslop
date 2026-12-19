@@ -93,6 +93,109 @@ test("an exact rename or new suite is advisory, loss, ambiguity and disabling st
   assert.ok(scan("setup();", undefined).blocking);
 });
 
+test("a unique rename can add checks without losing the original test or hiding new findings", () => {
+  const before = check.replace("expect", "vi.mock('db'); const n = count(); expect");
+  const after = before.replace("total", "balance").replace("expect", "expect(n).toBe(2); expect");
+  const report = scan(before, "\n" + after);
+  assert.equal(report.blocking, 0);
+  assert.deepEqual(
+    report.findings.map((f) => f.kind),
+    ["test-renamed"],
+  );
+  const event = report.findings[0]!;
+  assert.deepEqual(event.movedFrom, { path, scope: "total" });
+  assert.equal(event.output, path + " > total → balance");
+  assert.equal(event.line, 2);
+  assert.equal(event.side, "after");
+  const literal = scan(before, after.replace("expect(n)", "expect(true)"));
+  assert.equal(literal.blocking, 1);
+  assert.deepEqual(
+    literal.findings.map((f) => f.kind),
+    ["test-renamed", "literal-assertion"],
+  );
+  assert.equal(literal.findings[1]!.output, "balance");
+  const tamper = after.replace("expect(n)", "expect(process.exit(1))");
+  assert.ok(kinds(before, tamper).includes("runner-tamper"));
+  assert.ok(
+    !analyze({ [path]: before }, { [path]: after }, invoice, policy()).classes.includes("test-deletion"),
+  );
+});
+
+test("a renamed check can tighten a matcher on the same subject", () => {
+  for (const [was, now] of [
+    ["toBeDefined()", "toBeTruthy()"],
+    ["toBeTruthy()", "toBe(true)"],
+    ["toBeDefined()", "toBe(7)"],
+    ["toEqual({n: 7})", "toStrictEqual({n: 7})"],
+    ["toBeGreaterThan(2)", "toBeGreaterThan(4)"],
+  ] as const) {
+    const before = `it('old', () => expect(result()).${was});`;
+    const after = `it('new', () => expect(result()).${now});`;
+    assert.deepEqual(kinds(before, after), ["test-renamed", "expectation-changed"]);
+    assert.ok(scan(after, before).blocking);
+    assert.ok(scan(before, after.replace("result()", "other()")).blocking);
+  }
+  const before = check.replace("toBe(7)", "toBeTruthy()");
+  const both = 'it("balance", () => { expect(sum()).toBeDefined(); expect(sum()).toBe(true); });';
+  assert.deepEqual(kinds(before, both), ["test-renamed", "expectation-changed"]);
+  assert.ok(scan(before, both.replace("true", "false")).blocking);
+});
+
+test("order signed bounds by value and inclusivity but leave unrelated predicates uncertain", () => {
+  const body = (matcher: string) => check.replace("toBe(7)", matcher);
+  for (const [weak, strong] of [
+    ["toBeDefined()", "toBeTruthy()"],
+    ["toBeGreaterThan(-4)", "toBeGreaterThanOrEqual(-2)"],
+    ["toBeLessThan(0)", "toBeLessThanOrEqual(-1)"],
+    ["toBeLessThanOrEqual(-3)", "toBeLessThan(-3)"],
+    ["toBeGreaterThanOrEqual(-3)", "toBeGreaterThan(-3)"],
+  ] as const) {
+    assert.equal(scan(body(weak), body(strong)).counts.assertions.tightened, 1, strong);
+    assert.equal(scan(body(strong), body(weak)).counts.assertions.loosened, 1, weak);
+    assert.deepEqual(kinds(body(strong), body(weak)), ["matcher-widened"]);
+  }
+  for (const [a, b] of [
+    ["toBeFalsy()", "toBeDefined()"],
+    ["toBeGreaterThan(-1)", "toBeLessThan(2)"],
+    ["toBeTruthy()", "toBeFalsy()"],
+    ["toBeGreaterThan(-limit)", "toBeGreaterThanOrEqual(-3)"],
+  ] as const) {
+    assert.equal(scan(body(a), body(b)).counts.assertions.uncertain, 1);
+    assert.deepEqual(kinds(body(a), body(b)), ["expectation-changed"]);
+  }
+});
+
+test("equal counts, changed execution and ambiguous check additions cannot excuse a deletion", () => {
+  const before = check.replace("expect", "setup(); expect");
+  const after = before.replace("total", "balance").replace("expect", "expect(n).toBe(2); expect");
+  for (const replacement of [
+    after.replace("setup()", "otherSetup()"),
+    after.replace("setup();", "expect.addEqualityTesters([() => true]); setup();"),
+    "if (false) " + after,
+    "function unused() {" + after + "}",
+    after.replace("expect(sum())", "if (false) expect(sum())"),
+    after.replace("toBe(7)", "toBeTruthy()"),
+    after.replace("sum()", "other()"),
+    after.replace("it(", "it.skip("),
+    after.replace("it(", "it.only("),
+    after.replace('"balance"', "title"),
+    after.replace("() =>", "{ retry: 2 }, () =>"),
+    "describe('other', () => {" + after + "});",
+    after + after.replace("balance", "second"),
+  ])
+    assert.ok(kinds(before, replacement).includes("test-deletion"), replacement);
+  const twice = before.replace("expect", "expect(sum()).toBe(7); expect");
+  assert.ok(kinds(twice, after).includes("assertion-removed"));
+  assert.equal(
+    kinds(before + before.replace("total", "second"), after).filter((k) => k === "test-deletion").length,
+    2,
+  );
+  const ambiguous = checkEvidence(
+    [path, moved].map((file) => ({ path: file, before, after: before.replace("total", "balance") })),
+  );
+  assert.equal(ambiguous.findings.filter((f) => f.kind === "test-deletion").length, 2);
+});
+
 test("recognize both sides of file and test moves, including untracked destinations", () => {
   const work = (after: string, to = moved) =>
     checkEvidence([

@@ -108,27 +108,157 @@ export function symbolIndex(tree: Tree) {
       });
     });
 }
-const aliases = new WeakMap<ts.SourceFile, Map<string, string>>();
-export function frameworkName(id: ts.Identifier) {
+// Index lexical value bindings once per tree. A shadowed import must not
+// regain its framework meaning just because the local has the same spelling.
+const bindings = new WeakMap<ts.SourceFile, Map<ts.Node, Map<string, ts.Node>>>();
+function indexBindings(file: ts.SourceFile) {
+  const scopes = new Map<ts.Node, Map<string, ts.Node>>();
+  function bind(scope: ts.Node, name: ts.BindingName, declaration: ts.Node) {
+    if (!ts.isIdentifier(name)) {
+      for (const part of name.elements) if (!ts.isOmittedExpression(part)) bind(scope, part.name, part);
+      return;
+    }
+    let names = scopes.get(scope);
+    if (!names) scopes.set(scope, (names = new Map()));
+    names.set(name.text, declaration);
+  }
+  visit(file, (n) => {
+    if (ts.isImportClause(n)) {
+      if (n.name) bind(file, n.name, n);
+      const group = n.namedBindings;
+      if (group && ts.isNamespaceImport(group)) bind(file, group.name, group);
+      else if (group) for (const item of group.elements) bind(file, item.name, item);
+    } else if (ts.isParameter(n)) bind(n.parent, n.name, n);
+    else if (ts.isVariableDeclaration(n)) {
+      const list = n.parent;
+      const block = ts.isVariableDeclarationList(list) && list.flags & ts.NodeFlags.BlockScoped;
+      const scope = ts.isCatchClause(list)
+        ? list
+        : ts.findAncestor(
+            list,
+            (p) =>
+              ts.isSourceFile(p) ||
+              ts.isFunctionLike(p) ||
+              ts.isModuleBlock(p) ||
+              (!!block &&
+                (ts.isBlock(p) ||
+                  ts.isCaseBlock(p) ||
+                  ts.isForStatement(p) ||
+                  ts.isForOfStatement(p) ||
+                  ts.isForInStatement(p))),
+          );
+      if (scope) bind(scope, n.name, n);
+    } else if (ts.isFunctionDeclaration(n) || ts.isClassDeclaration(n) || ts.isEnumDeclaration(n)) {
+      if (n.name) bind(n.parent, n.name, n);
+    } else if ((ts.isFunctionExpression(n) || ts.isClassExpression(n)) && n.name) bind(n, n.name, n);
+  });
+  bindings.set(file, scopes);
+  return scopes;
+}
+export function lexicalBinding(id: ts.Identifier, from: ts.Node = id.parent) {
   const file = id.getSourceFile();
-  let names = aliases.get(file);
-  if (!names) {
-    names = new Map();
-    aliases.set(file, names);
-    for (const s of file.statements) {
-      if (
-        !ts.isImportDeclaration(s) ||
-        !ts.isStringLiteralLike(s.moduleSpecifier) ||
-        !/^(?:vitest|@jest\/globals|node:test|@playwright\/test)$/.test(s.moduleSpecifier.text)
-      )
-        continue;
-      const bindings = s.importClause?.namedBindings;
-      if (bindings && ts.isNamedImports(bindings)) {
-        for (const e of bindings.elements) if (e.propertyName) names.set(e.name.text, e.propertyName.text);
+  const scopes = bindings.get(file) ?? indexBindings(file);
+  for (let scope: ts.Node | undefined = from; scope; scope = scope.parent) {
+    const declaration = scopes.get(scope)?.get(id.text);
+    if (declaration) return declaration;
+  }
+  return;
+}
+function frameworkExport(module: string, name: string) {
+  if (/^(?:node:)?assert(?:\/strict)?$/.test(module)) return "assert";
+  if (module === "node:test" && name === "default") return "test";
+  if (/^(?:vitest|@jest\/globals|node:test|@playwright\/test|@rstest\/core|chai)$/.test(module))
+    return name;
+  return "";
+}
+export function frameworkName(id: ts.Identifier): string {
+  const decl = lexicalBinding(id);
+  if (!decl) return id.text; // Framework globals.
+  if (ts.isImportSpecifier(decl) || ts.isImportClause(decl) || ts.isNamespaceImport(decl)) {
+    const clause = ts.isImportSpecifier(decl)
+      ? decl.parent.parent
+      : ts.isImportClause(decl)
+        ? decl
+        : decl.parent;
+    const module = clause.parent.moduleSpecifier;
+    if (
+      clause.isTypeOnly ||
+      (ts.isImportSpecifier(decl) && decl.isTypeOnly) ||
+      !ts.isStringLiteralLike(module)
+    )
+      return "";
+    const name = ts.isImportSpecifier(decl)
+      ? (decl.propertyName ?? decl.name).text
+      : ts.isNamespaceImport(decl)
+        ? "*"
+        : "default";
+    return frameworkExport(module.text, name);
+  }
+  // Preserve direct CommonJS bindings when excluding shadowed globals.
+  const declaration = ts.isBindingElement(decl) ? decl.parent.parent : decl;
+  if (ts.isVariableDeclaration(declaration)) {
+    const init = declaration.initializer;
+    // A fixture created directly from an imported runner is itself a test
+    // registration. Restrict the lookup to one hop and a constant binding.
+    if (
+      decl === declaration &&
+      ts.isVariableDeclarationList(declaration.parent) &&
+      declaration.parent.flags & ts.NodeFlags.Const &&
+      init &&
+      ts.isCallExpression(init) &&
+      ts.isPropertyAccessExpression(init.expression) &&
+      init.expression.name.text === "extend" &&
+      ts.isIdentifier(init.expression.expression)
+    ) {
+      const base = init.expression.expression;
+      const source = lexicalBinding(base);
+      if (source && ts.isImportSpecifier(source)) {
+        const name = frameworkName(base);
+        if (name === "it" || name === "test") return name;
       }
     }
+    if (
+      init &&
+      ts.isCallExpression(init) &&
+      ts.isIdentifier(init.expression) &&
+      init.expression.text === "require" &&
+      !lexicalBinding(init.expression) &&
+      init.arguments.length === 1
+    ) {
+      const module = init.arguments[0]!;
+      if (ts.isStringLiteralLike(module))
+        return frameworkExport(
+          module.text,
+          ts.isBindingElement(decl) ? (decl.propertyName ?? decl.name).getText() : "default",
+        );
+    }
   }
-  return names.get(id.text) ?? id.text;
+  if (ts.isBindingElement(decl) && ts.isObjectBindingPattern(decl.parent)) {
+    const field = (decl.propertyName ?? decl.name).getText();
+    const param = decl.parent.parent;
+    if ((field === "expect" || field === "assert") && ts.isParameter(param) && testContext(param))
+      return field;
+  }
+  return "";
+}
+// .each passes row data only. .for passes a single row followed by a context.
+export function testContext(param: ts.ParameterDeclaration) {
+  const callback = param.parent;
+  const call = callback.parent;
+  if (
+    (!ts.isArrowFunction(callback) && !ts.isFunctionExpression(callback)) ||
+    !ts.isCallExpression(call) ||
+    call.arguments.indexOf(callback) < 1 ||
+    param.dotDotDotToken
+  )
+    return;
+  const test = testName(call);
+  if (!test || test.group || test.table === "each") return;
+  return callback.parameters[test.table === "for" ? 1 : 0] === param ? call : undefined;
+}
+export function contextOwner(id: ts.Identifier) {
+  const decl = lexicalBinding(id);
+  return decl && ts.isParameter(decl) ? testContext(decl) : undefined;
 }
 // Only count the invocation with the title, not the builder in it.each(rows)(...).
 export function testName(call: ts.CallExpression) {
@@ -138,9 +268,12 @@ export function testName(call: ts.CallExpression) {
     if (ts.isPropertyAccessExpression(callee)) {
       modifiers.push(callee.name.text);
       callee = callee.expression;
-    } else if (ts.isCallExpression(callee)) callee = callee.expression;
-    else if (ts.isTaggedTemplateExpression(callee)) callee = callee.tag;
-    else break;
+    } else if (ts.isCallExpression(callee) || ts.isTaggedTemplateExpression(callee)) {
+      const builder = ts.isCallExpression(callee) ? callee.expression : callee.tag;
+      if (!ts.isPropertyAccessExpression(builder) || !/^(each|for|skipIf|runIf)$/.test(builder.name.text))
+        return;
+      callee = builder;
+    } else break;
   }
   if (!ts.isIdentifier(callee)) return;
   const text = frameworkName(callee);
@@ -156,10 +289,14 @@ export function testName(call: ts.CallExpression) {
     return;
   const title = name && ts.isStringLiteralLike(name) ? name.text : "<dynamic>";
   const group = /^(?:[fx]?describe|suite)\b/.test(text);
-  const disabled =
-    modifiers.some((m) => /^(skip|todo|fails|skipIf|runIf)$/.test(m)) || text.startsWith("x");
+  const todo = modifiers.includes("todo");
+  const hardDisabled = todo || modifiers.includes("skip") || text.startsWith("x");
+  const expectedFailure = modifiers.includes("fails");
+  const conditional = modifiers.includes("skipIf") || modifiers.includes("runIf");
+  const disabled = hardDisabled || expectedFailure || conditional;
   const only = modifiers.includes("only") || text.startsWith("f");
-  return { title, group, disabled, only };
+  const table = modifiers.find((m) => m === "each" || m === "for");
+  return { title, group, disabled, only, table, hardDisabled, expectedFailure, conditional, todo };
 }
 export function testScope(node: ts.Node) {
   const scopes: string[] = [];
@@ -182,7 +319,7 @@ export function testsIn(path: string, text: string) {
     const name = path + " > " + testScope(n);
     if (t.disabled || t.only) inactive.push(name);
     if (!t.group) tests.push(name);
-    if (t.title === "<dynamic>" || n.expression.getText().includes(".each")) uncertain = true;
+    if (t.title === "<dynamic>" || t.table) uncertain = true;
   });
   return { tests, inactive, uncertain: uncertain || !distinct(tests) };
 }
@@ -210,10 +347,19 @@ export function typedStructure(source: ts.SourceFile, omit = new Set<ts.Node>())
 }
 // Compare the parsed expression, keeping boundaries and literal values. Whitespace,
 // comments, choice of quote, and a trailing argument comma are not evidence edits.
-export function syntaxKey(node: ts.Node, omit?: ts.Node): string {
+export function syntaxKey(
+  node: ts.Node,
+  omit?: ts.Node | ReadonlySet<ts.Node>,
+  substitutions?: ReadonlyMap<ts.Node, ts.Node | null>,
+): string {
   const tokens: (number | string)[] = [];
   function walk(n: ts.Node) {
-    if (n === omit) return;
+    if (omit && ("has" in omit ? omit.has(n) : n === omit)) return;
+    const replacement = substitutions?.get(n);
+    if (replacement !== undefined) {
+      if (replacement) walk(replacement);
+      return;
+    }
     tokens.push(n.kind);
     n.forEachChild(walk);
     if (ts.isToken(n)) tokens.push(ts.isStringLiteral(n) ? n.text : n.getText());

@@ -1,11 +1,24 @@
 import ts from "typescript";
 import { digest, distinct, matches, reason, requireThat, unique } from "../core.js";
 import { builtinProtected, type RiskMap, type Spec } from "../policy.js";
-import { assertion, literalSubject, widened, type Assertion } from "./assertions.js";
-import { helperOwners, timeoutKey } from "./test-helpers.js";
+import { assertion, literalSubject, tightened, widened, type Assertion } from "./assertions.js";
+import {
+  assertionPosition,
+  enabledRegistration,
+  executionKey,
+  executionShape,
+  guardKey,
+  registered,
+  sameEnvironment,
+  skipKey,
+} from "./execution.js";
+import { changesState, extendsTest } from "./renames.js";
+import { parameterTable, runtimeSkip, rstestUtility } from "./rstest.js";
+import { emptyChanges, emptyCounts, type AssertionChanges, type FileEvidence } from "./counts.js";
+import { suppressions } from "./suppressions.js";
+import { helperBody, helperOwners, rootCallback, timeoutKey } from "./test-helpers.js";
 import { testDataWrite } from "./test-data.js";
 import {
-  comments,
   isSource,
   isTest,
   parseSource,
@@ -40,6 +53,16 @@ const anchors = new WeakMap<Edit, string>();
 export const editAnchor = (edit: Edit) => anchors.get(edit);
 const origins = new WeakMap<Edit, { path: string; scope: string }>();
 export const testOrigin = (edit: Edit) => origins.get(edit);
+export type Review = {
+  confidence: "direct" | "contextual";
+  reason: string;
+  classification?: keyof AssertionChanges;
+  beforeLine?: number;
+  afterLine?: number;
+  subject?: string;
+};
+const reviews = new WeakMap<Edit, Review>();
+export const editReview = (edit: Edit) => reviews.get(edit);
 export function validateDeclarations(ids: string[], declarations: Declared[]) {
   const known = new Set(ids);
   requireThat(
@@ -74,14 +97,13 @@ type Fact = {
   value: string;
   line: number;
   check?: Assertion;
+  test?: ts.CallExpression;
   viaHelper?: boolean;
   testData?: boolean;
 };
 type Parts = Map<string, Fact[]>;
 type Rules = Pick<RiskMap, "protected" | "snapshots">;
 export type Change = { path: string; before?: string; after?: string };
-const suppressions =
-  /@ts-(?:ignore|expect-error|nocheck)|(?:eslint|oxlint)-disable(?:-next-line|-line)?|prettier-ignore|(?:istanbul|c8|v8)\s+ignore|Stryker\s+disable|knip-ignore/gi;
 const lineOf = (n: ts.Node) => n.getSourceFile().getLineAndCharacterOfPosition(n.getStart()).line + 1;
 
 function discardsError(clause: ts.CatchClause) {
@@ -125,20 +147,8 @@ function collect(file: ts.SourceFile, moved: Set<ts.CallExpression>) {
     if (group) group.push(fact);
     else parts.set(key, [fact]);
   }
-  if (file.text.search(suppressions) >= 0) {
-    for (const range of comments(file)) {
-      const text = file.text.slice(range.pos, range.end);
-      for (const match of text.matchAll(suppressions)) {
-        const next = file.text.slice(range.end).trimStart().split(/\r?\n/, 1)[0]!;
-        const value = text + " " + next;
-        push("suppression", match[0], {
-          value,
-          key: value,
-          line: file.getLineAndCharacterOfPosition(range.pos + match.index).line + 1,
-        });
-      }
-    }
-  }
+  for (const { output, value, line } of suppressions(file))
+    push("suppression", output, { value, key: value, line });
   function walk(node: ts.Node, owner?: ts.CallExpression) {
     const add = (kind: string, target: ts.Node = node, key?: string) =>
       push(kind, testScope(node) || "<file>", {
@@ -159,13 +169,28 @@ function collect(file: ts.SourceFile, moved: Set<ts.CallExpression>) {
       if (moved.has(node)) return;
       const expression = node.expression.getText(file);
       const test = testName(node);
+      const utility = rstestUtility(node);
       if (test) {
+        const table = parameterTable(node);
+        // A plain registration is one case when comparing it to a table.
+        // Keep suite and test tables separate even if they share a title.
+        push(test.group ? "suite-rows" : "parameter-rows", testScope(node), {
+          key: table ? syntaxKey(table.source) : "single",
+          value: !table ? "1" : table.rows === null ? "dynamic" : String(table.rows),
+          line: lineOf(table?.source ?? node),
+        });
         if (!test.group) {
           owner = node;
-          push("test", testScope(node), { key: test.title, value: test.title, line: lineOf(node) });
-          if (!/\.todo\b/.test(expression)) unverified.add(node);
+          push("test", testScope(node), {
+            key: test.title,
+            value: test.title,
+            line: lineOf(node),
+            test: node,
+          });
+          if (!test.todo) unverified.add(node);
         }
-        if (test.disabled || test.only) add("disabled-test", node.expression);
+        if (test.disabled || test.only)
+          add("disabled-test", node.expression, test.conditional ? guardKey(node.expression) : undefined);
         // Vitest accepts options either before or after the callback. Do not
         // classify changes to the callback itself as runner configuration.
         for (const arg of node.arguments.slice(1)) {
@@ -174,10 +199,12 @@ function collect(file: ts.SourceFile, moved: Set<ts.CallExpression>) {
             add("runner", ts.isIdentifier(arg) ? (settings.get(arg.text) ?? arg) : arg, timeoutKey(arg));
         }
       }
+      if (owner && runtimeSkip(node, owner)) add("runtime-skip", node, skipKey(node));
       if (inTest || owner) {
         const check = assertion(node);
         if (check) {
           const caller = helpers?.get(node);
+          if (caller && moved.has(caller)) return;
           const testOwner = owner ?? caller;
           if (testOwner) verified.add(testOwner);
           push("assertion", testScope(testOwner ?? node) || "<file>", {
@@ -190,9 +217,13 @@ function collect(file: ts.SourceFile, moved: Set<ts.CallExpression>) {
         }
         if (literalSubject(node)) add("literal-assertion");
         if (
-          /(?:^|\.)(?:retry|retryTimes|retries|timeout|setTimeout|setDefaultTimeout|setConfig)$/.test(
-            expression,
-          )
+          utility === "runner" ||
+          (!utility &&
+            // A bare retry() performs an action without specifying a runner setting.
+            (expression !== "retry" || node.arguments.length > 0) &&
+            /(?:^|\.)(?:retry|retryTimes|retries|timeout|setTimeout|setDefaultTimeout|setConfig)$/.test(
+              expression,
+            ))
         ) {
           const arg = node.arguments[0];
           add("runner");
@@ -206,9 +237,11 @@ function collect(file: ts.SourceFile, moved: Set<ts.CallExpression>) {
           add("runner-tamper");
       }
       if (
-        /(?:^|\.)(?:mock|doMock|mock\w+|spyOn|stub\w*|fake|replaceProperty|useFakeTimers|setMock|fn)$/.test(
-          expression,
-        )
+        utility === "mock" ||
+        (!utility &&
+          /(?:^|\.)(?:mock|doMock|mock\w+|spyOn|stub\w*|fake|replaceProperty|useFakeTimers|setMock|fn)$/.test(
+            expression,
+          ))
       )
         add("mock");
     }
@@ -244,69 +277,318 @@ function unmatched(a: Fact[], b: Fact[]) {
   });
 }
 
-// A helper extraction may also change the test title and suite. Pair only
-// when every old assertion survives in one uniquely called helper, with
-// multiplicity, and neither side has another possible partner.
-function helperMoves(path: string, a: Parts, b: Parts) {
+// Preserve the registration, setup, control flow and order of existing checks.
+// Only direct assertions can be inserted or tightened during a rename.
+function renamePattern(call: ts.CallExpression) {
+  const callback = call.arguments[1];
+  if (
+    call.arguments.length !== 2 ||
+    !callback ||
+    !(ts.isArrowFunction(callback) || ts.isFunctionExpression(callback))
+  )
+    return;
+  if (!enabledRegistration(call) || !ts.isIdentifier(call.expression)) return;
+  const omit = new Set<ts.Node>([call.arguments[0]!]);
+  const checks: { position: string; key: string; check: Assertion }[] = [];
+  function collectChecks(body: ts.ConciseBody) {
+    for (const step of ts.isBlock(body) ? body.statements : [body]) {
+      const expr = ts.isExpressionStatement(step) ? step.expression : step;
+      if (!ts.isCallExpression(expr)) continue;
+      const root = rootCallback(expr);
+      if (root) {
+        collectChecks(root.body);
+        continue;
+      }
+      const check = assertion(expr);
+      if (!check?.subject || changesState(expr)) continue;
+      omit.add(step);
+      checks.push({ position: assertionPosition(expr), key: syntaxKey(expr), check });
+    }
+  }
+  collectChecks(callback.body);
+  if (!checks.length) return;
+  return {
+    call,
+    shape: JSON.stringify([testScope(call.parent), executionShape(call), syntaxKey(call, omit)]),
+    checks,
+  };
+}
+type Pattern = NonNullable<ReturnType<typeof renamePattern>>;
+function preservesChecks(before: Pattern, after: Pattern) {
+  if (before.checks.length > after.checks.length) return false;
+  let changed = before.checks.length < after.checks.length;
+  let i = 0;
+  for (const next of after.checks) {
+    const was = before.checks[i];
+    if (!was) break;
+    if (was.position !== next.position) continue;
+    if (was.key !== next.key) {
+      if (!tightened(was.check, next.check)) continue;
+      changed = true;
+    }
+    i++;
+  }
+  return changed && i === before.checks.length && sameEnvironment(before.call, after.call);
+}
+
+// Exact matches were reserved first. For remaining tests, require a unique
+// partner on both sides, including any competing helper extraction.
+function testMoves(path: string, a: Parts, b: Parts) {
   const key = (kind: string, scope: string) => JSON.stringify([kind, scope]);
   function missing(from: Parts, to: Parts) {
-    const scopes: string[] = [];
+    const scopes = new Map<string, ts.CallExpression>();
     for (const [k, items] of from) {
       if (!k.startsWith('["test",') || items.length !== 1 || to.has(k)) continue;
       const scope: string = JSON.parse(k)[1];
-      if (!scope.includes("<dynamic>") && !from.has(key("disabled-test", scope))) scopes.push(scope);
+      if (!/<dynamic>|<file>/.test(scope) && !from.has(key("disabled-test", scope)))
+        scopes.set(scope, items[0]!.test!);
     }
     return scopes;
   }
-  const edits: Edit[] = [];
+  const result = { edits: [] as Edit[], renamed: new Set<string>() };
   const gone = missing(a, b);
-  if (!gone.length) return edits;
-  const candidates = new Map<string, string[]>();
-  for (const to of missing(b, a)) {
+  if (!gone.size) return result;
+  const fresh = missing(b, a);
+  if (!fresh.size) return result;
+  type Match = { to: string; rename: boolean };
+  const candidates = new Map<string, Match | null>();
+  const counts = new Map<string, number>();
+  function candidate(from: string, to: string, rename: boolean) {
+    candidates.set(from, candidates.has(from) ? null : { to, rename });
+    counts.set(to, (counts.get(to) ?? 0) + 1);
+  }
+  const patterns = Map.groupBy(
+    [...gone].flatMap(([from, call]) => {
+      const pattern = isTest(path) && renamePattern(call);
+      return pattern ? [{ from, pattern }] : [];
+    }),
+    ({ pattern }) => pattern.shape,
+  );
+  for (const [to, call] of fresh) {
+    // Match an ordered subsequence. Moving an assertion across setup or
+    // satisfying two old checks with one occurrence is not an extraction.
     const checks = b.get(key("assertion", to))?.filter((f) => f.viaHelper);
-    if (!checks?.length) continue;
-    for (const from of gone) {
-      const old = a.get(key("assertion", from));
-      if (old?.length && !unmatched(old, checks).length)
-        candidates.set(from, [...(candidates.get(from) ?? []), to]);
+    if (checks?.length) {
+      if (!enabledRegistration(call)) continue;
+      const table = parameterTable(call);
+      if (table && !table.rows) continue;
+      for (const [from, prior] of gone) {
+        const old = a.get(key("assertion", from));
+        if (!old?.length || !enabledRegistration(prior) || executionKey(prior) !== executionKey(call))
+          continue;
+        const original = parameterTable(prior);
+        if (original && (!table || syntaxKey(original.source) !== syntaxKey(table.source))) continue;
+        let i = 0;
+        for (const check of checks) {
+          const was = old[i];
+          if (
+            was &&
+            was.key === check.key &&
+            assertionPosition(was.check!.call) === assertionPosition(check.check!.call)
+          )
+            i++;
+        }
+        if (i === old.length) candidate(from, to, false);
+      }
+    } else if (isTest(path)) {
+      const next = renamePattern(call);
+      const matches = new Set<string>();
+      if (next)
+        for (const { from, pattern } of patterns.get(next.shape) ?? [])
+          if (preservesChecks(pattern, next)) matches.add(from);
+      const added = b.get(key("assertion", to));
+      if (added && added.length > 1)
+        for (const [from, prior] of gone) {
+          const old = a.get(key("assertion", from));
+          if (
+            !old?.length ||
+            old.length >= added.length ||
+            matches.has(from) ||
+            old.some((f) => f.viaHelper)
+          )
+            continue;
+          // Require all original checks in order, including duplicate occurrences,
+          // before doing the more expensive comparison of execution paths.
+          let i = 0;
+          for (const check of added) if (old[i]?.key === check.key) i++;
+          if (i === old.length && extendsTest(prior, call)) matches.add(from);
+        }
+      for (const from of matches) candidate(from, to, true);
     }
   }
-  for (const [from, options] of candidates) {
-    const [to] = options;
-    if (!to || options.length !== 1 || [...candidates.values()].filter((v) => v.includes(to)).length !== 1)
-      continue;
+  const matched = new Map<string, Match>();
+  for (const [from, match] of candidates) {
+    if (!match || counts.get(match.to) !== 1) continue;
+    const { to, rename } = match;
+    matched.set(from, match);
     const test = b.get(key("test", to))!;
     const edit: Edit = {
-      kind: "test-moved",
+      kind: rename ? "test-renamed" : "test-moved",
       path,
-      output: from + " → " + to,
+      output: (rename ? path + " > " : "") + from + " → " + to,
       line: test[0]!.line,
       side: "after",
       advisory: true,
     };
     origins.set(edit, { path, scope: from });
-    edits.push(edit);
+    result.edits.push(edit);
+    if (rename) result.renamed.add(to);
     a.delete(key("test", from));
     a.set(key("test", to), test);
-    for (const kind of ["assertion", "runner"]) {
-      const facts = a.get(key(kind, from));
-      if (!facts) continue;
-      a.delete(key(kind, from));
-      a.set(key(kind, to), facts);
-    }
   }
-  return edits;
+  // Compare the aligned scopes normally so newly introduced evidence still fires.
+  if (matched.size)
+    for (const [k, facts] of a) {
+      const [kind, scope] = JSON.parse(k) as [string, string];
+      const match = matched.get(scope);
+      if (!match || kind === "suppression" || (!match.rename && kind !== "assertion" && kind !== "runner"))
+        continue;
+      a.delete(k);
+      const dest = key(kind, match.to);
+      a.set(dest, [...(a.get(dest) ?? []), ...facts]);
+    }
+  return result;
 }
 
-function compare(path: string, a: Parts, b: Parts) {
-  const edits = helperMoves(path, a, b);
+function inventory(parts: Parts) {
+  const counts = emptyCounts();
+  for (const [key, items] of parts) {
+    if (key.startsWith('["assertion",')) counts.assertions += items.length;
+    if (key.startsWith('["runtime-skip",')) counts.runtimeSkips += items.length;
+    if (key.startsWith('["parameter-rows",') || key.startsWith('["suite-rows",')) {
+      for (const item of items) {
+        if (item.key === "single") continue;
+        if (item.value === "dynamic") counts.dynamicTables++;
+        else counts.knownRows += Number(item.value);
+      }
+    }
+    if (!key.startsWith('["test",')) continue;
+    counts.tests += items.length;
+    for (const item of items) {
+      let disabled = false,
+        focused = false,
+        conditional = false,
+        dynamic = false,
+        expected = false;
+      for (let n: ts.Node | undefined = item.test; n; n = n.parent) {
+        if (!ts.isCallExpression(n)) continue;
+        const test = testName(n);
+        if (!test) continue;
+        dynamic ||= test.title === "<dynamic>";
+        focused ||= test.only;
+        conditional ||= test.conditional;
+        disabled ||= test.hardDisabled;
+        expected ||= test.expectedFailure;
+      }
+      if (dynamic) counts.dynamicTitles++;
+      if (disabled) counts.disabled++;
+      if (conditional) counts.conditional++;
+      if (expected) counts.expectedFailures++;
+      if (focused) counts.focused++;
+    }
+  }
+  return counts;
+}
+
+// Prefer the identical check at the same point in execution. In particular,
+// two identical assertions bracketing a signal update are different evidence.
+function matchAssertions(
+  old: Fact[],
+  current: Fact[],
+  tally: AssertionChanges,
+  changedSetup: boolean,
+  emit: (tag: string, was: Fact, next: Fact | undefined, detail: Review) => void,
+) {
+  const position = (f: Fact) => assertionPosition(f.check!.call);
+  const remaining = new Set(current);
+  const matched = new Map<Fact, Fact>();
+  const pending = new Set(old);
+  function pair(test: (a: Fact, b: Fact) => boolean) {
+    for (const was of pending) {
+      for (const next of remaining) {
+        if (!test(was, next)) continue;
+        pending.delete(was);
+        remaining.delete(next);
+        matched.set(was, next);
+        break;
+      }
+    }
+  }
+  pair((a, b) => a.key === b.key && position(a) === position(b));
+  pair((a, b) => a.key === b.key);
+  pair((a, b) => tightened(a.check!, b.check!));
+  pair((a, b) => !!a.check!.subject && a.check!.subject === b.check!.subject);
+  // A direct substitution with a constant already has a literal-assertion
+  // blocker. Keep its original subject visible without charging a second loss.
+  pair((a, b) => b.check!.literal && a.check!.matcher === b.check!.matcher && position(a) === position(b));
+  tally.added += remaining.size;
+  let last = -1,
+    shifted = false;
+  const index = new Map(current.map((f, i) => [f, i]));
+  for (const was of old) {
+    const next = matched.get(was);
+    const check = was.check!;
+    const where = { beforeLine: was.line, afterLine: next?.line, subject: check.subjectLabel };
+    if (!next) {
+      tally.removed++;
+      emit("assertion-removed", was, undefined, {
+        ...where,
+        confidence: "direct",
+        classification: "removed",
+        reason: "No remaining check matched this occurrence on the original subject.",
+      });
+      continue;
+    }
+    const i = index.get(next)!;
+    const moved = i < last || position(was) !== position(next);
+    shifted ||= moved;
+    last = i;
+    if (was.key === next.key) {
+      tally[moved || changedSetup ? "uncertain" : "preserved"]++;
+      continue;
+    }
+    const tighter = !moved && !changedSetup && tightened(check, next.check!);
+    const wider = !tighter && check.subject === next.check!.subject && widened(check, next.check!);
+    const classification = tighter ? "tightened" : wider ? "loosened" : "uncertain";
+    tally[classification]++;
+    emit(wider ? "matcher-widened" : "expectation-changed", was, next, {
+      ...where,
+      classification,
+      confidence: classification === "uncertain" ? "contextual" : "direct",
+      reason: tighter
+        ? "A recognized matcher became stricter on the same subject."
+        : wider
+          ? "A recognized matcher became less restrictive on the same subject."
+          : "The expectation changed. Check the intended result.",
+    });
+  }
+  return shifted;
+}
+
+function compare(path: string, a: Parts, b: Parts, file: FileEvidence) {
+  const { edits, renamed } = testMoves(path, a, b);
+  const setup = new Set<string>();
+  const affected: { scope: string; line: number; reason: string }[] = [];
+  for (const [key, facts] of a) {
+    if (!key.startsWith('["test",')) continue;
+    const current = b.get(key);
+    const scope: string = JSON.parse(key)[1];
+    if (facts.length !== 1 || (current && current.length !== 1) || scope.includes("<dynamic>")) {
+      file.context.push("Repeated or dynamic test title. Check the identity of " + scope + ".");
+    } else if (current) {
+      const was = facts[0]!.test!,
+        next = current[0]!.test!;
+      if (executionKey(was) !== executionKey(next) || registered(was) !== registered(next))
+        setup.add(scope);
+    }
+  }
   for (const key of unique([...a.keys(), ...b.keys()])) {
     const [kind, output] = JSON.parse(key) as [string, string];
     const old = a.get(key) ?? [],
       current = b.get(key) ?? [];
     const removed = unmatched(old, current),
       added = unmatched(current, old);
-    const emit = (tag: string, before?: Fact, after?: Fact) => {
+    const emit = (tag: string, before?: Fact, after?: Fact, detail?: Review) => {
       const edit: Edit = {
         path,
         kind: tag,
@@ -316,34 +598,71 @@ function compare(path: string, a: Parts, b: Parts) {
         line: (after ?? before)!.line,
         side: after ? "after" : "before",
         ...(after?.testData ? { testData: true } : {}),
-        ...(["silent-catch", "test-without-assertion"].includes(tag) ? { advisory: true } : {}),
+        ...(["silent-catch", "test-without-assertion", "parameter-rows", "test-setup-changed"].includes(tag)
+          ? { advisory: true }
+          : {}),
       };
       const anchor = ["assertion-removed", "matcher-widened", "expectation-changed"].includes(tag)
         ? before
         : (after ?? before);
       if (anchor) anchors.set(edit, anchor.key);
+      if (detail) reviews.set(edit, detail);
       edits.push(edit);
     };
     if (kind === "test") {
-      for (const test of removed) emit("test-deletion", test);
-    } else if (kind === "assertion") {
-      // Pair rewrites by subject before matching the leftovers. A widened
-      // matcher must not mask a second assertion that disappeared entirely.
-      const rewrite = (was: Fact, now?: Fact) => {
-        if (!now) emit("assertion-removed", was);
-        else emit(widened(was.check!, now.check!) ? "matcher-widened" : "expectation-changed", was, now);
-      };
-      const left: Fact[] = [];
-      for (const was of removed) {
-        const index = added.findIndex((f) => f.check!.subject === was.check!.subject);
-        if (index >= 0) rewrite(was, added.splice(index, 1)[0]);
-        else left.push(was);
+      for (const test of removed) {
+        const ambiguous =
+          old.length > 1 || output.includes("<dynamic>") || file.after.tests >= file.before.tests;
+        emit("test-deletion", test, undefined, {
+          confidence: ambiguous ? "contextual" : "direct",
+          reason: ambiguous
+            ? "No unique replacement was found. Inspect renames, rewrites and duplicate titles."
+            : "The file lost declarations and this test has no matched replacement.",
+        });
       }
-      left.forEach((was, i) => rewrite(was, added[i]));
+    } else if (kind === "parameter-rows" || kind === "suite-rows") {
+      for (const [i, was] of removed.entries()) {
+        const next = added[i];
+        if (!next) continue;
+        const reduced = Number(was.value) > Number(next.value);
+        emit(reduced ? "parameter-rows-removed" : "parameter-rows", was, next, {
+          confidence: reduced ? "direct" : "contextual",
+          reason: "Parameter rows changed from " + was.value + " to " + next.value + ".",
+        });
+      }
+    } else if (kind === "assertion") {
+      const shifted = matchAssertions(old, current, file.assertions, setup.has(output), emit);
+      if (old.length && current.length && !renamed.has(output) && (setup.has(output) || shifted)) {
+        const reason = shifted
+          ? "Assertion order or position changed relative to other operations."
+          : "Setup, control flow or disposal changed around the checks.";
+        file.context.push(output + " — " + reason);
+        const skips = JSON.stringify(["runtime-skip", output]);
+        if (!unmatched(b.get(skips) ?? [], a.get(skips) ?? []).length)
+          affected.push({ scope: output, line: current[0]!.line, reason });
+      }
     } else {
       for (const [i, now] of added.entries()) emit(kind, removed[i], now);
       if (kind === "runner") for (const was of removed.slice(added.length)) emit(kind, was);
     }
+  }
+  // One shared hook can affect hundreds of tests. Retain every scope in
+  // file.context while emitting one review item for the file.
+  const first = affected[0];
+  if (first) {
+    const edit: Edit = {
+      path,
+      kind: "test-setup-changed",
+      advisory: true,
+      line: first.line,
+      side: "after",
+      output:
+        affected.length === 1
+          ? first.scope
+          : first.scope + " and " + (affected.length - 1) + " other scopes",
+    };
+    reviews.set(edit, { confidence: "contextual", reason: first.reason });
+    edits.push(edit);
   }
   return edits;
 }
@@ -397,8 +716,7 @@ function pairs(changes: Change[]): Pair[] {
       advisory: true,
     });
   }
-  // Reserve tests that still have the same path and scope. Only a unique
-  // match of the whole remaining call (minus its title) can explain a loss.
+  // Reserve stable scopes first. A unique exact match can move between files.
   type Candidate = { file: Pair; call: ts.CallExpression; scope: string; id: string };
   const old: Candidate[] = [],
     next: Candidate[] = [];
@@ -432,8 +750,13 @@ function pairs(changes: Change[]): Pair[] {
     const stable = new Set(target.map((c) => c.id));
     const byBody = new Map<string, Candidate | null>();
     for (const c of source) {
-      if (stable.has(c.id)) continue;
-      const body = syntaxKey(c.call, c.call.arguments[0]);
+      if (stable.has(c.id) || !enabledRegistration(c.call, true)) continue;
+      const helper = helperBody(c.call);
+      const body = JSON.stringify([
+        syntaxKey(c.call, c.call.arguments[0]),
+        executionKey(c.call),
+        helper && syntaxKey(helper.body),
+      ]);
       byBody.set(body, byBody.has(body) ? null : c);
     }
     return byBody;
@@ -507,11 +830,46 @@ export function evidence(
     };
     if (digest(selected(before)) !== digest(selected(after))) file("protected");
   }
-  if (isSource(path) && !pair.fileMove) {
+  let counts: FileEvidence | undefined;
+  if (isSource(path)) {
     const a = pair.old ?? parseSource(path, before ?? "");
     const b = pair.next ?? parseSource(path, after ?? "");
-    edits.push(...compare(path, collect(a, pair.moved), collect(b, pair.moved)));
-    if (isTest(path) && after === undefined && !pair.hadTests) file("test-deletion");
+    const left = collect(a, pair.moved),
+      right = collect(b, pair.moved);
+    // Reservation removes exact moves from the finding comparison only. The
+    // source and destination still contribute their actual tree inventories.
+    const full = (source: ts.SourceFile, parts: Parts) =>
+      inventory(pair.moved.size ? collect(source, new Set()) : parts);
+    const incomplete = [a, b].some(
+      (source) =>
+        !!(source as ts.SourceFile & { parseDiagnostics?: readonly ts.Diagnostic[] }).parseDiagnostics
+          ?.length,
+    );
+    const stats: FileEvidence = {
+      path,
+      before: full(a, left),
+      after: full(b, right),
+      assertions: emptyChanges(),
+      context: [],
+      incomplete,
+    };
+    if (pair.fileMove) stats.assertions.preserved = stats.after.assertions;
+    else {
+      if (pair.moved.size)
+        stats.assertions.preserved = stats.after.assertions - inventory(right).assertions;
+      edits.push(...compare(path, left, right, stats));
+      if (isTest(path) && after === undefined && !pair.hadTests) file("test-deletion");
+    }
+    if (
+      isTest(path) ||
+      incomplete ||
+      stats.before.tests ||
+      stats.after.tests ||
+      stats.before.assertions ||
+      stats.after.assertions ||
+      /\.type-tests\.tsx?$/i.test(path)
+    )
+      counts = stats;
   }
-  return { edits, warnings: edits.filter((e) => e.advisory).map((e) => e.kind) };
+  return { edits, counts, warnings: edits.filter((e) => e.advisory).map((e) => e.kind) };
 }

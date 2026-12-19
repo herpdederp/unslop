@@ -16,6 +16,8 @@ export const calibrationMetrics = [
 export const weakeningKinds: ReadonlySet<string> = new Set([
   "test-deletion",
   "disabled-test",
+  "runtime-skip",
+  "parameter-rows-removed",
   "assertion-removed",
   "matcher-widened",
   "literal-assertion",

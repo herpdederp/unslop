@@ -1,8 +1,30 @@
 import ts from "typescript";
-import { frameworkName, testName, visit } from "./syntax.js";
+import { frameworkName, lexicalBinding, testName, visit } from "./syntax.js";
 
 type Helper = ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression;
 type Block = ts.SourceFile | ts.Block;
+
+// Unlike arbitrary nested callbacks, the root initializer runs immediately.
+// Accept named imports (including aliases) and the global, never a local stub.
+export function rootCallback(call: ts.CallExpression) {
+  const id = call.expression;
+  const callback = call.arguments[0];
+  if (
+    !ts.isIdentifier(id) ||
+    call.questionDotToken ||
+    !callback ||
+    !(ts.isArrowFunction(callback) || ts.isFunctionExpression(callback)) ||
+    callback.asteriskToken
+  )
+    return;
+  const binding = lexicalBinding(id);
+  if (!binding) return id.text === "createRoot" ? callback : undefined;
+  if (ts.isImportSpecifier(binding) && (binding.propertyName ?? binding.name).text === "createRoot") {
+    const source = binding.parent.parent.parent.moduleSpecifier;
+    if (ts.isStringLiteral(source) && /^(?:solid-js(?:\/|$)|\.\.?\/)/.test(source.text)) return callback;
+  }
+  return;
+}
 
 // A helper merely appearing in the same file is not evidence of execution.
 // Resolve only one local implementation, one call and a direct path from a
@@ -38,6 +60,7 @@ function visible(scope: ts.Node, from: ts.Node) {
 function setupScope(assign: ts.BinaryExpression) {
   const statement = assign.parent;
   if (!ts.isExpressionStatement(statement) || !ts.isBlock(statement.parent)) return;
+  if (statement.parent.statements.length !== 1) return;
   const setup = statement.parent.parent;
   if (!ts.isArrowFunction(setup) && !ts.isFunctionExpression(setup)) return;
   const call = setup.parent;
@@ -48,11 +71,22 @@ function setupScope(assign: ts.BinaryExpression) {
     !ts.isExpressionStatement(call.parent)
   )
     return;
-  return call.parent.parent;
+  return { scope: call.parent.parent, hook: call };
+}
+
+const byFile = new WeakMap<ts.SourceFile, Map<ts.CallExpression, ts.CallExpression>>();
+type Implementation = { body: ts.ConciseBody; hook?: ts.CallExpression };
+const implementations = new WeakMap<ts.CallExpression, Implementation>();
+export function helperBody(test: ts.CallExpression) {
+  helperOwners(test.getSourceFile());
+  return implementations.get(test);
 }
 
 export function helperOwners(file: ts.SourceFile) {
+  const cached = byFile.get(file);
+  if (cached) return cached;
   const owners = new Map<ts.CallExpression, ts.CallExpression>();
+  byFile.set(file, owners);
   const targets = new Map<string, { test: ts.CallExpression; call: ts.CallExpression; joined: boolean }>();
   const calls = new Map<string, number>();
   visit(file, (node) => {
@@ -99,6 +133,7 @@ export function helperOwners(file: ts.SourceFile) {
     if (calls.get(name) !== 1 || defs?.length !== 1) continue;
     const def = defs[0]!;
     let fn: Helper;
+    let hook: ts.CallExpression | undefined;
     if (ts.isFunctionDeclaration(def)) {
       if (assignments.length || !visible(def.parent, call)) continue;
       fn = def;
@@ -106,20 +141,58 @@ export function helperOwners(file: ts.SourceFile) {
       const scope = def.parent.parent.parent;
       if (!visible(scope, call)) continue;
       let value = def.initializer;
-      if (!value && assignments.length === 1 && setupScope(assignments[0]!) === scope)
+      const setup = assignments.length === 1 ? setupScope(assignments[0]!) : undefined;
+      if (!value && setup?.scope === scope) {
         value = assignments[0]!.right;
-      else if (assignments.length) continue;
+        hook = setup.hook;
+      } else if (assignments.length) continue;
       if (!value || (!ts.isArrowFunction(value) && !ts.isFunctionExpression(value))) continue;
       fn = value;
     } else continue;
     if (
       !fn.body ||
       fn.asteriskToken ||
+      fn.parameters.length !== call.arguments.length ||
+      fn.parameters.some((p, i) => {
+        const arg = call.arguments[i]!;
+        return (
+          p.initializer ||
+          p.dotDotDotToken ||
+          !ts.isIdentifier(p.name) ||
+          !ts.isIdentifier(arg) ||
+          arg.text !== p.name.text
+        );
+      }) ||
       (!joined && fn.modifiers?.some((m) => m.kind === ts.SyntaxKind.AsyncKeyword))
     )
       continue;
+    implementations.set(test, { body: fn.body, hook });
     function link(n: ts.Node) {
-      if (ts.isFunctionLike(n)) return;
+      if (ts.isFunctionLike(n)) {
+        const caller = n.parent;
+        if (!ts.isCallExpression(caller) || rootCallback(caller) !== n) return;
+      }
+      if (ts.isBlock(n)) {
+        for (const statement of n.statements) {
+          link(statement);
+          if (ts.isReturnStatement(statement) || ts.isThrowStatement(statement)) break;
+        }
+        return;
+      }
+      if (
+        ts.isIfStatement(n) ||
+        ts.isCatchClause(n) ||
+        ts.isConditionalExpression(n) ||
+        ts.isIterationStatement(n, false) ||
+        ts.isSwitchStatement(n) ||
+        (ts.isBinaryExpression(n) &&
+          [
+            ts.SyntaxKind.AmpersandAmpersandToken,
+            ts.SyntaxKind.BarBarToken,
+            ts.SyntaxKind.QuestionQuestionToken,
+          ].includes(n.operatorToken.kind))
+      )
+        return;
       if (ts.isCallExpression(n)) owners.set(n, test);
       n.forEachChild(link);
     }

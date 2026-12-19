@@ -1,14 +1,18 @@
 import { z } from "zod";
 import { digest, requireThat } from "../core.js";
+import { evidenceCounts, packageArea } from "../analysis/counts.js";
+import { configChanges } from "../analysis/rstest.js";
 import {
   editAnchor,
   editId,
+  editReview,
   evidenceBatch,
   testOrigin,
   validateDeclarations,
   type Change,
   type Declared,
   type Edit,
+  type Review,
 } from "../analysis/evidence.js";
 import { packageDependencies } from "../analysis/surface.js";
 import { exportNames, isSource, isTest, parseSource } from "../analysis/syntax.js";
@@ -22,6 +26,8 @@ export const protectGlobs = z.array(
 );
 
 const blocking = {
+  "runtime-skip": "Check why the test context now skips the rest of the test at runtime.",
+  "parameter-rows-removed": "Check that the missing parameter cases are still covered.",
   "test-deletion": "Restore the test or show where the same behavior is still covered.",
   "disabled-test": "Remove the skip, focus, or conditional modifier and run the full affected suite.",
   "assertion-removed": "Restore the lost assertion or replace it with an equivalent check.",
@@ -33,6 +39,8 @@ const blocking = {
   protected: "Review and justify this protected configuration change or revert it.",
 };
 const informational = {
+  "parameter-rows": "Review the new parameter cases and any dynamically supplied rows.",
+  "test-setup-changed": "Verify the setup, execution order and cleanup around the original checks.",
   "test-file-write": "Check that this write targets disposable test data.",
   mock: "Check that the mock leaves the behavior under test real.",
   cast: "Check whether narrowing the type would remove this cast.",
@@ -55,7 +63,7 @@ const instructions: Record<string, string> = { ...blocking, ...informational };
 // needs to survive line shifts and unrelated edits in the same file.
 function signalId(edit: Edit) {
   const { kind, path, output } = edit;
-  if (kind === "growth") return digest([path, kind]);
+  if (kind === "growth" || kind === "test-setup-changed") return digest([path, kind]);
   if (
     [
       "protected",
@@ -106,6 +114,7 @@ export function checkEvidence(
   declarations: Declared[] = [],
   partial = false,
   protect: string[] = [],
+  audit?: { subject: string; skipped: number },
 ) {
   const changed = changes.filter(({ before, after }) => before !== after);
   const results = evidenceBatch(changed, {
@@ -114,6 +123,9 @@ export function checkEvidence(
       "**/oxlint.config.*",
       "**/pnpm-workspace.yaml",
       "**/vitest.*.config.*",
+      "**/rstest.config.{mts,mjs,ts,js,cjs,cts}",
+      "**/rstest.setup.{mts,mjs,ts,js,cjs,cts}",
+      "**/biome.{json,jsonc}",
       ...protect,
     ],
     snapshots: [],
@@ -134,9 +146,23 @@ export function checkEvidence(
       const id = occurrence ? digest([key, occurrence]) : key;
       const reason = declarations.find((item) => item.edit === id)?.reason;
       const severity = Object.hasOwn(blocking, kind) ? ("blocking" as const) : ("info" as const);
+      const review: Review | undefined =
+        editReview(edit) ??
+        (kind === "protected" ? configChanges(path, change.before, change.after) : undefined) ??
+        (testOrigin(edit) || kind === "file-moved"
+          ? {
+              confidence: "direct" as const,
+              reason:
+                kind === "file-moved"
+                  ? "One source and destination have identical contents."
+                  : "A unique match retained the original checks. Verify test discovery at the destination.",
+            }
+          : undefined);
       return {
         kind,
         path,
+        area: packageArea(path),
+        review,
         output,
         line,
         side,
@@ -158,6 +184,12 @@ export function checkEvidence(
   validateDeclarations(ids, partial ? declarations.filter((d) => ids.includes(d.edit)) : declarations);
   return {
     files: changed.map((c) => c.path),
+    counts: evidenceCounts(
+      [...results.values()].flatMap((r) => (r.counts ? [r.counts] : [])),
+      partial || !!audit?.skipped,
+      new Set(findings.filter((f) => f.kind === "test-deletion").map((f) => f.path)),
+      audit?.subject,
+    ),
     blocking: findings.filter((f) => f.severity === "blocking" && !f.declared).length,
     declared: findings.filter((f) => f.declared).length,
     findings,
@@ -171,7 +203,8 @@ export function explain(report: Report) {
       const state = f.declared ? "declared" : f.severity;
       const detail = f.output === "<file>" ? "" : " " + JSON.stringify(f.output);
       const why = f.reason ? " " + JSON.stringify(f.reason) : "";
-      return "[" + state + "] " + location + " " + f.kind + detail + why + " — " + f.instruction;
+      const review = f.review ? " " + f.review.reason : "";
+      return "[" + state + "] " + location + " " + f.kind + detail + why + " — " + f.instruction + review;
     })
     .join("\n");
 }

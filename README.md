@@ -27,7 +27,9 @@ npm run --silent audit -- --repo /path/to/project --since 2d
 npm run --silent audit -- --repo /path/to/project --from 2026-12-11 --to 2026-12-12 --html > audit.html
 ~~~
 
-The audit reads local first-parent history and compares every commit with its first parent. The offline HTML report filters by time, author, commit, file, test, rule, severity and status. Use `--json` for data or `--all` for complete text. A completed audit exits zero by default. A flag calls for review and does not block a merge.
+The audit reads local first-parent history and compares every commit with its first parent. It also shows [net changes between the endpoint trees](docs/audit.md#net-change-and-historical-events). The offline HTML report filters by area, time, author, commit, file, test, rule, severity and status. Use `--json` for data or `--all` for complete text. A completed audit exits zero by default. A flag calls for review and does not block a merge.
+
+Both local commands support [Solid, Rstest and Biome](docs/evidence.md#solid-rstest-and-biome). The [roadmap](docs/roadmap.md) links to regression cases and [reproducible upstream audits](docs/p0-validation.md).
 
 ## Compare software factories
 

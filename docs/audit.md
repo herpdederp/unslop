@@ -53,6 +53,20 @@ The report counts changed paths per commit, so a path edited three times contrib
 
 Each finding records the introducing commit, author, rule, severity, path and available line reference. A deletion points to the commit's first parent. The recommended action describes what to review. Commit counts and finding counts use different units. Several findings can come from one commit or describe parts of the same edit.
 
+### Net change and historical events
+
+For a weekly review, run `unslop audit --repo /work/project --since 1w --html > week.html`. Start with **Net change in test evidence**. The audit compares the first selected commit's parent with the last selected commit. A root starts at the empty tree. The last selected commit can precede `--head`. An empty window has no endpoint revisions.
+
+Only files that differ between the two trees contribute to the endpoint totals. For example, deleting a test on Monday and restoring the file on Friday leaves zero net change. The Monday deletion remains in the historical findings. In JSON, use `endpoints.before`, `endpoints.after` and `endpoints.net` for the period and `commits[].counts` for [individual changes](evidence.md#test-and-assertion-counts). Avoid summing the before and after columns across commits.
+
+Check `endpoints.gaps` when committer timestamps omit an intervening commit. The trees include its effects even when the event list excludes it. Inspect `endpoints.skipped` and `endpoints.incomplete` for limited coverage at the boundaries. Skips and parse errors in intermediate commits are recorded separately.
+
+Use `--all` for package and file detail in text. In HTML, expand a commit and use **Area** to filter findings. Package paths under `packages`, `apps` and `services` are grouped by child directory. The report separates `e2e`, `examples` and `scripts/lint` from other paths grouped as `(root)`. Filters leave the whole-period table unchanged.
+
+**Review first** highlights files with an unmatched test deletion that lost at least half of two or more original declarations. A gain elsewhere cannot cancel this flag. Commit subjects mentioning cleanup or migration, and tests added in other files, provide context for reviewing replacement coverage. Neither changes the verdict. See the [Solid and Rstest validation runs](p0-validation.md) for examples.
+
+### Finding status
+
 | Status | Interpretation |
 | --- | --- |
 | Outstanding | The signal appeared in the period and no later recheck in the period removed it. |

@@ -146,6 +146,81 @@ test("audit follows first-parent landings, attributes the author and tracks rest
   assert.ok(html.includes("Open blockers"));
 });
 
+test("endpoint counts use actual trees, never summed removals or a later pinned head", (t) => {
+  const repo = repository(t, [
+    { [path]: original },
+    { [path]: lost },
+    { [path]: original },
+    { [path]: lost },
+  ]);
+  const restored = audit(repo, "HEAD", { from: start + 1, to: start + 2 });
+  assert.equal(restored.summary.byKind["assertion-removed"]?.introduced, 1);
+  assert.equal(restored.commits[0]?.counts.net.assertions, -1);
+  assert.equal(restored.commits[1]?.counts.net.assertions, 1);
+  assert.equal(restored.endpoints.net.assertions, 0);
+  assert.equal(restored.endpoints.head, restored.commits[1]?.commit);
+  assert.equal(restored.endpoints.base, restored.commits[0]?.parent);
+  assert.deepEqual(restored.endpoints.files, []);
+  const removed = audit(repo, "HEAD", { from: start + 1, to: start + 3 });
+  assert.equal(removed.endpoints.net.assertions, -1);
+  assert.equal(removed.endpoints.before.assertions, 2);
+  assert.equal(removed.endpoints.after.assertions, 1);
+  assert.equal(removed.summary.byKind["assertion-removed"]?.introduced, 2);
+  assert.equal(removed.commits[0]?.findings[0]?.review?.subject, "amount");
+  const full = audit(repo, "HEAD", { from: start, to: start + 3 });
+  assert.equal(full.endpoints.before.tests, 0);
+  assert.equal(full.endpoints.after.tests, 1);
+  assert.equal(full.endpoints.net.assertions, 1);
+  const html = htmlReport(full);
+  assert.match(html, /Net change in test evidence/);
+  assert.doesNotThrow(() => new Function(html.split("<script>")[1]!.split("</script>")[0]!));
+});
+
+test("a parse failure inside the period does not contaminate valid endpoints", (t) => {
+  const repo = repository(t, [{ [path]: original }, { [path]: "it('broken', (" }, { [path]: lost }]);
+  const result = audit(repo, "HEAD", { from: start + 1, to: start + 2 });
+  assert.equal(result.commits[0]?.counts.incomplete, true);
+  assert.equal(result.endpoints.incomplete, false);
+  assert.equal(result.endpoints.net.assertions, -1);
+});
+
+test("timestamp gaps re-read endpoint blobs and skipped source paths mark incomplete totals", (t) => {
+  const repo = repository(t, [{ [path]: original }]);
+  const parent = git(repo, ["rev-parse", "HEAD"]).toString().trim();
+  const records = ["setup", "remove", "cleanup"].map((title, i) => {
+    const time = [start + 2, start + 1, start + 3][i]!;
+    const content = i === 1 ? lost : i === 2 ? "abc\0def" : "ok";
+    const name = i === 1 ? path : i === 2 ? "invalid.test.ts" : "note";
+    return (
+      "commit refs/heads/main\nmark :" +
+      (i + 1) +
+      "\ncommitter Test <t@example.invalid> " +
+      time +
+      " +0000\ndata " +
+      title.length +
+      "\n" +
+      title +
+      "\nfrom " +
+      (i ? ":" + i : parent) +
+      "\nM 100644 inline " +
+      name +
+      "\ndata " +
+      content.length +
+      "\n" +
+      content +
+      "\n\n"
+    );
+  });
+  git(repo, ["fast-import", "--quiet"], Buffer.from(records.join("") + "done\n"));
+  const result = audit(repo, "HEAD", { from: start + 2, to: start + 3 });
+  assert.equal(result.summary.commits, 2);
+  assert.equal(result.endpoints.gaps, true);
+  assert.equal(result.endpoints.net.assertions, -1);
+  assert.equal(result.endpoints.incomplete, true);
+  assert.deepEqual(result.endpoints.skipped, ["invalid.test.ts"]);
+  assert.ok(result.commits[1]?.counts.context.some((note) => note.includes("cleanup")));
+});
+
 test("custom protected paths stay open across edits until the introducing parent is restored", (t) => {
   const recipe = "automation/recipe.yml";
   const repo = repository(t, [
@@ -230,6 +305,18 @@ test("syntax-preserving edits, identical occurrences and unambiguous file moves 
   const final = audit(repo, "HEAD", { from: start, to: start + 3 });
   assert.equal(final.summary.byKind["literal-assertion"]?.resolved, 2);
   assert.equal(final.summary.byKind["literal-assertion"]?.outstanding, 0);
+});
+
+test("renaming a test and adding a different check leaves a previous loss unresolved", (t) => {
+  const renamed = lost
+    .replace("'price'", "'checkout'")
+    .replace("expect", "expect(currency).toBe('USD');expect");
+  const repo = repository(t, [{ [path]: original }, { [path]: lost }, { [path]: renamed }]);
+  const result = audit(repo, "HEAD", { from: start + 1, to: start + 2 });
+  assert.equal(result.summary.byKind["test-renamed"]?.event, 1);
+  assert.equal(result.summary.byKind["test-deletion"], undefined);
+  assert.equal(result.summary.byKind["assertion-removed"]?.introduced, 1);
+  assert.equal(result.summary.byKind["assertion-removed"]?.unknown, 1);
 });
 
 test("a later rename, binary file or invalid manifest cannot masquerade as a fix", (t) => {

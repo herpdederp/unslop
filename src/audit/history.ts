@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { gitSha, requireThat } from "../core.js";
-import { git, readBlobs } from "../source.js";
+import { git, gitTreeId, readBlobs } from "../source.js";
 import type { Change } from "../analysis/evidence.js";
 import { attribute, type Attribution, type AttributionMap } from "./attribution.js";
 
@@ -49,6 +49,24 @@ export type Omission = { path: string; reason: "not-regular" | "oversize" | "bin
 export const iso = (timestamp: number) => new Date(timestamp * 1000).toISOString();
 const offline = ["--no-lazy-fetch", "-c", "core.fsmonitor=false"];
 
+function deltas(fields: string[], i: number) {
+  const files: FileDelta[] = [];
+  while (fields[i]?.trimStart().startsWith(":")) {
+    const match = /^:(\d{6}) (\d{6}) ([0-9a-f]{40}) ([0-9a-f]{40}) [AMDT]$/.exec(fields[i++]!.trimStart());
+    const path = fields[i++];
+    requireThat(match && path && !path.includes("\uFFFD"), "invalid-audit-diff");
+    const [, oldMode, newMode, before, after] = match;
+    const unsupported = [oldMode, newMode].some((m) => m !== "000000" && m !== "100644" && m !== "100755");
+    files.push({
+      path,
+      before: oldMode === "000000" ? undefined : before,
+      after: newMode === "000000" ? undefined : after,
+      unsupported,
+    });
+  }
+  return { files, next: i };
+}
+
 function revisions(raw: Buffer, attribution?: AttributionMap) {
   const fields = raw.toString("utf8").split("\0");
   const rows: Revision[] = [];
@@ -67,24 +85,8 @@ function revisions(raw: Buffer, attribution?: AttributionMap) {
       const present = new Set(fields[i++]!.toLowerCase().split("\n"));
       factory.markers = attribution.markers.filter((key) => present.has(key.toLowerCase()));
     }
-    const files: FileDelta[] = [];
-    while (fields[i]?.trimStart().startsWith(":")) {
-      const match = /^:(\d{6}) (\d{6}) ([0-9a-f]{40}) ([0-9a-f]{40}) [AMDT]$/.exec(
-        fields[i++]!.trimStart(),
-      );
-      const path = fields[i++];
-      requireThat(match && path && !path.includes("\uFFFD"), "invalid-audit-diff");
-      const [, oldMode, newMode, before, after] = match;
-      const unsupported = [oldMode, newMode].some(
-        (m) => m !== "000000" && m !== "100644" && m !== "100755",
-      );
-      files.push({
-        path,
-        before: oldMode === "000000" ? undefined : before,
-        after: newMode === "000000" ? undefined : after,
-        unsupported,
-      });
-    }
+    const { files, next } = deltas(fields, i);
+    i = next;
     rows.push({ commit, parent, committedAt, author, subject, files, ...(factory && { factory }) });
   }
   return rows;
@@ -145,6 +147,31 @@ export function history(
     attribution,
   );
   return { tip, rows };
+}
+
+// Compare the actual bounding trees. A timestamp filter can select two
+// landings with intervening commits outside the window.
+export function endpointFiles(repo: string, first: Revision, last: Revision) {
+  const fields = git(repo, [
+    ...offline,
+    "diff-tree",
+    "-r",
+    "--raw",
+    "--no-commit-id",
+    "-z",
+    "--no-renames",
+    "--no-ext-diff",
+    "--no-textconv",
+    "--no-abbrev",
+    first.parent ?? gitTreeId({}),
+    last.commit,
+    "--",
+  ])
+    .toString("utf8")
+    .split("\0");
+  const { files, next } = deltas(fields, 0);
+  requireThat(next === fields.length - 1, "invalid-audit-endpoints");
+  return files;
 }
 
 const maxBlob = 16 * 1024 * 1024;

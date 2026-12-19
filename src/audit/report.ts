@@ -1,12 +1,14 @@
 import { checkEvidence, protectGlobs, type Report } from "../evidence/check.js";
+import { balance, type FileEvidence } from "../analysis/counts.js";
+import { isSource } from "../analysis/syntax.js";
 import type { AttributionMap } from "./attribution.js";
 import { calibrate } from "./calibration.js";
 import { compareFactories, workCategory } from "./factories.js";
-import { history, iso, landings, type Window } from "./history.js";
+import { endpointFiles, history, iso, landings, type Window } from "./history.js";
 
 export type AuditFinding = Pick<
   Report["findings"][number],
-  "id" | "kind" | "severity" | "path" | "line" | "side" | "output" | "instruction"
+  "id" | "kind" | "severity" | "path" | "line" | "side" | "output" | "instruction" | "area" | "review"
 > & {
   status: "outstanding" | "resolved" | "event" | "unknown";
   resolvedBy?: string;
@@ -77,6 +79,60 @@ function summarize(commits: { paths: number; skipped: unknown[]; findings: Audit
   };
 }
 
+type Boundary = Pick<FileEvidence, "path" | "before" | "after" | "incomplete">;
+function endpoints(
+  repo: string,
+  rows: ReturnType<typeof history>["rows"],
+  commits: { counts: Report["counts"]; skipped: { path: string }[] }[],
+) {
+  const first = rows[0],
+    last = rows.at(-1);
+  const gaps = rows.some((row, i) => i > 0 && row.parent !== rows[i - 1]!.commit);
+  const result: Boundary[] = [];
+  const omitted = new Set<string>();
+  if (first && last) {
+    const files = endpointFiles(repo, first, last).filter((file) => isSource(file.path));
+    // The first and last inventories are reusable only on a continuous chain.
+    // A path that was skipped at either end needs a fresh direct comparison.
+    const cached = new Map<string, Boundary>();
+    if (!gaps)
+      for (const commit of commits) {
+        for (const file of commit.counts.files) {
+          const prior = cached.get(file.path);
+          cached.set(file.path, {
+            path: file.path,
+            before: prior?.before ?? file.before,
+            after: file.after,
+            incomplete: file.incomplete || !!prior?.incomplete,
+          });
+        }
+        for (const { path } of commit.skipped) omitted.add(path);
+      }
+    const reread = [];
+    for (const file of files) {
+      if (gaps || omitted.has(file.path) || cached.get(file.path)?.incomplete)
+        reread.push({ ...last, files: [file] });
+      else {
+        const pair = cached.get(file.path);
+        if (pair) result.push(pair);
+      }
+    }
+    omitted.clear();
+    for (const { changes, skipped } of landings(repo, reread)) {
+      for (const { path } of skipped) omitted.add(path);
+      for (const { path, before, after, incomplete } of checkEvidence(changes).counts.files)
+        result.push({ path, before, after, incomplete });
+    }
+  }
+  return {
+    base: first?.parent ?? null,
+    head: last?.commit ?? null,
+    gaps,
+    skipped: [...omitted],
+    ...balance(result, omitted.size > 0),
+  };
+}
+
 export function audit(
   repo: string,
   head: string,
@@ -96,8 +152,12 @@ export function audit(
     const findings: AuditFinding[] = [];
     const opened = new Map<string, Open[]>();
     const moves = new Map<string, string>();
-    for (const item of checkEvidence(changes, [], false, protect).findings) {
-      const { id, kind, path, line, side, output, severity, instruction, signal } = item;
+    const checked = checkEvidence(changes, [], false, protect, {
+      subject: row.subject,
+      skipped: row.skipped.length,
+    });
+    for (const item of checked.findings) {
+      const { id, kind, path, line, side, output, severity, instruction, signal, review, area } = item;
       if (kind === "file-moved") moves.set(output, path);
       // A renamed or relocated test has lost its original scope. Do not
       // mistake a change in identity for evidence that a check was restored.
@@ -118,6 +178,8 @@ export function audit(
         line,
         side,
         output,
+        review,
+        area,
         severity,
         instruction,
         status: events.has(kind) ? "event" : "outstanding",
@@ -161,7 +223,12 @@ export function audit(
     }
     for (const [path, bases] of transfers) pending.set(path, [...(pending.get(path) ?? []), ...bases]);
     const work = factories && !row.skipped.length && changes.length ? workCategory(changes) : undefined;
-    commits.push({ ...row, findings, ...(work && { work, calibration: calibrate(changes, findings) }) });
+    commits.push({
+      ...row,
+      counts: checked.counts,
+      findings,
+      ...(work && { work, calibration: calibrate(changes, findings) }),
+    });
   }
   return {
     version: 1,
@@ -170,6 +237,7 @@ export function audit(
     to: iso(window.to),
     firstParent: true,
     summary: summarize(commits),
+    endpoints: endpoints(repo, rows, commits),
     ...(factories && {
       factories: compareFactories(commits, window, protect, factories.split, factories.attribution.markers),
     }),

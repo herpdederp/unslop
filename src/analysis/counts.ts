@@ -1,0 +1,125 @@
+// Counts describe syntax in changed files. A parameterized registration is one
+// declaration regardless of how many cases the runner creates at runtime.
+export function emptyCounts() {
+  return {
+    tests: 0,
+    assertions: 0,
+    disabled: 0,
+    focused: 0,
+    conditional: 0,
+    expectedFailures: 0,
+    runtimeSkips: 0,
+    knownRows: 0,
+    dynamicTables: 0,
+    dynamicTitles: 0,
+  };
+}
+export function emptyChanges() {
+  return { preserved: 0, added: 0, tightened: 0, loosened: 0, removed: 0, uncertain: 0 };
+}
+export type AssertionChanges = ReturnType<typeof emptyChanges>;
+export type Counts = ReturnType<typeof emptyCounts>;
+export type FileEvidence = {
+  path: string;
+  before: Counts;
+  after: Counts;
+  assertions: AssertionChanges;
+  context: string[];
+  incomplete: boolean;
+};
+
+function add(target: Record<string, number>, source: Record<string, number>) {
+  for (const key in target) target[key] = target[key]! + source[key]!;
+}
+function delta(before: Counts, after: Counts) {
+  const net = emptyCounts();
+  for (const key of Object.keys(net) as (keyof Counts)[]) net[key] = after[key] - before[key];
+  return net;
+}
+
+// Keep example code and end-to-end fixtures separate from unit projects.
+// This is a path convention, not an attempt to execute workspace config.
+export function packageArea(path: string) {
+  const [top, dir, ...rest] = path.split("/");
+  if (rest.length && /^(packages|apps|services)$/.test(top!)) return top + "/" + dir;
+  if (dir && /^(examples|e2e)$/.test(top!)) return top!;
+  if (path.startsWith("scripts/lint/")) return "scripts/lint";
+  return "(root)";
+}
+
+type Boundary = Pick<FileEvidence, "path" | "before" | "after" | "incomplete">;
+function total(files: Boundary[]) {
+  const before = emptyCounts(),
+    after = emptyCounts();
+  for (const file of files) {
+    add(before, file.before);
+    add(after, file.after);
+  }
+  return { before, after, net: delta(before, after) };
+}
+export function balance<T extends Boundary>(files: T[], partial = false) {
+  const packages = [...Map.groupBy(files, (f) => packageArea(f.path))].map(([name, entries]) => ({
+    name,
+    ...total(entries),
+    incomplete: entries.some((f) => f.incomplete),
+  }));
+  return {
+    ...total(files),
+    incomplete: partial || files.some((f) => f.incomplete),
+    packages,
+    files: files.map((file) => ({ ...file, net: delta(file.before, file.after) })),
+  };
+}
+
+export function evidenceCounts(
+  files: FileEvidence[],
+  partial: boolean,
+  deletions: Set<string>,
+  subject?: string,
+) {
+  const assertions = emptyChanges();
+  for (const file of files) add(assertions, file.assertions);
+  const counts = balance(files, partial);
+  const context: string[] = [];
+  const concentrated: string[] = [];
+  // Keep the underlying findings and exit policy unchanged. A stated intent
+  // or a stable aggregate count is only a reason to inspect replacements.
+  const replacements = files.some((f) => f.after.tests > f.before.tests);
+  for (const file of counts.files) {
+    if (!deletions.has(file.path)) continue;
+    if (file.net.tests < 0 && replacements)
+      file.context.push("Other files gained tests. Check for a migration or unrelated replacements.");
+    if (file.before.tests >= 2 && file.after.tests * 2 <= file.before.tests) {
+      concentrated.push(file.path);
+      file.context.push(
+        "At least half of this file's test declarations disappeared. Review coverage here.",
+      );
+    }
+  }
+  if (subject && /\b(?:migrat\w*|clean[ -]?up|refactor\w*|obsolete|retire\w*|deprecat\w*)\b/i.test(subject))
+    context.push(
+      "The commit describes possible cleanup or migration. Verify its rationale and replacement coverage.",
+    );
+  return { ...counts, assertions, context, concentrated };
+}
+
+export function countsText({ before, after, net }: ReturnType<typeof total>) {
+  const change = (k: keyof Counts) =>
+    before[k] + " → " + after[k] + " (" + (net[k] > 0 ? "+" : "") + net[k] + ")";
+  const labels: Record<keyof Counts, string> = {
+    tests: "tests",
+    assertions: "assertions",
+    disabled: "disabled",
+    focused: "focused",
+    conditional: "conditional",
+    expectedFailures: "expected failures",
+    runtimeSkips: "runtime skips",
+    knownRows: "known rows",
+    dynamicTables: "unknown row counts",
+    dynamicTitles: "dynamic titles",
+  };
+  return (Object.keys(labels) as (keyof Counts)[])
+    .filter((k) => k === "tests" || k === "assertions" || before[k] || after[k])
+    .map((k) => labels[k] + " " + change(k))
+    .join(" · ");
+}

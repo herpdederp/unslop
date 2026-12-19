@@ -40,7 +40,7 @@ Each matching path with changed content gets one blocking `protected` finding, e
 
 ## Read the result
 
-Stdout contains one JSON object with `base`, `files`, the undeclared `blocking` count, the `declared` count, and `findings`. A finding identifies its path, kind, output, severity, ID and recommended action. When present, `line` counts from one on the indicated `side`. A removed assertion points at the base. The same guidance goes to stderr in plain text unless you pass `--json`.
+Stdout contains one JSON object with `base`, `files`, `counts`, the undeclared `blocking` count, the `declared` count, and `findings`. A finding identifies its path, area, kind, output, severity, ID and recommended action. When present, `line` counts from one on the indicated `side`. A removed assertion points at the base. The same guidance goes to stderr in plain text unless you pass `--json`.
 
 | Exit | Meaning |
 | --- | --- |
@@ -56,11 +56,52 @@ The standalone rules include Oxlint disable comments, Oxlint configuration, `pnp
 
 `test-file-write` indicates a write to a data-like filename such as `sample.txt` or `data.jsonl` in a test. This syntax heuristic cannot verify the actual destination. Inspect the path. Unknown targets, writes to runner settings and destructive operations such as `unlinkSync` remain blocking where detected. The full line still treats the recognized data writes as runner edits.
 
-A test rename or move needs a unique matching parsed call with the title removed. A changed check, ambiguous match, disabled test or dynamic name can still need review. Exactly matching test files can move between test paths. Parent suite setup and discovery can change even if the callback is identical. The checker ignores ordinary differences in expression spacing and quoting. It recognizes common test APIs and matcher patterns, with limited visibility into helper functions, custom runners and indirect configuration.
+Unslop first matches unique parsed test calls with the title removed. Exactly matching test files can move between test paths. Parent suite setup and discovery can change even if the callback is identical. The checker ignores ordinary differences in expression spacing and quoting.
+
+Within one file and suite, a uniquely matched test can also be renamed while adding direct assertions or tightening a recognized matcher. The test must register directly, keep the same callback structure and setup, and preserve the order and number of occurrences of the original checks. For example, replacing `expect(ready).toBeTruthy()` with `expect(ready).toBe(true)` reports a rename and an expectation change. Newly introduced issues, such as an assertion on a literal, still appear.
+
+When every original assertion remains and the test adds more, Unslop also compares the steps that led to those checks. A second scenario can follow the original one, including inside a final callback or before unchanged cleanup. Moving a check past a new assignment, request or timer advance leaves a deletion flag. An unchanged suite guard may remain in place. The checker recognizes a test fixture created by a direct `const` binding to an imported runner's `.extend()` call.
+
+For a conversion to `.each` or an expanded table, Unslop can match up to 64 literal rows of strings, numbers and booleans with simple named parameters. Each old row needs a distinct match in order, including repeats. Added columns can select a literal input or a branch through strict equality or inequality. For example, a single `send("queue")` can become `send(action)` in a table containing `"queue"` and `"dismiss"` if the original checks still run for `"queue"`. An early return on the queue row prevents this match.
+
+Equal test counts alone cannot establish a rename. Unrelated replacements, ambiguous matches, disabled tests, dynamic names and other rewrites can still need review. The checker recognizes common test APIs and matcher patterns, with limited visibility into helper functions, custom runners and indirect configuration.
 
 An assertion can be attributed to a helper called directly by one test in the same file. This includes a helper assigned once in a visible `beforeAll` block. If the test also moves, every old assertion must be present in the uniquely matched helper. A shared helper, a shadowed name or an unawaited async call can leave a removal flag. Review parameter values, setup and execution paths even when all assertions match.
 
 These are static signals. They cannot establish intent, prove equivalence, or reliably detect hard-coded implementations, complexity or duplication. An empty `catch` alone is outside this check. Run the project's own lint, type checks and tests too. The existing `edit` workflow and the full line's approval requirements remain separate.
+
+### Replaying the rename review
+
+`npm test` runs the self-contained rename examples and checks the [126-case review manifest](../test/fixtures/openclaw-renames.json). To replay the real file pairs, set `UNSLOP_OPENCLAW_REPO` to a local OpenClaw Git repository containing the pinned blobs. The [corpus test](../test/rename-corpus.test.ts) also detects `.work/openclaw-output.git` automatically. With neither source available, the blob replay is explicitly skipped. A configured repository with missing objects fails the test. The replay reads committed text offline and never executes OpenClaw code.
+
+After `npm run build`, run just these checks with `node --test dist/test/renames.test.js dist/test/rename-corpus.test.js`. Each changed or uncertain case must retain its own blocking finding. A recognized rename must match the reviewed destination and keep all original checks. The reviewed examples were selected for retained assertions and used to develop the rule, so they cannot estimate accuracy on unseen changes.
+
+## Test and assertion counts
+
+Start with `counts.before`, `counts.after` and `counts.net`. The same fields appear on each entry in `counts.packages` and `counts.files`. They describe changed files with test evidence. A move can subtract a test from one file and add it to another while preserving the assertion. A net change of zero can also hide an unrelated replacement, so inspect the individual findings.
+
+- `tests` counts declarations, including disabled ones. Suite modifiers apply to their children. `disabled`, `focused`, `conditional` and `expectedFailures` can overlap. `runtimeSkips` counts recognized skip calls.
+- `counts.assertions` splits the comparison into `preserved`, `added`, `tightened`, `loosened`, `removed` and `uncertain`. Each repeated check has its own occurrence. Changed expected values can require judgment even when both sides have the same number of checks.
+- When available, `finding.review` explains the match and gives the subject and line references. A `direct` observation identifies a specific syntactic change. A `contextual` observation needs interpretation, for example when several potential replacements exist. Confidence describes the observation, independently of severity.
+- A change in setup, execution order or cleanup can make unchanged assertions uncertain. One informational `test-setup-changed` finding groups affected tests in a file. Inspect the file's `context` for individual scopes.
+- `counts.incomplete` marks partial input or parse errors. Check `dynamicTitles` and `dynamicTables` separately for cases that cannot be resolved statically.
+
+## Solid, Rstest and Biome
+
+**Solid.** The checker follows assertions inside `createRoot` callbacks in JS, JSX, TS and TSX. The initial DOM check and a check after a signal update and `flush()` occupy different positions. Changing disposal or a shared hook warrants review. In `*.type-tests.ts` and `*.type-tests.tsx`, a new `@ts-expect-error` carries a negative type test label and still requires an explanation.
+
+**Rstest.** The parser recognizes named and aliased imports from `@rstest/core`, unshadowed globals and common `rs` and `rstest` utilities. It checks chained modifiers, mocks, retries and timeouts. The `disabled-test` rule includes focus, conditional execution and expected failures. A new callback-context skip is a separate `runtime-skip` blocker.
+
+Each `.each` or `.for` declaration counts once. `knownRows` counts literal rows, including readable tagged tables. A reduced known row count triggers `parameter-rows-removed`. Other table changes produce an informational `parameter-rows` finding. A computed table contributes to `dynamicTables`. These counts cannot predict how many cases the runner will execute.
+
+**Biome.** Suppression findings record the rule and scope of `biome-ignore`, `biome-ignore-all` and matching start/end ranges in source comments. A range counts once at its opening line. Unpaired markers are labeled separately. Quoted examples are ignored.
+
+Both commands protect root and nested `biome.json`, `biome.jsonc`, `rstest.config.*` and `rstest.setup.*` files. Supported Rstest suffixes are `ts`, `mts`, `cts`, `js`, `mjs` and `cjs`. When visible in the syntax, the report names changed project lists, discovery filters, setup and coverage settings. The checker never loads the target's configuration. For custom paths, pass additional globs from the caller.
+
+~~~sh
+node dist/src/evidence-cli.js --repo /work/project --base HEAD \
+  --protect '.config/lint.json' --protect 'test/setup.ts' --protect '**/*-baseline.json'
+~~~
 
 ## Explain an intentional change
 

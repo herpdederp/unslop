@@ -75,6 +75,11 @@ ${comparison?.styles ?? ""}
 <p class="muted" id="summary"></p>
 <p class="muted">A blocker is a signal for review. Resolved means the signal disappeared on a later comparison with its original parent. Moves and renames are events. Unknown means a skip or a changed test identity interrupted tracking.</p>
 <p id="notice" hidden></p>
+<section id="net" hidden>
+<h2>Net change in test evidence</h2>
+<p class="muted" id="bounds"></p>
+<div id="netCounts"></div>
+</section>
 <section id="timeline" hidden>
 <div class="ends"><b>Commits over time</b><small><span style="color:#ab451d">■ With blockers</span> &nbsp; <span style="color:#196353">■ Other commits</span></small></div>
 <div id="bars" aria-label="Filter by time interval"></div>
@@ -96,6 +101,7 @@ ${comparison?.filters ?? ""}
 <label>Severity<select id="severity"><option value="">All levels</option><option value="blocking">Blocking</option><option value="info">Informational</option></select></label>
 <label>Status<select id="status"><option value="">All statuses</option><option value="outstanding">Outstanding</option><option value="resolved">Resolved</option><option value="event">Event</option><option value="unknown">Unknown</option><option value="skipped">Skipped path</option></select></label>
 <label>Rule<select id="rule"><option value="">All rules</option></select></label>
+<label>Area<select id="area"><option value="">All areas</option></select></label>
 <button id="reset">Reset</button>
 </div>
 <nav><span id="count" aria-live="polite"></span><div class="row"><button id="prev">Previous</button><button id="next">Next</button></div></nav>
@@ -125,6 +131,43 @@ const stillOpen=commits.filter(c=>c.findings.some(f=>f.severity==='blocking'&&f.
 el('volume').textContent=num(s.paths)+' changed paths · '+num(s.blocked)+' commits with blockers ('+num(stillOpen)+' still flagged) · '+num(s.informationalOnly)+' with information only · '+num(s.noFindings)+' without findings';
 el('summary').textContent=num(s.all.introduced)+' findings overall · '+num(s.all.outstanding)+' outstanding · '+num(s.all.resolved)+' resolved · '+num(s.all.event)+' events · '+num(s.all.unknown)+' unknown';
 if(s.skipped){el('notice').hidden=false;el('notice').textContent='Partial coverage. '+num(s.skipped)+' paths were skipped. Select Skipped path to inspect them.';}
+const signed=n=>(n>0?'+':'')+num(n);
+function showCounts(parent,counts){
+ const labels={tests:'Tests',assertions:'Assertions',disabled:'Disabled',focused:'Focused',conditional:'Conditional',expectedFailures:'Expected failures',runtimeSkips:'Runtime skips',knownRows:'Known rows',dynamicTables:'Unknown row counts',dynamicTitles:'Dynamic titles'};
+ const keys=Object.keys(labels).filter(k=>k==='tests'||k==='assertions'||counts.before[k]||counts.after[k]);
+ const table=(root,title,entries)=>{
+  const box=add(root,'div','','scroller'),t=add(box,'table',''),head=add(add(t,'thead',''),'tr','');
+  add(head,'th',title);
+  for(const k of keys)add(head,'th',labels[k]);
+  const body=add(t,'tbody','');
+  for(const row of entries){
+   const tr=add(body,'tr','');
+   add(tr,'th',(row.name||row.path||'Total')+(row.incomplete?' · partial':''));
+   for(const k of keys){
+    const td=add(tr,'td',num(row.before[k])+' → '+num(row.after[k])+' ');
+    add(td,'b',signed(row.net[k]),row.net[k]<0?'tag hot':'tag');
+   }
+  }
+ };
+ if(counts.incomplete)add(parent,'p','Partial counts. Review skipped paths and parse errors.','muted');
+ if(counts.gaps)add(parent,'p','Timestamps excluded intervening commits. Their changes are included between these trees.','muted');
+ for(const path of counts.skipped??[])add(parent,'p','Skipped at the endpoints · '+path,'muted');
+ table(parent,'Changed files',[counts,...counts.packages]);
+ if(counts.assertions)add(parent,'p','Assertions · '+Object.entries(counts.assertions).map(([k,n])=>num(n)+' '+k).join(' · '),'muted');
+ for(const note of counts.context??[])add(parent,'p',note,'muted');
+ if(counts.files.length){
+  const more=add(parent,'details','');
+  add(more,'summary','By file · '+num(counts.files.length));
+  table(more,'File',counts.files);
+  for(const f of counts.files)for(const note of f.context??[])add(more,'article',f.path+' · '+note,'muted');
+ }
+}
+if(report.endpoints.head){
+ el('net').hidden=false;
+ const e=report.endpoints;
+ el('bounds').textContent=(e.base?short(e.base):'Empty tree')+' → '+short(e.head)+' · Whole period · Static declarations in changed files. A table counts as one registration.';
+ showCounts(el('netCounts'),e);
+}
 const affected=new Map();
 for(const c of commits)for(const f of c.findings){
  if(!affected.has(f.kind))affected.set(f.kind,{level:f.severity,commits:new Set()});
@@ -143,7 +186,9 @@ for(const [kind,group] of byVolume){
  for(const n of [group.commits.size,t.introduced,t.outstanding,t.resolved,t.event,t.unknown])add(tr,'td',num(n));
 }
 for(const [kind,t] of Object.entries(s.byKind))add(el('rule'),'option',kind+' ('+num(t.introduced)+')').value=kind;
-const filter=['search','severity','status','rule'];
+const areas=new Set(commits.flatMap(c=>[...c.findings.map(f=>f.area),...c.counts.packages.map(p=>p.name)]));
+for(const area of [...areas].sort())add(el('area'),'option',area).value=area;
+const filter=['search','severity','status','rule','area'];
 let page=0,selected=-1;
 const from=Date.parse(report.from),until=Date.parse(report.to);
 const width=Math.max(1,Math.ceil((until-from)/12));
@@ -181,10 +226,10 @@ const buttons=[
 const comparison=${comparison?.script ?? "null"};
 function reset(){for(const name of filter)el(name).value='';comparison?.versions();page=0;selected=-1;}
 function render(){
- const [q,level,state,kind]=filter.map(id=>el(id).value.trim());
+ const [q,level,state,kind,area]=filter.map(id=>el(id).value.trim());
  const scope=comparison?.scope();
  const match=t=>t.toLowerCase().includes(q.toLowerCase());
- for(const item of buttons)item.b.setAttribute('aria-pressed',String(!scope&&selected<0&&!kind&&!q&&level===item.level&&state===item.state));
+ for(const item of buttons)item.b.setAttribute('aria-pressed',String(!scope&&selected<0&&!kind&&!q&&!area&&level===item.level&&state===item.state));
  bars.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===selected)));
  el('interval').textContent=selected<0?'Select a bar to filter the commit history.':bars[selected].title;
  const hits=[];
@@ -192,9 +237,9 @@ function render(){
  for(const c of commits){
   if((scope&&!scope(c))||(selected>=0&&bucket(c)!==selected))continue;
   const group=match(c.commit+' '+c.subject+' '+c.author);
-  const items=c.findings.filter(f=>(!level||level===f.severity)&&(!state||state===f.status)&&(!kind||kind===f.kind)&&(group||match([f.path,f.currentPath,f.output,f.kind,f.resolvedBy].join(' '))));
-  const omitted=(!state||state==='skipped')&&!level&&!kind?c.skipped.filter(x=>group||match(x.path)):[];
-  if(!items.length&&!omitted.length&&!(group&&!level&&!state&&!kind))continue;
+  const items=c.findings.filter(f=>(!area||area===f.area)&&(!level||level===f.severity)&&(!state||state===f.status)&&(!kind||kind===f.kind)&&(group||match([f.path,f.currentPath,f.output,f.kind,f.resolvedBy,f.review?.subject].join(' '))));
+  const omitted=(!state||state==='skipped')&&!level&&!kind&&!area?c.skipped.filter(x=>group||match(x.path)):[];
+  if(!items.length&&!omitted.length&&!(group&&!level&&!state&&!kind&&(!area||c.counts.packages.some(p=>p.name===area))))continue;
   total+=items.length;hits.push({c,items,omitted});
  }
  const start=page*25;
@@ -208,12 +253,14 @@ function render(){
   const m=add(title,'span','','meta');
   add(m,'code',short(c.commit));add(m,'span',c.author);add(m,'span',date(c.committedAt));
   comparison?.label(c,m);
+  if(c.counts.concentrated.length)add(m,'span','Concentrated test loss','tag hot');
   const open=items.filter(f=>f.status==='outstanding'&&f.severity==='blocking').length;
   add(m,'span',num(items.length)+(items.length===1?' finding':' findings'),'tag');if(open)add(m,'span',num(open)+(open===1?' open blocker':' open blockers'),'tag hot');
   if(omitted.length)add(m,'span',num(omitted.length)+' skipped','tag hot');
   const details=add(d,'article','','muted');
   link(details,'Commit '+c.commit,'commit/'+c.commit);
   add(details,'span',' · '+c.paths+(c.paths===1?' changed path':' changed paths'));
+  if(c.counts.files.length)showCounts(details,c.counts);
   for(const x of omitted)add(d,'article',x.path+' · '+x.reason,'muted');
   for(const f of items){
    const a=add(d,'article',''),h=add(a,'div','','row');
@@ -225,6 +272,7 @@ function render(){
    if(ref&&f.line)link(file,label,'blob/'+ref+'/'+f.path.split('/').map(encodeURIComponent).join('/')+'#L'+f.line);
    else file.textContent=label;
    if(f.output!=='<file>')add(a,'p',f.output);
+   if(f.review)add(a,'p',f.review.confidence+' · '+(f.review.subject?f.review.subject+' · ':'')+f.review.reason,'muted');
    if(f.currentPath)add(a,'p','Moved to '+f.currentPath,'muted');
    if(f.resolvedBy)link(add(a,'p','','muted'),'Resolved in '+f.resolvedBy,'commit/'+f.resolvedBy);
    else add(a,'p',f.instruction,'muted');
