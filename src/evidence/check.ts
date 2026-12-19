@@ -23,17 +23,31 @@ import { exportNames, isSource, isTest, parseSource } from "../analysis/syntax.j
 // shell or an editor left on it, instead of reporting that nothing protected
 // changed. A leading "!" would name a literal "!", never an exception. Each
 // brace alternative is a pattern of its own. Repeated slashes match as one.
-const quoted = /^['"\u2018\u2019\u201C\u201D]|['"\u2018\u2019\u201C\u201D]$/;
+const padding = (char?: string) => char !== undefined && /[\s'"\u2018\u2019\u201C\u201D]/.test(char);
 const unusable = /[\0\r\n\\]|^\/|^[a-z]:|(?:^|\/)\.{1,2}(?:\/|$)|^!|\/$/i;
-export const protectGlobs = z.array(
-  z
-    .string()
-    .regex(/^\S(?:.*\S)?$/s)
-    .refine((glob) => {
-      const parts = alternatives(glob);
-      return parts.length > 0 && parts.every((part) => !quoted.test(part) && !unusable.test(part));
-    }),
-);
+
+function validPattern(glob: string) {
+  const parts = alternatives(glob);
+  if (
+    !parts.length ||
+    parts.some((part) => !part || unusable.test(part) || padding(part[0]) || padding(part.at(-1)))
+  )
+    return false;
+  // Expansion hides padding in the middle of a path, e.g. **/{ci, tasks}/**.
+  // Only commas inside braces separate choices. Leave literal commas alone.
+  if (parts.length > 1) {
+    let depth = 0;
+    for (const { 0: token, index } of glob.matchAll(/[{},]/g)) {
+      if (token === "{") depth++;
+      if (!depth) continue;
+      if (token !== "}" && padding(glob[index + 1])) return false;
+      if (token !== "{" && padding(glob[index - 1])) return false;
+      if (token === "}") depth--;
+    }
+  }
+  return true;
+}
+export const protectGlobs = z.array(z.string().refine(validPattern));
 // Standalone additions to the built-in protected names.
 const standalone = [
   "**/.oxlintrc*",

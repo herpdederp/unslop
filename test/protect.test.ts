@@ -152,6 +152,54 @@ test("a malformed pattern is rejected instead of protecting nothing", (t) => {
   assert.equal(run("pipeline/**").status, 1);
 });
 
+test("brace choices reject padding without changing literal spaces or commas in path names", () => {
+  for (const glob of [
+    "{pipeline, ci}/**",
+    "{pipeline ,ci}/**",
+    "{pipeline,ci\t}",
+    "{pipeline,{ci,\u00a0tasks}}/**",
+    "**/{prompts, scenarios}/**",
+    "src/*.{ts, js}",
+    "src/{'ci',tasks}/**",
+    "src/{ci,\u201ctasks\u201d}/**",
+  ])
+    assert.equal(protectGlobs.safeParse([glob]).success, false, glob);
+  const glob = "tools, scripts/{ci jobs,{tasks,prompts}}/**";
+  const validated = protectGlobs.parse([glob]);
+  assert.deepEqual(validated, [glob]);
+  assert.ok(protectedEntry("tools, scripts/ci jobs/.env", validated));
+  assert.ok(protectedEntry("tools, scripts/tasks/steps.yml", validated));
+  assert.ok(!protectedEntry("tools, scripts/Tasks/steps.yml", validated));
+});
+
+test("both CLIs reject a padded brace choice and block edits matching the corrected choice", (t) => {
+  const path = "ci/steps.yml";
+  const { repo, base, put } = worktree(t, { [path]: "one" });
+  put(path, "two");
+  const history = landed(t, [{ [path]: "one" }, { [path]: "two" }]);
+  const when = new Date((start + 1) * 1000).toISOString();
+  for (const args of [
+    ["dist/src/evidence-cli.js", "--repo", repo, "--base", base],
+    ["dist/src/audit-cli.js", "--repo", history, "--from", when, "--to", when, "--fail-on-open"],
+  ]) {
+    const run = (glob: string) =>
+      spawnSync(process.execPath, [...args, "--json", "--protect", glob], {
+        encoding: "utf8",
+        windowsHide: true,
+      });
+    const invalid = run("{pipeline, ci}/**");
+    assert.equal(invalid.status, 2, invalid.stdout || invalid.stderr);
+    assert.equal(invalid.stdout, "");
+    const valid = run("{pipeline,ci}/**");
+    assert.equal(valid.status, 1, valid.stderr || valid.stdout);
+    const report = JSON.parse(valid.stdout);
+    const findings = report.findings ?? report.commits[0].findings;
+    assert.equal(findings.length, 1);
+    assert.equal(findings[0].kind, "protected");
+    assert.equal(findings[0].path, path);
+  }
+});
+
 test("the audit applies protected patterns to changes it cannot read", (t) => {
   const repo = landed(t, [
     { "pipeline/model.bin": "one", "package.json": "{}", "src/a.test.ts": "it('a',()=>{})" },
