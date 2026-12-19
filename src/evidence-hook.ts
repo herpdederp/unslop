@@ -5,6 +5,7 @@ import { z } from "zod";
 import { LineError } from "./core.js";
 import { explain, protectGlobs } from "./evidence/check.js";
 import { scan } from "./evidence/scan.js";
+import { selectable } from "./evidence/worktree.js";
 
 // Claude Code and Codex send these events as they are. Copilot stamps each event
 // and adds its own name for the tool result and the stop reason.
@@ -60,9 +61,11 @@ function edited(input: unknown) {
   const path = text(fields.file_path) || text(fields.path);
   if (path) return [path];
   const header = /^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+)$/gm;
-  return Object.values(fields).flatMap((value) =>
-    [...text(value).matchAll(header)].map((m) => m[1]!.trim()),
-  );
+  // A shell command can quote a header line. Only a patch begins with the marker.
+  return Object.values(fields)
+    .map(text)
+    .filter((value) => /^\s*\*\*\* Begin Patch/.test(value))
+    .flatMap((value) => [...value.matchAll(header)].map((m) => m[1]!.trim()));
 }
 
 function protectedPaths(value: string | undefined) {
@@ -127,18 +130,32 @@ export function handleHook(input: unknown, env = process.env, execute = run) {
     if (stopping) return { systemMessage: message };
     return { hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: message } };
   };
+  // After a tool call, only a check of files that the call named may block. Any
+  // other call gets every change, or a failed check, as context. A shell command
+  // or a search would otherwise block for as long as any blocker exists.
+  let mayBlock = stopping;
   try {
+    // A search or a read carries a path too, often a directory, a link or a
+    // file outside the checkout. Only a path that the scan accepts as a file,
+    // present or deleted, names an edit.
+    const file = stopping
+      ? undefined
+      : selectable(
+          e.cwd,
+          edited(e.tool_input).map((path) => resolve(e.cwd, path)),
+        );
+    mayBlock ||= !!file?.length;
     const { root, report, changes } = scan({
       repo: e.cwd,
       base: env.UNSLOP_BASE || "HEAD",
-      file: stopping ? undefined : edited(e.tool_input).map((path) => resolve(e.cwd, path)),
+      file,
       protect: protectedPaths(env.UNSLOP_PROTECT),
       declarations: env.UNSLOP_DECLARATIONS,
       log: env.UNSLOP_LOG,
       task: env.UNSLOP_TASK,
     });
     const messages = [explain(report)];
-    let blocked = report.blocking > 0;
+    let blocked = mayBlock && report.blocking > 0;
     if (stopping && changes.length && env.UNSLOP_SKIP_PROJECT_CHECKS !== "1") {
       const full = changes.some(
         (c) =>
@@ -160,7 +177,7 @@ export function handleHook(input: unknown, env = process.env, execute = run) {
     const code = error instanceof LineError ? error.code : "invalid input or unavailable files";
     return respond(
       "Unslop could not check the changes. Verify the working tree, base and inputs. " + code,
-      true,
+      mayBlock,
     );
   }
 }
