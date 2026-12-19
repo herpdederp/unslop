@@ -246,9 +246,5 @@ export function workingChanges(repo: string, revision: string, files: string[] =
     const after = target && textOf(readFileSync(target)).replaceAll("\r\n", "\n");
     if (before !== after) changes.push({ path, before, after });
   }
-  const caseMoves =
-    deleted.size > 0 &&
-    changes.some((c) => c.before === undefined) &&
-    (selected.length ? fold : ignoresCase());
-  return { root, base, changes, caseMoves };
+  return { root, base, changes };
 }

@@ -13,11 +13,11 @@ node dist/src/evidence-cli.js --repo /work/project --base main --file src/sum.ts
 
 The command compares Git's base blobs with disk, so it sees the final content of staged and unstaged work, deletions and non-ignored untracked files. A staged change reverted on disk will be absent. A file that left the index counts as deleted when an ignore rule hides its copy on disk, since the next commit will not hold it. A repository or linked worktree inside the tree is left out. Check it from its own checkout.
 
-Each `--file` selects one file, present or deleted, by a path relative to the repository root or an absolute path inside it. The path is literal, never a glob. Omit the flag to include every changed path. Only the selected paths' base blobs are loaded.
+Each `--file` selects one file, present or deleted, by a path relative to the repository root or an absolute path inside it. The path is literal, never a glob. Omit the flag to include every changed path. To verify a possible move or loss of checks, the scanner may also read other changed tests and their changed local imports. Only selected paths contribute to the report, counts and log.
 
 - A Windows short name or a link that leads to the checkout selects the same file. A deleted file is found only by the long names of the directories inside the tree.
 - Another letter case selects the file where Git's `core.ignorecase` is set for the checkout. The file system is not probed. For a deleted file this covers ASCII letters only. Where the tree tracks two names that differ only in case, the check takes the one spelled like the file on disk.
-- A move that changes only letter case shows both ends. Use the branch check to see both ends of any other move. A deleted path in isolation still looks like a deletion.
+- A move that changes only letter case can select both spellings. Working-tree checks and history audits compare the setup on both sides, even when the test file itself is unchanged. Use the branch check to see findings on all destinations of a split.
 - A file that stands where the base had a directory is checked as a new file.
 - Exit 2 follows for a directory, a path outside the checkout or behind a link inside it, a file over 16 MiB, a missing path that was a directory at the base, and a file inside a nested repository, linked worktree or submodule.
 
@@ -65,6 +65,8 @@ The standalone rules include Oxlint disable comments, Oxlint configuration, `pnp
 `test-file-write` indicates a write to a data-like filename such as `sample.txt` or `data.jsonl` in a test. This syntax heuristic cannot verify the actual destination. Inspect the path. Unknown targets, writes to runner settings and destructive operations such as `unlinkSync` remain blocking where detected. The full line still treats the recognized data writes as runner edits.
 
 Unslop first matches unique parsed test calls with the title removed. Exactly matching test files can move between test paths. Parent suite setup and discovery can change even if the callback is identical. The checker ignores ordinary differences in expression spacing and quoting.
+
+When a file splits, the checker compares the hooks that run for each test. It recognizes one unconditional call to a named setup function imported from a changed relative module, including aliases. The function must be synchronous and contain only hook registrations. Their order, scope and referenced bindings must agree. If setup cannot be verified or two destinations compete for the same test, the potential loss stays visible. The checker parses the modules without executing them.
 
 Within one file and suite, a uniquely matched test can also be renamed while adding direct assertions or tightening a recognized matcher. The test must register directly, keep the same callback structure and setup, and preserve the order and number of occurrences of the original checks. For example, replacing `expect(ready).toBeTruthy()` with `expect(ready).toBe(true)` reports a rename and an expectation change. Newly introduced issues, such as an assertion on a literal, still appear.
 

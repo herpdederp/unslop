@@ -4,14 +4,17 @@ import { builtinProtected, type RiskMap, type Spec } from "../policy.js";
 import { assertion, literalSubject, tightened, widened, type Assertion } from "./assertions.js";
 import {
   assertionPosition,
+  changedExecution,
   enabledRegistration,
   executionKey,
   executionShape,
   guardKey,
+  hookContext,
   registered,
   sameEnvironment,
   skipKey,
 } from "./execution.js";
+import { HookSources } from "./hook-setup.js";
 import { changesState, extendsTest } from "./renames.js";
 import { parameterTable, runtimeSkip, rstestUtility } from "./rstest.js";
 import { emptyChanges, emptyCounts, type AssertionChanges, type FileEvidence } from "./counts.js";
@@ -102,7 +105,7 @@ type Fact = {
   testData?: boolean;
 };
 type Parts = Map<string, Fact[]>;
-type Rules = Pick<RiskMap, "protected" | "snapshots"> & { caseMoves?: boolean };
+type Rules = Pick<RiskMap, "protected" | "snapshots">;
 export type Change = { path: string; before?: string; after?: string };
 const lineOf = (n: ts.Node) => n.getSourceFile().getLineAndCharacterOfPosition(n.getStart()).line + 1;
 
@@ -578,8 +581,7 @@ function compare(path: string, a: Parts, b: Parts, file: FileEvidence, sourcePat
     } else if (current) {
       const was = facts[0]!.test!,
         next = current[0]!.test!;
-      if (executionKey(was) !== executionKey(next) || registered(was) !== registered(next))
-        setup.add(scope);
+      if (changedExecution(was, next) || registered(was) !== registered(next)) setup.add(scope);
     }
   }
   for (const key of unique([...a.keys(), ...b.keys()])) {
@@ -693,36 +695,107 @@ type Pair = Change & {
   fileMove?: boolean;
   previous?: Change;
   hadTests?: boolean;
+  inlined?: boolean;
+  uncertainMoves?: Set<string>;
 };
-function pairs(changes: Change[], caseMoves = false): Pair[] {
+
+// A different spelling of a path is a hint. Only compare edited files as one
+// when they share a unique registration with the same execution environment.
+// Otherwise leave them for the ordinary cross-file comparison.
+function compatibleCaseEdit(before: ts.SourceFile, after: ts.SourceFile) {
+  function registrations(source: ts.SourceFile) {
+    const tests = new Map<string, ts.CallExpression>();
+    let ambiguous = false;
+    visit(source, (node) => {
+      if (!ts.isCallExpression(node)) return;
+      const test = testName(node);
+      if (!test || test.group) return;
+      const scope = testScope(node);
+      if (
+        tests.has(scope) ||
+        scope.includes("<dynamic>") ||
+        !registered(node) ||
+        hookContext(node).uncertain
+      )
+        ambiguous = true;
+      tests.set(scope, node);
+    });
+    return ambiguous ? undefined : tests;
+  }
+  const old = registrations(before),
+    next = registrations(after);
+  if (!old || !next) return false;
+  let shared = false;
+  for (const [scope, prior] of old) {
+    const current = next.get(scope);
+    if (!current) continue;
+    if (changedExecution(prior, current)) return false;
+    shared = true;
+  }
+  if (shared) return true;
+  // A single retitled test is still attributable to the original Git path.
+  if (old.size !== 1 || next.size !== 1) return false;
+  const a = old.values().next().value!,
+    b = next.values().next().value!;
+  return (
+    testScope(a.parent) === testScope(b.parent) &&
+    !changedExecution(a, b) &&
+    syntaxKey(a, a.arguments[0]) === syntaxKey(b, b.arguments[0])
+  );
+}
+
+function pairs(changes: Change[]): Pair[] {
+  function sources(side: "before" | "after") {
+    const texts = new Map<string, string>();
+    for (const change of changes) {
+      const text = change[side];
+      if (text !== undefined && isSource(change.path)) texts.set(change.path, text);
+    }
+    return new HookSources(texts);
+  }
+  const beforeFiles = sources("before"),
+    afterFiles = sources("after");
   const files: Pair[] = changes.map((c) => ({ ...c, moved: new Set(), notes: [] }));
-  // A renamed source file can also have edits. Compare it once at the
-  // destination, keeping both Git paths for protected files and inventories.
-  if (caseMoves) {
+  function identical(from: Pair, to: Pair) {
+    // The test module can be byte-identical even when its imported installer
+    // lost a hook. Compare registrations in source order on the correct sides.
+    function importedSetup(source: ts.SourceFile) {
+      const keys: string[] = [];
+      let uncertain = false;
+      visit(source, (call) => {
+        if (!ts.isCallExpression(call)) return;
+        const test = testName(call);
+        if (!test || test.group) return;
+        const context = hookContext(call);
+        uncertain ||= context.uncertain;
+        if (context.installers.length) keys.push(executionKey(call));
+      });
+      return uncertain ? undefined : JSON.stringify(keys);
+    }
+    if (from.before?.includes("import")) {
+      const original = importedSetup(beforeFiles.parse(from.path));
+      if (!original || original !== importedSetup(afterFiles.parse(to.path))) return;
+    }
+    from.fileMove = to.fileMove = true;
+    to.notes.push({ kind: "file-moved", path: to.path, output: from.path, advisory: true });
+  }
+  // Use the Git paths on both sides, independently of the checkout's
+  // core.ignorecase setting. Multiple spellings on either side are ambiguous.
+  const edited: [Pair, Pair][] = [];
+  if (files.some((f) => f.after === undefined) && files.some((f) => f.before === undefined)) {
     for (const group of Map.groupBy(files, (f) => f.path.toLowerCase()).values()) {
       if (group.length !== 2 || !isSource(group[0]!.path)) continue;
       const from = group.find((f) => f.after === undefined);
       const to = group.find((f) => f.before === undefined);
       if (!from || !to) continue;
-      from.fileMove = true;
-      if (from.before !== to.after) to.previous = from;
-      else {
-        // The match by contents below pairs only contents that one removed
-        // and one added file hold. These two are a pair by path.
-        to.fileMove = true;
-        to.notes.push({ kind: "file-moved", path: to.path, output: from.path, advisory: true });
-      }
+      if (from.before === to.after) identical(from, to);
+      else edited.push([from, to]);
     }
   }
   const removed = new Map<string, Pair[]>(),
     added = new Map<string, Pair[]>();
   for (const file of files) {
-    if (
-      file.fileMove ||
-      file.previous ||
-      !isSource(file.path) ||
-      (file.before !== undefined && file.after !== undefined)
-    )
+    if (file.fileMove || !isSource(file.path) || (file.before !== undefined && file.after !== undefined))
       continue;
     const index = file.before === undefined ? added : removed;
     const key = digest([isTest(file.path), file.before ?? file.after]);
@@ -731,15 +804,13 @@ function pairs(changes: Change[], caseMoves = false): Pair[] {
   for (const [key, from] of removed) {
     const to = added.get(key);
     if (from.length !== 1 || to?.length !== 1) continue;
-    const old = from[0]!,
-      next = to[0]!;
-    old.fileMove = next.fileMove = true;
-    next.notes.push({
-      kind: "file-moved",
-      path: next.path,
-      output: old.path,
-      advisory: true,
-    });
+    identical(from[0]!, to[0]!);
+  }
+  for (const [from, to] of edited) {
+    if (from.fileMove || to.fileMove) continue;
+    if (!compatibleCaseEdit(beforeFiles.parse(from.path), afterFiles.parse(to.path))) continue;
+    to.previous = from;
+    from.fileMove = true;
   }
   // Reserve stable scopes first. A unique exact match can move between files.
   type Candidate = { file: Pair; call: ts.CallExpression; scope: string; id: string };
@@ -749,7 +820,8 @@ function pairs(changes: Change[], caseMoves = false): Pair[] {
     if (file.fileMove || !isTest(file.path)) continue;
     function index(text: string | undefined, into: Candidate[]) {
       if (text === undefined) return;
-      const source = parseSource(file.path, text);
+      const source =
+        into === old ? beforeFiles.parse(file.previous?.path ?? file.path) : afterFiles.parse(file.path);
       visit(source, (call) => {
         if (!ts.isCallExpression(call)) return;
         const test = testName(call);
@@ -774,22 +846,24 @@ function pairs(changes: Change[], caseMoves = false): Pair[] {
   function unmatchedCalls(source: Candidate[], target: Candidate[]) {
     const stable = new Set(target.map((c) => c.id));
     const byBody = new Map<string, Candidate | null>();
+    const plausible = new Map<string, boolean>();
+    const ids = Map.groupBy(source, (c) => c.id);
     for (const c of source) {
       if (stable.has(c.id) || !enabledRegistration(c.call, true)) continue;
       const helper = helperBody(c.call);
-      const body = JSON.stringify([
-        syntaxKey(c.call, c.call.arguments[0]),
-        executionKey(c.call),
-        helper && syntaxKey(helper.body),
-      ]);
-      byBody.set(body, byBody.has(body) ? null : c);
+      const context = hookContext(c.call);
+      const raw = syntaxKey(c.call, c.call.arguments[0]);
+      plausible.set(raw, context.uncertain || !!plausible.get(raw));
+      const body = JSON.stringify([raw, executionKey(c.call), helper && syntaxKey(helper.body)]);
+      const unique = ids.get(c.id)!.length === 1 && !context.uncertain;
+      byBody.set(body, unique && !byBody.has(body) ? c : null);
     }
-    return byBody;
+    return { byBody, plausible, stable, ids };
   }
   const gone = unmatchedCalls(old, next),
     fresh = unmatchedCalls(next, old);
-  for (const [body, from] of gone) {
-    const to = fresh.get(body);
+  for (const [body, from] of gone.byBody) {
+    const to = fresh.byBody.get(body);
     if (!from || !to) continue;
     from.file.moved.add(from.call);
     to.file.moved.add(to.call);
@@ -807,16 +881,59 @@ function pairs(changes: Change[], caseMoves = false): Pair[] {
     origins.set(edit, { path: sourcePath, scope: from.scope });
     to.file.notes.push(edit);
   }
+  const inlined = new Set<ts.SourceFile>(),
+    unmatched = new Set<ts.SourceFile>();
+  for (const c of old) {
+    const context = hookContext(c.call);
+    const moved = c.file.moved.has(c.call);
+    if (context.installers.length) {
+      const retained = fresh.ids.get(c.id);
+      const current = retained?.[0]?.call;
+      const verified =
+        moved ||
+        (current &&
+          retained?.length === 1 &&
+          gone.ids.get(c.id)!.length === 1 &&
+          enabledRegistration(c.call) &&
+          enabledRegistration(current) &&
+          !context.uncertain &&
+          !hookContext(current).uncertain &&
+          executionKey(c.call) === executionKey(current) &&
+          syntaxKey(c.call) === syntaxKey(current));
+      for (const helper of context.installers) (verified ? inlined : unmatched).add(helper);
+    }
+    if (moved || gone.stable.has(c.id) || !enabledRegistration(c.call, true)) continue;
+    const uncertain = fresh.plausible.get(syntaxKey(c.call, c.call.arguments[0]));
+    if (uncertain !== undefined && (context.uncertain || uncertain))
+      (c.file.uncertainMoves ??= new Set()).add(c.scope);
+  }
+  for (const file of files) {
+    file.old ??= beforeFiles.cached(file.previous?.path ?? file.path);
+    file.next ??= afterFiles.cached(file.path);
+    if (file.old && inlined.has(file.old) && !unmatched.has(file.old)) file.inlined = true;
+  }
   return files;
 }
 
 export function evidenceBatch(changes: Change[], map: Rules) {
-  return new Map(
-    pairs(changes, map.caseMoves).map((pair) => [
-      pair.path,
-      evidence(pair.path, pair.before, pair.after, map, pair),
-    ]),
+  const files = pairs(changes);
+  const results = new Map(
+    files.map((pair) => [pair.path, evidence(pair.path, pair.before, pair.after, map, pair)]),
   );
+  // A scoped scan may select just the deleted path. Return losses to their
+  // original file even though the comparison ran at the destination.
+  for (const { path, previous } of files) {
+    if (!previous) continue;
+    const from = results.get(previous.path)!;
+    const to = results.get(path)!;
+    from.edits.push(...to.edits.filter((edit) => edit.path === previous.path));
+    to.edits = to.edits.filter((edit) => edit.path === path);
+    if (from.counts && to.counts) {
+      from.counts.assertions.removed = to.counts.assertions.removed;
+      to.counts.assertions.removed = 0;
+    }
+  }
+  return results;
 }
 
 export function evidence(
@@ -861,7 +978,7 @@ export function evidence(
   }
   let counts: FileEvidence | undefined;
   if (isSource(path)) {
-    const a = pair.old ?? parseSource(path, pair.previous?.before ?? before ?? "");
+    const a = pair.old ?? parseSource(pair.previous?.path ?? path, pair.previous?.before ?? before ?? "");
     const b = pair.next ?? parseSource(path, after ?? "");
     const left = collect(a, pair.moved),
       right = collect(b, pair.moved);
@@ -889,7 +1006,20 @@ export function evidence(
       edits.push(...compare(path, left, right, stats, pair.previous?.path));
       // The source already contributes the base inventory.
       if (pair.previous) stats.before = emptyCounts();
-      if (isTest(path) && after === undefined && !pair.hadTests) file("test-deletion");
+      if (isTest(path) && after === undefined && !pair.hadTests && !pair.inlined) file("test-deletion");
+      for (const edit of edits) {
+        if (
+          !pair.uncertainMoves?.has(edit.output) ||
+          !["test-deletion", "assertion-removed"].includes(edit.kind)
+        )
+          continue;
+        reviews.set(edit, {
+          ...reviews.get(edit),
+          confidence: "contextual",
+          reason:
+            "A possible destination has matching test code, but the imported setup could not be verified.",
+        });
+      }
     }
     if (
       isTest(path) ||

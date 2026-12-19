@@ -12,8 +12,9 @@ import fs, {
 import { syncBuiltinESMExports } from "node:module";
 import { join, toNamespacedPath } from "node:path";
 import { test, type TestContext } from "node:test";
+import { audit } from "../src/audit/report.js";
 import { handleHook } from "../src/evidence-hook.js";
-import { explain } from "../src/evidence/check.js";
+import { checkEvidence, explain } from "../src/evidence/check.js";
 import { logFindings, review } from "../src/evidence/log.js";
 import { scan } from "../src/evidence/scan.js";
 import { realPath, selectable } from "../src/evidence/worktree.js";
@@ -199,6 +200,149 @@ test("a case-only move reads the destination once in scoped and whole-tree check
   put(to, sum.replace("adds", "sum"));
   const renamed = scan({ repo, base, file: [to] }).report;
   assert.equal(renamed.findings.find((f) => f.kind === "test-renamed")?.movedFrom?.path, from);
+});
+
+test("case-only moves with edits agree in the working tree and committed audit", (t) => {
+  const { repo, put } = fixture(t);
+  const commit = (subject: string) => {
+    git(repo, ["add", "--all"]);
+    git(repo, [
+      "-c",
+      "user.name=Fixture",
+      "-c",
+      "user.email=test@example.invalid",
+      "commit",
+      "--quiet",
+      "--no-gpg-sign",
+      "-m",
+      subject,
+    ]);
+  };
+  const original = [
+    "beforeEach(reset);",
+    "it('checks', () => {",
+    "  expect(price()).toBe(15);",
+    "  expect(tax()).toBe(3);",
+    "});",
+  ].join("\n");
+  put("src/sum.test.ts", original);
+  commit("start");
+  git(repo, ["mv", "-f", "src/sum.test.ts", "src/Sum.test.ts"]);
+  const after = original.replace("  expect(tax()).toBe(3);\n", "");
+  put("src/Sum.test.ts", after);
+  git(repo, ["config", "core.ignorecase", "true"]);
+  const whole = () => scan({ repo, base: "HEAD" }).report;
+  const loss = whole();
+  assert.deepEqual(
+    loss.findings.map(({ kind, path, line, side }) => [kind, path, line, side]),
+    [["assertion-removed", "src/sum.test.ts", 4, "before"]],
+  );
+  assert.equal(loss.counts.before.assertions, 2);
+  assert.equal(loss.counts.after.assertions, 1);
+  assert.equal(loss.counts.assertions.preserved, 1);
+  assert.equal(loss.counts.assertions.removed, 1);
+  git(repo, ["config", "core.ignorecase", "false"]);
+  assert.deepEqual(whole(), loss);
+  const [to, from] = scan({ repo, base: "HEAD" }).changes;
+  const selected = checkEvidence([from!], [], true, [], { related: [to!] });
+  assert.deepEqual(selected.findings, loss.findings);
+  assert.equal(selected.counts.assertions.removed, 1);
+  assert.equal(selected.counts.after.tests, 0);
+  assert.equal(checkEvidence([to!], [], true, [], { related: [from!] }).blocking, 0);
+  commit("remove tax check");
+  const removed = whole();
+  assert.deepEqual(removed.files, []);
+
+  git(repo, ["mv", "-f", "src/Sum.test.ts", "src/sum.test.ts"]);
+  git(repo, ["config", "core.ignorecase", "true"]);
+  put("src/sum.test.ts", after.replace("beforeEach(reset);\n", ""));
+  const dropped = whole();
+  assert.equal(dropped.blocking, 2);
+  assert.deepEqual(
+    dropped.findings.map(({ kind, path, line, side }) => [kind, path, line, side]),
+    [
+      ["test-deletion", "src/Sum.test.ts", 2, "before"],
+      ["assertion-removed", "src/Sum.test.ts", 3, "before"],
+    ],
+  );
+  commit("drop setup");
+  const commits = audit(repo, "HEAD", { from: 1, to: Math.ceil(Date.now() / 1000) }).commits;
+  assert.equal(commits.length, 3);
+  for (const [i, report] of [loss, dropped].entries()) {
+    const landing = commits[i + 1]!;
+    assert.deepEqual(landing.counts, report.counts);
+    const observations = (items: typeof landing.findings | typeof report.findings) =>
+      items.map(({ id, path, line, side, severity, review }) => ({
+        id,
+        path,
+        line,
+        side,
+        severity,
+        review,
+      }));
+    assert.deepEqual(observations(landing.findings), observations(report.findings));
+  }
+});
+
+test("case-only edits require a unique path and a verifiable test environment", () => {
+  const setup = "beforeEach(reset);\n";
+  const from = { path: "src/sum.test.ts", before: setup + sum };
+  const to = { path: "src/Sum.test.ts", after: setup + sum.replace("15", "16") };
+  for (const changes of [
+    [from, to, { ...to, path: "src/SUM.test.ts" }],
+    [from, { ...to, after: setup + sum + sum }],
+    [from, { ...to, after: setup + "if (enabled) " + sum }],
+    [from, { ...to, after: setup + "throw new Error();\n" + sum }],
+    [from, { ...to, after: "beforeEach(otherReset);\n" + sum }],
+  ]) {
+    const report = checkEvidence(changes);
+    assert.ok(report.findings.some((f) => f.kind === "test-deletion" && f.path === from.path));
+    assert.ok(report.findings.some((f) => f.kind === "assertion-removed" && f.path === from.path));
+  }
+  const unresolved = { ...to, after: 'import { install } from "./missing";\ninstall();\n' + sum };
+  const report = checkEvidence([from, unresolved]);
+  assert.equal(report.blocking, 2);
+  assert.ok(report.findings.every((f) => f.review?.confidence === "contextual"));
+});
+
+test("identical test modules cannot conceal a changed installer during a move", () => {
+  const body = 'import { install } from "./setup";\ninstall();\n' + sum;
+  const setup = "export function install() { beforeEach(reset); afterEach(release); }";
+  const path = "src/setup.ts";
+  for (const target of ["src/Sum.test.ts", "src/other.test.ts"]) {
+    const files = [
+      { path: "src/sum.test.ts", before: body },
+      { path: target, after: body },
+    ];
+    const same = checkEvidence([...files, { path, before: setup, after: setup + "\n" }]);
+    assert.deepEqual(
+      same.findings.map((f) => f.kind),
+      ["file-moved"],
+    );
+    assert.equal(same.counts.assertions.preserved, 1);
+    const dropped = checkEvidence([
+      ...files,
+      { path, before: setup, after: setup.replace("afterEach(release);", "") },
+    ]);
+    assert.equal(dropped.blocking, 2);
+    assert.equal(dropped.counts.assertions.removed, 1);
+    const missing = checkEvidence([...files, { path, before: setup }]);
+    assert.equal(missing.blocking, 2);
+    assert.ok(missing.findings.every((f) => f.review?.confidence === "contextual"));
+  }
+});
+
+test("an exact destination takes priority over an edited spelling of the old path", () => {
+  const report = checkEvidence([
+    { path: "src/sum.test.ts", before: sum },
+    { path: "src/Sum.test.ts", after: sum.replace("it(", "it.skip(") },
+    { path: "src/moved.test.ts", after: sum },
+  ]);
+  assert.equal(report.blocking, 1);
+  assert.equal(report.findings.find((f) => f.kind === "file-moved")?.path, "src/moved.test.ts");
+  assert.equal(report.findings.find((f) => f.kind === "disabled-test")?.path, "src/Sum.test.ts");
+  assert.equal(report.counts.assertions.preserved, 1);
+  assert.equal(report.counts.assertions.added, 1);
 });
 
 test("an unstaged recreation after a staged deletion still compares against the original blob", (t) => {

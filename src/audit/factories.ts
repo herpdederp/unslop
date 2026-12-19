@@ -37,6 +37,7 @@ function ruleset(protect: string[]) {
     "../analysis/counts",
     "../analysis/evidence",
     "../analysis/execution",
+    "../analysis/hook-setup",
     "../analysis/renames",
     "../analysis/rstest",
     "../analysis/suppressions",

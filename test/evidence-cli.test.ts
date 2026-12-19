@@ -163,8 +163,15 @@ test("an exact Git move reports once, still flags a changed test, and never read
     ["file-moved"],
   );
   assert.equal(report.blocking, 0);
-  assert.ok(scan({ repo, base, file: [subject] }).report.blocking);
+  const scoped = scan({ repo, base, file: [subject] }).report;
+  assert.equal(scoped.blocking, 0);
+  assert.deepEqual(scoped.files, [subject]);
+  assert.deepEqual(
+    scoped.counts.files.map((f) => f.path),
+    [subject],
+  );
   put("renamed.test.ts", source.replace("total()", "true"));
+  assert.ok(scan({ repo, base, file: [subject] }).report.blocking);
   assert.ok(scan({ repo, base, file }).report.blocking);
   assert.throws(() => scan({ repo, base }));
 });
