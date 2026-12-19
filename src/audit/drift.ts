@@ -95,7 +95,7 @@ function comparable(rows: Sample[], cut: number, half: number) {
 }
 
 // A difference of two rates carries rounding error. Without slack an exact
-// tie can land below a threshold that the method states as inclusive.
+// tie can land on the wrong side of a comparison that the method states as inclusive.
 const slack = 1e-9;
 
 // One factory per call. The two-sided weighted Hoeffding bound assumes
@@ -139,7 +139,8 @@ export function detectDrift(samples: Sample[], metrics: string[], factories: num
       const effect = Math.abs(delta);
       if (effect < 0.05 - slack || effect <= bound) continue;
       const prior = strongest.get(metric)?.shift;
-      if (prior && Math.abs(prior.delta) / prior.bound >= effect / bound) continue;
+      // Of equally strong cuts the earliest stands. A later one has to exceed it by more than rounding.
+      if (prior && Math.abs(prior.delta) / prior.bound >= effect / bound - slack) continue;
       // Test persistence at the strongest cut only. Trying weaker cuts after a
       // failed check could move a short spike across the midpoint.
       const sustained = [early, late].every(

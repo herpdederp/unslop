@@ -134,3 +134,14 @@ test("exact ties meet the inclusive size and persistence thresholds despite roun
     assert.equal(result.shifts[0]?.at, stamp(10000));
   }
 });
+
+test("an equally strong later cut cannot replace the first one through rounding", () => {
+  // The cuts at 40 and 60 show a change of exactly one third under the same bound.
+  // Only the first one persists in both halves of the later work.
+  const hit = (i: number) => (i >= 20 && i < 24) || (i >= 40 && i < 46) || (i >= 60 && i < 80);
+  for (const signals of [(i: number) => (hit(i) ? ["x"] : []), (i: number) => (hit(i) ? [] : ["x"])]) {
+    const result = detectDrift(sequence(100, signals), ["x"], 1);
+    assert.equal(result.status, "shift");
+    assert.equal(result.shifts[0]?.at, stamp(40));
+  }
+});
