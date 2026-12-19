@@ -235,3 +235,22 @@ test("a failed Git call is reported under the command's name, not under a leadin
   const options = ["-c", "core.abbrev=40", "--no-lazy-fetch"];
   assert.throws(() => git(repo, [...options, "cat-file", "-e", "missing"]), /git-cat-file-failed/);
 });
+
+test("a shallow clone that ends before the window is audited and names the commit it cannot see behind", (t) => {
+  // The committer times run backwards once, so the second landing is newer than the third.
+  const repo = repository(t, [day + 100, day + 300, day + 200, day + 400]);
+  const [root, third] = ["HEAD~3", "HEAD~1"].map((rev) => git(repo, ["rev-parse", rev]).toString().trim());
+  const read = () => history(repo, "HEAD", { from: day + 250, to: day + 400 });
+  const times = (rows: ReturnType<typeof read>["rows"]) => rows.map((row) => at(row.committedAt));
+  const whole = read();
+  assert.deepEqual(times(whole.rows), [day + 300, day + 400]);
+  assert.equal(whole.shallowBoundary, undefined);
+  // Cut below the third landing, which is older than the window. The second one is out of sight.
+  shallow(repo);
+  const cut = read();
+  assert.deepEqual(times(cut.rows), [day + 400]);
+  assert.equal(cut.shallowBoundary, third);
+  // A shallow file that names the root hides nothing.
+  writeFileSync(join(repo, ".git", "shallow"), root + "\n");
+  assert.deepEqual(read(), whole);
+});

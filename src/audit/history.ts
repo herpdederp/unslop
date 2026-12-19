@@ -116,6 +116,7 @@ export function history(
       .toString()
       .trim(),
   );
+  let shallowBoundary: string | undefined;
   if (run("rev-parse", "--is-shallow-repository").toString().trim() === "true") {
     // rev-list prints the committer time that the window filter compares. It
     // reads the commit object itself, so a declared encoding, a signature or a
@@ -125,10 +126,14 @@ export function history(
       .trim()
       .split(" ");
     const boundary = gitSha.parse(end);
-    // An unreadable time compares false and counts as inside the window.
-    if (!(Number(time) < window.from)) {
-      const header = run("cat-file", "commit", boundary).toString().split("\n\n", 1)[0]!;
-      requireThat(!/^parent /m.test(header), "shallow-audit-window-fetch-more-history");
+    const header = run("cat-file", "commit", boundary).toString().split("\n\n", 1)[0]!;
+    // A root ends the history. A commit whose parents are missing ends only this clone of it.
+    if (/^parent /m.test(header)) {
+      // An unreadable time compares false and counts as inside the window.
+      requireThat(Number(time) < window.from, "shallow-audit-window-fetch-more-history");
+      // Committer times can run backwards, so a landing behind an older
+      // boundary can still belong to the window. Report where sight ends.
+      shallowBoundary = boundary;
     }
   }
   // Repository settings under trailer.<alias>.* rename and re-match the keys
@@ -179,7 +184,7 @@ export function history(
     window,
     attribution,
   );
-  return { tip, rows };
+  return { tip, rows, shallowBoundary };
 }
 
 // Compare the actual bounding trees. A timestamp filter can select two

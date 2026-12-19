@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { runInNewContext } from "node:vm";
@@ -248,8 +248,8 @@ class Stub {
   addEventListener() {}
 }
 
-// Choose an option value in the report's Group filter and count the commits it lists.
-function groupFilter(html: string) {
+// Run the report's script and return the elements it looked up, by ID.
+function render(html: string) {
   const [, data, script] = /id="report">(.*?)<\/script>\s*<script>(.*)<\/script>/s.exec(html) ?? [];
   // A browser preselects the first signal. The other filters start on an empty value.
   const nodes = new Map([["factoryMetric", new Stub("factoryMetric", "blocked")]]);
@@ -259,6 +259,12 @@ function groupFilter(html: string) {
   };
   document.getElementById("report")!.textContent = data!;
   runInNewContext(script!, { document });
+  return nodes;
+}
+
+// Choose an option value in the report's Group filter and count the commits it lists.
+function groupFilter(html: string) {
+  const nodes = render(html);
   return (value: string) => {
     const select = nodes.get("factory")!;
     select.value = value;
@@ -273,4 +279,39 @@ test("the HTML group filter keeps a factory named null apart from unassigned com
   assert.equal(listed("id:null"), 10);
   assert.equal(listed("none"), 150);
   assert.equal(listed(""), 160);
+});
+
+test("every report from a shallow clone names the commit that ends its view of the history", (t) => {
+  const repo = repository(t);
+  const boundary = git(repo, ["rev-parse", "HEAD~10"]).toString().trim();
+  writeFileSync(join(repo, ".git", "shallow"), boundary + "\n");
+  const recent = { from: window.to - 9, to: window.to };
+  const note = new RegExp("Shallow clone\\. History ends at " + boundary.slice(0, 12) + "\\.");
+  const report = audit(repo, "HEAD", recent);
+  assert.equal(report.commits.length, 10);
+  assert.equal(report.shallowBoundary, boundary);
+  assert.match(render(htmlReport(report)).get("shallow")!.textContent, note);
+  const run = (...args: string[]) =>
+    spawnSync(
+      process.execPath,
+      [
+        "dist/src/cli.js",
+        "audit",
+        "--repo",
+        repo,
+        "--from",
+        iso(recent.from),
+        "--to",
+        iso(recent.to),
+        ...args,
+      ],
+      { encoding: "utf8", windowsHide: true },
+    );
+  assert.match(run().stdout, note);
+  assert.match(run("--attribution-only").stdout, note);
+  assert.equal(JSON.parse(run("--attribution-only", "--json").stdout).shallowBoundary, boundary);
+  rmSync(join(repo, ".git", "shallow"));
+  const whole = audit(repo, "HEAD", recent);
+  assert.ok(!Object.hasOwn(whole, "shallowBoundary"));
+  assert.ok(!render(htmlReport(whole)).has("shallow"));
 });
