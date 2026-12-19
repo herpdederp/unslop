@@ -14,7 +14,7 @@ node dist/src/evidence-cli.js --repo /path/to/project --base HEAD
 node dist/src/evidence-cli.js --repo /path/to/project --base HEAD --file src/math.test.ts
 ~~~
 
-JSON goes to stdout and guidance goes to stderr. Exit 1 means at least one blocking finding still needs a fix or a reason. This local check has no merge authority. The guide covers declarations, private review logs, and [optional Claude Code hooks](examples/claude-evidence-hooks.json).
+JSON goes to stdout and guidance goes to stderr. Exit 1 means at least one blocking finding still needs a fix or a reason. This local check has no merge authority. The guide covers declarations, private review logs, and [optional hooks for Claude Code, Codex and GitHub Copilot](docs/evidence.md#optional-agent-hooks).
 
 ## Audit committed changes
 

@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "hooks": {
+    "postToolUse": [
+      {
+        "type": "command",
+        "matcher": "create|edit|str_replace_editor|apply_patch",
+        "command": "node \"/absolute/path/to/unslop/dist/src/evidence-hook.js\"",
+        "timeoutSec": 30
+      }
+    ],
+    "agentStop": [
+      {
+        "type": "command",
+        "command": "node \"/absolute/path/to/unslop/dist/src/evidence-hook.js\"",
+        "timeoutSec": 960
+      }
+    ]
+  }
+}

@@ -70,12 +70,27 @@ node dist/src/evidence-cli.js judge --log /private/evidence.jsonl --id REVIEW_ID
 
 Use the pending record's `id` for judging. Its `edit` links back to the checker finding. Mark `right` when the reported change is real and merits attention, `wrong` when the finding misreads the change or adds no useful signal. Leave uncertain cases pending. A declaration never supplies a verdict. Review the diff while it is available. The append-only log keeps hashes, relative paths, locations, categories and timestamps. It omits source text, test titles and declaration reasons. Notes are stored verbatim, so keep them free of code or secrets. Log collection pauses at 50 judgments. Existing pending observations can still be reviewed.
 
-## Optional Claude Code hooks
+## Optional agent hooks
 
-[The example settings](../examples/claude-evidence-hooks.json) are inert. They do not install themselves. For an approved, trusted project, replace the example absolute path in both commands with the built `dist/src/evidence-hook.js` in a trusted Unslop checkout. Use forward slashes in Windows paths. Keep them scoped to that project. The finish hook executes the project's installed tooling and scripts with the user's permissions.
+One command, the built `dist/src/evidence-hook.js`, serves [Claude Code](https://code.claude.com/docs/en/hooks), [Codex](https://learn.chatgpt.com/docs/hooks) and [GitHub Copilot](https://docs.github.com/en/copilot/reference/hooks-reference). It recognizes the event each agent sends and replies in that agent's format. The example settings are inert. They do not install themselves.
+
+| Agent | Example | File in the project |
+| --- | --- | --- |
+| Claude Code | [claude-evidence-hooks.json](../examples/claude-evidence-hooks.json) | `.claude/settings.local.json` |
+| Codex | [codex-evidence-hooks.json](../examples/codex-evidence-hooks.json) | `.codex/hooks.json`. Codex skips both hooks until you approve them with `/hooks`. |
+| Copilot CLI and VS Code | [copilot-evidence-hooks.json](../examples/copilot-evidence-hooks.json) | `.github/hooks/unslop.json`, or only its `hooks` member in `.github/copilot/settings.local.json` |
+
+For an approved, trusted project, replace the example absolute path in both commands with the built `dist/src/evidence-hook.js` in a trusted Unslop checkout. Use forward slashes in Windows paths. Keep them scoped to that project. The finish hook executes the project's installed tooling and scripts with the user's permissions.
+
+Each file names a path on your machine, so keep it out of commits. The checker also protects `.claude`, `.codex` and `.github`. It reports a settings file added after the base as a blocking change unless Git ignores the file. Listing the file in `.git/info/exclude` covers both.
+
+Copilot also runs the hooks in the project's `.claude/settings.json` and `.claude/settings.local.json`. Add the Copilot file only when those hold no Unslop command. With both, every check runs twice.
 
 Set `UNSLOP_BASE` to the task's starting revision before launching the agent. The default is `HEAD`. Optional `UNSLOP_DECLARATIONS` and `UNSLOP_LOG` point to absolute external files. `UNSLOP_TASK` distinguishes tasks in that log.
 
-- `PostToolUse` handles `Edit`, `Write` and `MultiEdit`. Only the edited file is checked. The hook gives feedback after the write. It cannot undo an edit.
-- `Stop` checks every change against the base, including work done through shell commands. When files changed, it also runs `npm run lint`, the project's installed TypeScript CLI with `--noEmit --incremental false`, and [Vitest](https://vitest.dev/guide/cli) with `run --changed <resolved-base>`. The direct local binaries avoid downloads. A deletion or a change to the package manifest, npm lockfile, Vite, Vitest or TypeScript config selects the full suite. Each product check has a five-minute limit.
-- A blocker or failed project check asks the agent to continue once. A repeated stop checks again and surfaces remaining problems to the user without creating a loop. This follows [Claude Code's hook response contract](https://code.claude.com/docs/en/hooks). Hooks provide local feedback and do not enforce a merge policy.
+- The edit hook is `PostToolUse`, or `postToolUse` in Copilot. It handles `Edit`, `Write` and `MultiEdit` in Claude Code, `apply_patch` in Codex, and `create`, `edit`, `str_replace_editor` and `apply_patch` in Copilot. Only the edited files are checked. A patch can name several. The hook gives feedback after the write. It cannot undo an edit.
+- The finish hook is `Stop`, or `agentStop` in Copilot. It checks every change against the base, including work done through shell commands. When files changed, it also runs `npm run lint`, the project's installed TypeScript CLI with `--noEmit --incremental false`, and [Vitest](https://vitest.dev/guide/cli) with `run --changed <resolved-base>`. The direct local binaries avoid downloads. A deletion or a change to the package manifest, npm lockfile, Vite, Vitest or TypeScript config selects the full suite. Each product check has a five-minute limit.
+- A blocker or failed project check asks the agent to continue once. A repeated stop checks again and surfaces remaining problems to the user without creating a loop. Hooks provide local feedback and do not enforce a merge policy.
+- Copilot has no blocking reply after an edit. The findings reach its model as context added to the tool result. At a repeated stop the command exits with code 2, which Copilot shows as a warning. Copilot stops a hook after 30 seconds by default, so keep the finish hook's `timeoutSec`.
+
+The Codex and Copilot replies follow those agents' published hook references. The tests replay the documented events. Neither agent has run these hooks in a live session yet. Copilot's cloud agent is unsupported, since its sandbox holds no Unslop checkout.

@@ -6,19 +6,74 @@ import { LineError } from "./core.js";
 import { explain } from "./evidence/check.js";
 import { scan } from "./evidence/scan.js";
 
+// Claude Code's file tools, the patch tool of Codex and Copilot, then Copilot's own.
+const editors = [
+  "Edit",
+  "Write",
+  "MultiEdit",
+  "apply_patch",
+  "create",
+  "edit",
+  "str_replace_editor",
+] as const;
+// Claude Code and Codex send these events as they are. Copilot stamps each event
+// and adds its own name for the tool result and the stop reason.
 const event = z.discriminatedUnion("hook_event_name", [
   z.object({
     hook_event_name: z.literal("PostToolUse"),
     cwd: z.string().min(1),
-    tool_name: z.enum(["Edit", "Write", "MultiEdit"]),
-    tool_input: z.object({ file_path: z.string().min(1) }),
+    tool_name: z.enum(editors),
+    tool_input: z.unknown().optional(),
+    tool_result: z.unknown().optional(),
+    timestamp: z.unknown().optional(),
   }),
   z.object({
     hook_event_name: z.literal("Stop"),
     cwd: z.string().min(1),
     stop_hook_active: z.boolean().optional(),
+    stop_reason: z.unknown().optional(),
+    timestamp: z.unknown().optional(),
   }),
 ]);
+
+// Copilot's own event names send camelCase fields and no event name. A tool
+// result marks the event after a tool. A stop reason marks the end of a turn.
+function named(input: unknown) {
+  if (!input || typeof input !== "object" || "hook_event_name" in input) return input;
+  const { toolName, toolArgs, toolResult, stopReason, ...rest } = input as Record<string, unknown>;
+  const name = toolResult !== undefined ? "PostToolUse" : stopReason !== undefined ? "Stop" : undefined;
+  return {
+    ...rest,
+    hook_event_name: name,
+    tool_name: toolName,
+    tool_input: toolArgs,
+    tool_result: toolResult,
+    stop_reason: stopReason,
+  };
+}
+
+// Claude Code names the edited file and Copilot calls it `path`. Codex, and
+// Copilot for apply_patch, send the patch, whose file headers name the paths.
+// Copilot can deliver the arguments as JSON text. Arguments in any other form
+// name no file, and the caller then compares every change.
+function edited(input: unknown) {
+  let args = input;
+  if (typeof input === "string") {
+    try {
+      args = JSON.parse(input);
+    } catch {
+      args = input;
+    }
+  }
+  const fields: Record<string, unknown> = args && typeof args === "object" ? { ...args } : { patch: input };
+  const text = (value: unknown) => (typeof value === "string" ? value : "");
+  const path = text(fields.file_path) || text(fields.path);
+  if (path) return [path];
+  const header = /^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+)$/gm;
+  return Object.values(fields).flatMap((value) =>
+    [...text(value).matchAll(header)].map((m) => m[1]!.trim()),
+  );
+}
 
 type Check = { name: string; program: string; args: string[] };
 function run(root: string, step: Check) {
@@ -60,11 +115,16 @@ function checks(root: string, base: string, full: boolean): Check[] {
 }
 
 export function handleHook(input: unknown, env = process.env, execute = run) {
-  const e = event.parse(input);
+  const e = event.parse(named(input));
   const stopping = e.hook_event_name === "Stop";
+  const copilot = e.timestamp !== undefined && (stopping ? e.stop_reason : e.tool_result) !== undefined;
   const respond = (message: string, blocking: boolean) => {
     if (!message) return {};
+    // Copilot cannot block after an edit. It appends this context to the result.
+    if (copilot && !stopping) return { additionalContext: message };
     if (blocking && !(stopping && e.stop_hook_active)) return { decision: "block", reason: message };
+    // Copilot reads no message for the user. It shows stderr after exit code 2.
+    if (copilot) return { warning: message };
     if (stopping) return { systemMessage: message };
     return { hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: message } };
   };
@@ -72,7 +132,7 @@ export function handleHook(input: unknown, env = process.env, execute = run) {
     const { root, report, changes } = scan({
       repo: e.cwd,
       base: env.UNSLOP_BASE || "HEAD",
-      file: stopping ? undefined : [resolve(e.cwd, e.tool_input.file_path)],
+      file: stopping ? undefined : edited(e.tool_input).map((path) => resolve(e.cwd, path)),
       declarations: env.UNSLOP_DECLARATIONS,
       log: env.UNSLOP_LOG,
       task: env.UNSLOP_TASK,
@@ -107,7 +167,11 @@ export function handleHook(input: unknown, env = process.env, execute = run) {
 
 if (import.meta.main) {
   try {
-    console.log(JSON.stringify(handleHook(JSON.parse(readFileSync(0, "utf8")))));
+    const reply = handleHook(JSON.parse(readFileSync(0, "utf8")));
+    if ("warning" in reply) {
+      console.error(reply.warning);
+      process.exitCode = 2;
+    } else console.log(JSON.stringify(reply));
   } catch {
     console.error("Invalid hook input. Check the event and command configuration.");
     process.exitCode = 2;

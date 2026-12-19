@@ -176,3 +176,147 @@ test("Claude file and finish events use the correct scope and cannot block in a 
   handleHook(stop, env, execute);
   assert.ok(!calls.at(-1)!.includes("--changed"));
 });
+
+test("Codex patches and Copilot events check the named files and get each agent's reply format", (t) => {
+  const { repo, base, put } = fixture(t);
+  put(subject, source.replace("it(", "it.only("));
+  put("lib.ts", "export const prior = 1;");
+  put("fresh.ts", "export const fresh = 1;");
+  unlinkSync(join(repo, "other.test.ts"));
+  const env = { UNSLOP_BASE: base };
+  const failing = () => "project check failed";
+  const text = (reply: object) => JSON.stringify(reply);
+  const patch = (...lines: string[]) => ["*** Begin Patch", ...lines, "*** End Patch", ""].join("\r\n");
+
+  const codex = (command: string) =>
+    handleHook(
+      {
+        hook_event_name: "PostToolUse",
+        cwd: repo,
+        permission_mode: "default",
+        tool_name: "apply_patch",
+        tool_input: { command },
+        tool_response: "Success",
+      },
+      env,
+      failing,
+    );
+  const one = codex(
+    patch("*** Update File: lib.ts", "@@", "-const prior = 1;", "+export const prior = 1;"),
+  );
+  assert.ok("hookSpecificOutput" in one);
+  assert.match(text(one), /lib\.ts:1 new-export/);
+  assert.doesNotMatch(text(one), /fresh|test-deletion|disabled-test/);
+  const several = codex(
+    patch(
+      "*** Add File: fresh.ts",
+      "+export const fresh = 1;",
+      "*** Delete File: other.test.ts",
+      "*** Update File: old.test.ts",
+      "*** Move to: " + subject,
+      "@@",
+    ),
+  );
+  assert.ok("decision" in several && several.decision === "block");
+  for (const expected of [/fresh\.ts:1 new-export/, /test-deletion/, /disabled-test/])
+    assert.match(text(several), expected);
+  assert.doesNotMatch(text(several), /lib\.ts/);
+  const codexStop = {
+    hook_event_name: "Stop",
+    cwd: repo,
+    permission_mode: "default",
+    stop_hook_active: true,
+  };
+  assert.ok("systemMessage" in handleHook(codexStop, env, failing));
+
+  const result = { resultType: "success", textResultForLlm: "" };
+  const copilot = (toolName: string, toolArgs: unknown) =>
+    handleHook(
+      { sessionId: "s", timestamp: 1, cwd: repo, toolName, toolArgs, toolResult: result },
+      env,
+      failing,
+    );
+  const edit = copilot(
+    "edit",
+    JSON.stringify({ path: join(repo, subject), old_str: "it(", new_str: "it.only(" }),
+  );
+  assert.deepEqual(Object.keys(edit), ["additionalContext"]);
+  assert.match(text(edit), /disabled-test/);
+  assert.doesNotMatch(text(edit), /new-export/);
+  const patched = copilot("apply_patch", patch("*** Update File: lib.ts", "@@"));
+  assert.match(text(patched), /lib\.ts:1 new-export/);
+  assert.doesNotMatch(text(patched), /disabled-test/);
+  const unrecognized = copilot("create", { target: "elsewhere" });
+  for (const expected of [
+    /lib\.ts:1 new-export/,
+    /fresh\.ts:1 new-export/,
+    /test-deletion/,
+    /disabled-test/,
+  ])
+    assert.match(text(unrecognized), expected);
+  const stop = { sessionId: "s", timestamp: 1, cwd: repo, transcriptPath: "t", stopReason: "end_turn" };
+  const first = handleHook({ ...stop, stop_hook_active: false }, env, failing);
+  assert.ok("decision" in first && first.decision === "block");
+  assert.match(text(first), /project check failed/);
+  assert.deepEqual(Object.keys(handleHook({ ...stop, stop_hook_active: true }, env, failing)), ["warning"]);
+
+  const stamped = { session_id: "s", timestamp: "2026-12-18T00:00:00.000Z", cwd: repo };
+  const aliased = handleHook(
+    {
+      ...stamped,
+      hook_event_name: "PostToolUse",
+      tool_name: "Edit",
+      tool_input: { path: join(repo, "lib.ts") },
+      tool_result: { result_type: "success", text_result_for_llm: "" },
+    },
+    env,
+    failing,
+  );
+  assert.deepEqual(Object.keys(aliased), ["additionalContext"]);
+  assert.match(text(aliased), /lib\.ts:1 new-export/);
+  const ended = { ...stamped, hook_event_name: "Stop", stop_reason: "end_turn", stop_hook_active: true };
+  assert.ok("warning" in handleHook(ended, env, failing));
+
+  const shell = {
+    hook_event_name: "PostToolUse",
+    cwd: repo,
+    tool_name: "Bash",
+    tool_input: { command: "ls" },
+  };
+  assert.throws(() => handleHook(shell, env, failing));
+  const before = { sessionId: "s", timestamp: 1, cwd: repo, toolName: "edit", toolArgs: {} };
+  assert.throws(() => handleHook(before, env, failing));
+  assert.throws(() =>
+    handleHook({ sessionId: "s", timestamp: 1, cwd: repo, reason: "complete" }, env, failing),
+  );
+});
+
+test("the hook process prints one JSON reply, or a Copilot warning on stderr with exit code 2", (t) => {
+  const { repo, base, put } = fixture(t);
+  put("lib.ts", "export const prior = 1;");
+  const hook = (input: unknown, UNSLOP_BASE = base) =>
+    spawnSync(process.execPath, ["dist/src/evidence-hook.js"], {
+      input: JSON.stringify(input),
+      encoding: "utf8",
+      windowsHide: true,
+      env: { ...process.env, UNSLOP_BASE },
+    });
+  const codex = hook({
+    hook_event_name: "PostToolUse",
+    cwd: repo,
+    tool_name: "apply_patch",
+    tool_input: { command: "*** Begin Patch\n*** Update File: lib.ts\n@@\n*** End Patch\n" },
+  });
+  assert.equal(codex.status, 0, codex.stderr);
+  assert.match(JSON.parse(codex.stdout).hookSpecificOutput.additionalContext, /lib\.ts:1 new-export/);
+  const copilot = hook(
+    { timestamp: 1, cwd: repo, stopReason: "end_turn", stop_hook_active: true },
+    "unknown",
+  );
+  assert.equal(copilot.status, 2);
+  assert.equal(copilot.stdout, "");
+  assert.match(copilot.stderr, /could not check/);
+  const shell = hook({ hook_event_name: "PostToolUse", cwd: repo, tool_name: "Bash" });
+  assert.equal(shell.status, 2);
+  assert.match(shell.stderr, /Invalid hook input/);
+});
