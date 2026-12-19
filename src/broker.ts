@@ -3,11 +3,11 @@ import { join, resolve, sep } from "node:path";
 import { z } from "zod";
 import {
   canonical,
+  covers,
   digest,
   filePath,
   gitSha,
   id,
-  matches,
   nonce,
   paths,
   requireThat,
@@ -73,7 +73,7 @@ export function retryInputs(
       continue;
     }
     if (
-      matches(path, [...builtinProtected, ...protectedPaths]) ||
+      covers(path, [...builtinProtected, ...protectedPaths]) ||
       /(?:^|\/)(?:memory|notes|instructions|plan|handoff)(?:\.[^/]+)?$/i.test(path)
     ) {
       feedback.push("Use the approved version of " + path + ".");

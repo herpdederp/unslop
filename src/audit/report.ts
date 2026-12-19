@@ -191,10 +191,46 @@ export function audit(
         opened.set(path, list);
       }
     }
+    // A protected pattern reads only the path, so it still applies to a change
+    // whose content was skipped. Give both sides a stand-in that parses
+    // anywhere and keep only that rule's answer. Any review note would
+    // describe the stand-in, so leave it out.
+    const unread = row.skipped.map(({ path }) => ({
+      path,
+      before: "{}",
+      after: JSON.stringify({ skipped: commit }),
+    }));
+    const guarded = new Set<string>();
+    for (const item of checkEvidence(unread, [], false, protect).findings) {
+      const { id, kind, path, line, side, output, area, severity, instruction } = item;
+      if (kind !== "protected") continue;
+      guarded.add(path);
+      findings.push({
+        id,
+        kind,
+        path,
+        line,
+        side,
+        output,
+        review: undefined,
+        area,
+        severity,
+        instruction,
+        status: "outstanding",
+      });
+    }
     for (const { path } of row.skipped) {
-      for (const { open } of pending.get(path) ?? [])
-        for (const { finding } of open) finding.status = "unknown";
-      pending.delete(path);
+      // Nothing that depends on content can be followed through a skipped
+      // version. A finding on a protected path stays open either way.
+      const stays = ({ finding }: Open) => guarded.has(path) && finding.kind === "protected";
+      const kept: Baseline[] = [];
+      for (const base of pending.get(path) ?? []) {
+        for (const item of base.open) if (!stays(item)) item.finding.status = "unknown";
+        base.open = base.open.filter(stays);
+        if (base.open.length) kept.push(base);
+      }
+      if (kept.length && last.get(path) !== commit) pending.set(path, kept);
+      else pending.delete(path);
     }
     const transfers = new Map<string, Baseline[]>();
     for (const { path, before, after } of changes) {

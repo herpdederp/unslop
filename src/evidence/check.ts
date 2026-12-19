@@ -17,12 +17,14 @@ import {
 import { packageDependencies } from "../analysis/surface.js";
 import { exportNames, isSource, isTest, parseSource } from "../analysis/syntax.js";
 
-// Match the repository-relative, forward-slash paths supplied by Git.
+// Match the repository-relative, forward-slash paths supplied by Git. Refuse a
+// pattern that cannot match one, or that still carries the quotes or spaces a
+// shell left on it, instead of reporting that nothing protected changed.
 export const protectGlobs = z.array(
   z
     .string()
-    .regex(/\S/)
-    .refine((glob) => !/[\0\r\n\\]|^\/|^[a-z]:|(?:^|\/)\.{1,2}(?:\/|$)/i.test(glob)),
+    .regex(/^\S(?:.*\S)?$/s)
+    .refine((glob) => !/[\0\r\n\\]|^\/|^[a-z]:|(?:^|\/)\.{1,2}(?:\/|$)|^['"]|['"]$|\/$|\/\//i.test(glob)),
 );
 
 const blocking = {

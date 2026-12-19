@@ -1,5 +1,6 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual, verify } from "node:crypto";
 import { posix } from "node:path";
+import { minimatch } from "minimatch";
 import { z } from "zod";
 
 export const DAY = 86_400_000;
@@ -106,6 +107,21 @@ export function validTree(tree: Tree) {
 }
 export function matches(path: string, patterns: string[]) {
   return patterns.some((pattern) => posix.matchesGlob(path, pattern));
+}
+// Node's matcher lets no wildcard match a name that starts with a dot and
+// folds letter case on Windows and macOS. A protected pattern must cover hidden
+// files and give the same answer on every platform.
+const exact = {
+  dot: true,
+  nocase: false,
+  platform: "linux",
+  nonegate: true,
+  nocomment: true,
+  windowsPathsNoEscape: true,
+  optimizationLevel: 2,
+} as const;
+export function covers(path: string, patterns: string[]) {
+  return patterns.some((pattern) => minimatch(path, pattern, exact));
 }
 export function draw(key: string, domain: string) {
   return Number.parseInt(mac(key, domain).slice(0, 13), 16) / 2 ** 52;

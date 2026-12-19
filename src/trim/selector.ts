@@ -3,6 +3,7 @@ import { posix } from "node:path";
 import { z } from "zod";
 import {
   DAY,
+  covers,
   deletionClasses,
   digest,
   distinct,
@@ -222,7 +223,7 @@ function transform(b: Base, p: Selection) {
     const { path, kind, name } = t,
       body = tree[path]!;
     requireThat(
-      allowed[p.kind].includes(kind) && !matches(path, [...builtinProtected, ...policy.risk.protected]),
+      allowed[p.kind].includes(kind) && !covers(path, [...builtinProtected, ...policy.risk.protected]),
       "not-allowed",
     );
     requireThat(!exclusion(map, full, name ? [name, path + "#" + name] : []), "excluded");

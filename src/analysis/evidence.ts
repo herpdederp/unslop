@@ -1,5 +1,5 @@
 import ts from "typescript";
-import { digest, distinct, matches, reason, requireThat, unique } from "../core.js";
+import { covers, digest, distinct, reason, requireThat, unique } from "../core.js";
 import { builtinProtected, type RiskMap, type Spec } from "../policy.js";
 import { assertion, literalSubject, tightened, widened, type Assertion } from "./assertions.js";
 import {
@@ -800,7 +800,7 @@ export function evidence(
   const edits: Edit[] = [...pair.notes];
   if (before === after) return { edits, warnings: [] as string[] };
   const file = (kind: string) => edits.push({ kind, path, output: "<file>", before, after });
-  if (matches(path, [...builtinProtected, ...map.protected])) file("protected");
+  if (covers(path, [...builtinProtected, ...map.protected])) file("protected");
   if (snapshotFile(path, map)) {
     const a = namedSnapshots(before ?? ""),
       b = namedSnapshots(after ?? "");

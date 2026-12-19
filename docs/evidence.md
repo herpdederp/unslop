@@ -26,7 +26,7 @@ node /opt/unslop/dist/src/evidence-cli.js --repo /work/candidate --base "$TASK_B
   --protect 'pipeline/**' --protect '**/{prompts,scenarios}/**' --json
 ~~~
 
-Supply each `--protect GLOB` from the trusted caller. Never load the list from the target repository. Quote patterns to keep the shell from expanding them. Use repository-relative paths with forward slashes, without `./` or `..` components. Globs match case-sensitively. Name hidden directories explicitly, for example `.factory/**`. The [audit command](audit.md) accepts the same flags.
+Supply each `--protect GLOB` from the trusted caller. Never load the list from the target repository. Quote patterns to keep the shell from expanding them. In `cmd.exe` and npm scripts on Windows use double quotes, because single quotes there reach the program as part of the pattern. Use repository-relative paths with forward slashes, without `./` or `..` components, empty components, a trailing `/`, or a space or quote at either end. A pattern that breaks these rules is rejected as invalid input instead of matching nothing. Letter case must match exactly on every platform. Wildcards also match names that begin with a dot, so `pipeline/**` covers `pipeline/.env`. The [audit command](audit.md) accepts the same flags.
 
 Each matching path with changed content gets one blocking `protected` finding, even when patterns overlap. Built-in protections still apply. The working-tree scan ignores file mode changes and normalizes CRLF to LF, so changes to those alone produce no finding.
 
