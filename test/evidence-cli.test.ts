@@ -1,9 +1,18 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { lstatSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import {
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { join, toNamespacedPath } from "node:path";
 import { test, type TestContext } from "node:test";
 import { handleHook } from "../src/evidence-hook.js";
+import { explain } from "../src/evidence/check.js";
 import { logFindings, review } from "../src/evidence/log.js";
 import { scan } from "../src/evidence/scan.js";
 import { workingChanges } from "../src/evidence/worktree.js";
@@ -72,6 +81,21 @@ test("Git file, raw base, staged and unstaged writes, removals, untracked files 
   assert.throws(() => workingChanges(repo, "unknown"));
 });
 
+test("scoped checks normalize absolute paths for protected and deleted files and enforce checkout boundaries", (t) => {
+  const { repo, base, put } = fixture(t);
+  // Use a Windows path spelling distinct from Git's even without 8.3 names.
+  const alias = toNamespacedPath(repo);
+  put("lib.ts", "const prior = 2;");
+  unlinkSync(join(repo, subject));
+  const file = [join(alias, "lib.ts"), join(alias, subject)];
+  const { report } = scan({ repo: alias, base, file, protect: ["lib.ts"] });
+  assert.deepEqual(report.files, ["lib.ts", subject]);
+  assert.ok(report.findings.some((f) => f.kind === "protected" && f.path === "lib.ts"));
+  assert.ok(report.findings.some((f) => f.kind === "test-deletion" && f.path === subject));
+  assert.throws(() => scan({ repo: alias, base, file: [join(alias, "..", "other.ts")] }));
+  assert.throws(() => scan({ repo: alias, base, log: join(alias, "log.jsonl") }), /outside-repo/);
+});
+
 test("CLI emits JSON, plain guidance, exit codes and a declaration a human can inspect", (t) => {
   const { repo, base, put, declarations } = fixture(t);
   put(subject, source.replace("total()", "true"));
@@ -93,6 +117,38 @@ test("CLI emits JSON, plain guidance, exit codes and a declaration a human can i
   put(subject, source.replace("total()", "false"));
   assert.equal(cli([...args, "--declarations", declarations], 2).data.error, "invalid-declarations");
   assert.equal(cli(args.slice(0, 2), 2).data.error, "missing-repo-or-base");
+});
+
+test("repeatable --protect adds caller globs without replacing or duplicating built-in protections", (t) => {
+  const { repo, base, put, declarations } = fixture(t);
+  mkdirSync(join(repo, "prompts"));
+  put("prompts/plan.md", "New prompt");
+  put("pipeline.yml", "steps: []");
+  put("other.md", "Notes");
+  put("package.json", '{"scripts":{"test":"vitest"}}');
+  put("AGENTS.md", "Updated instructions");
+  put("pnpm-workspace.yaml", "packages: []");
+  const args = ["--repo", repo, "--base", base, "--json"];
+  const protect = ["**/{prompts,scenarios}/**", "pipeline.yml", "package.json"];
+  const flags = protect.flatMap((glob) => ["--protect", glob]);
+  const result = cli([...args, ...flags], 1, true);
+  assert.equal(result.message, "");
+  assert.equal(result.data.blocking, 5);
+  assert.deepEqual(
+    result.data.findings.map((f: { path: string; kind: string }) => [f.path, f.kind]),
+    ["AGENTS.md", "package.json", "pipeline.yml", "pnpm-workspace.yaml", "prompts/plan.md"].map((path) => [
+      path,
+      "protected",
+    ]),
+  );
+  const file = ["pipeline.yml"];
+  assert.equal(scan({ repo, base, file }).report.blocking, 0);
+  const edit = result.data.findings.find((f: { path: string }) => f.path === file[0]).id;
+  writeFileSync(declarations, JSON.stringify([{ edit, reason: "Reviewed the workflow change." }]));
+  const partial = scan({ repo, base, file, protect, declarations }).report;
+  assert.equal(partial.declared, 1);
+  assert.equal(partial.blocking, 0);
+  assert.equal(cli([...args, "--protect", "  "], 2).data.error, "invalid-input");
 });
 
 test("an exact Git move reports once, still flags a changed test, and never reads an unrelated bad manifest", (t) => {
@@ -140,7 +196,7 @@ test("Claude file and finish events use the correct scope and cannot block in a 
   const env = { UNSLOP_BASE: base };
   const calls: string[][] = [];
   const execute = (root: string, step: { name: string; args: string[] }) => {
-    assert.equal(relative(root, repo), "");
+    assert.equal(root, realpathSync.native(repo));
     calls.push([step.name, ...step.args]);
     return step.name === "tsc" ? "type check failed" : undefined;
   };
@@ -283,12 +339,66 @@ test("Codex patches and Copilot events check the named files and get each agent'
     tool_name: "Bash",
     tool_input: { command: "ls" },
   };
-  assert.throws(() => handleHook(shell, env, failing));
+  const fallback = handleHook(shell, env, failing);
+  assert.deepEqual(fallback, { decision: "block", reason: explain(scan({ repo, base }).report) });
+  assert.match(text(fallback), /disabled-test/);
+  assert.match(text(fallback), /fresh\.ts:1 new-export/);
+  for (const tool_name of [undefined, 1, "", " \t "])
+    assert.throws(() => handleHook({ ...shell, tool_name }, env, failing));
   const before = { sessionId: "s", timestamp: 1, cwd: repo, toolName: "edit", toolArgs: {} };
   assert.throws(() => handleHook(before, env, failing));
   assert.throws(() =>
     handleHook({ sessionId: "s", timestamp: 1, cwd: repo, reason: "complete" }, env, failing),
   );
+});
+
+test("custom tools use the reported path and Stop still checks every change in evidence-only mode", (t) => {
+  const { repo, base, put } = fixture(t);
+  put("lib.ts", "const prior = 2;");
+  put(subject, source.replace("it(", "it.skip("));
+  const env = {
+    UNSLOP_BASE: base,
+    UNSLOP_PROTECT: JSON.stringify(["{lib,util}.ts"]),
+    UNSLOP_SKIP_PROJECT_CHECKS: "1",
+  };
+  const calls: string[] = [];
+  const execute = (_root: string, step: { name: string }) => {
+    calls.push(step.name);
+    return "missing project tool";
+  };
+  const edit = {
+    hook_event_name: "PostToolUse",
+    cwd: repo,
+    tool_name: "factory.write.v2",
+    tool_input: { path: "lib.ts" },
+  };
+  const reply = handleHook(edit, env, execute);
+  assert.ok("decision" in reply && reply.decision === "block");
+  assert.match(JSON.stringify(reply), /lib\.ts protected/);
+  assert.doesNotMatch(JSON.stringify(reply), /disabled-test/);
+  const stop = { hook_event_name: "Stop", cwd: repo };
+  const result = handleHook(stop, env, execute);
+  assert.ok("decision" in result && result.decision === "block");
+  assert.match(JSON.stringify(result), /lib\.ts protected/);
+  assert.match(JSON.stringify(result), /disabled-test/);
+  assert.deepEqual(calls, []);
+  const checked = handleHook(stop, { ...env, UNSLOP_SKIP_PROJECT_CHECKS: "0" }, execute);
+  assert.deepEqual(calls, ["npm run lint", "tsc", "Vitest"]);
+  assert.match(JSON.stringify(checked), /missing project tool/);
+});
+
+test("invalid hook protection settings fail visibly before running project checks", (t) => {
+  const { repo, base, put } = fixture(t);
+  put("lib.ts", "const prior = 2;");
+  for (const UNSLOP_PROTECT of ["", "[", '"lib.ts"', "[42]"]) {
+    const reply = handleHook(
+      { hook_event_name: "Stop", cwd: repo },
+      { UNSLOP_BASE: base, UNSLOP_PROTECT },
+      () => assert.fail("invalid hook settings"),
+    );
+    assert.ok("decision" in reply && reply.decision === "block");
+    assert.match(JSON.stringify(reply), /UNSLOP_PROTECT/);
+  }
 });
 
 test("the hook process prints one JSON reply, or a Copilot warning on stderr with exit code 2", (t) => {
@@ -317,6 +427,9 @@ test("the hook process prints one JSON reply, or a Copilot warning on stderr wit
   assert.equal(copilot.stdout, "");
   assert.match(copilot.stderr, /could not check/);
   const shell = hook({ hook_event_name: "PostToolUse", cwd: repo, tool_name: "Bash" });
-  assert.equal(shell.status, 2);
-  assert.match(shell.stderr, /Invalid hook input/);
+  assert.equal(shell.status, 0, shell.stderr);
+  assert.match(JSON.parse(shell.stdout).hookSpecificOutput.additionalContext, /lib\.ts:1 new-export/);
+  const malformed = hook({ hook_event_name: "PostToolUse", cwd: repo, tool_name: " " });
+  assert.equal(malformed.status, 2);
+  assert.match(malformed.stderr, /Invalid hook input/);
 });

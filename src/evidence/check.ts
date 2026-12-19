@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { digest, requireThat } from "../core.js";
 import {
   editAnchor,
@@ -11,6 +12,14 @@ import {
 } from "../analysis/evidence.js";
 import { packageDependencies } from "../analysis/surface.js";
 import { exportNames, isSource, isTest, parseSource } from "../analysis/syntax.js";
+
+// Match the repository-relative, forward-slash paths supplied by Git.
+export const protectGlobs = z.array(
+  z
+    .string()
+    .regex(/\S/)
+    .refine((glob) => !/[\0\r\n\\]|^\/|^[a-z]:|(?:^|\/)\.{1,2}(?:\/|$)/i.test(glob)),
+);
 
 const blocking = {
   "test-deletion": "Restore the test or show where the same behavior is still covered.",
@@ -92,22 +101,35 @@ function extra({ path, before, after }: Change, edits: Edit[]) {
 
 // Local declarations acknowledge a finding for human review. They have no
 // authority in the line's protected-route and independent-approval decisions.
-export function checkEvidence(changes: Change[], declarations: Declared[] = [], partial = false) {
+export function checkEvidence(
+  changes: Change[],
+  declarations: Declared[] = [],
+  partial = false,
+  protect: string[] = [],
+) {
   const changed = changes.filter(({ before, after }) => before !== after);
   const results = evidenceBatch(changed, {
-    protected: ["**/.oxlintrc*", "**/oxlint.config.*", "**/pnpm-workspace.yaml", "**/vitest.*.config.*"],
+    protected: [
+      "**/.oxlintrc*",
+      "**/oxlint.config.*",
+      "**/pnpm-workspace.yaml",
+      "**/vitest.*.config.*",
+      ...protect,
+    ],
     snapshots: [],
   });
   const occurrences = new Map<string, number>();
   const findings = changed.flatMap((change) => {
     const { edits } = results.get(change.path)!;
     extra(change, edits);
-    return edits.map((edit) => {
+    return edits.flatMap((edit) => {
       const { path, output, line, side } = edit;
       const kind = edit.testData ? "test-file-write" : edit.kind;
       requireThat(Object.hasOwn(instructions, kind), "unclassified-evidence");
       const key = editId(edit),
         occurrence = occurrences.get(key) ?? 0;
+      // A protected path and a package.json script check can flag the same file edit.
+      if (kind === "protected" && occurrence) return [];
       occurrences.set(key, occurrence + 1);
       const id = occurrence ? digest([key, occurrence]) : key;
       const reason = declarations.find((item) => item.edit === id)?.reason;

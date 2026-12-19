@@ -24,7 +24,8 @@ function entry(root: string, path: string) {
 
 export function workingChanges(repo: string, revision: string, files: string[] = []) {
   requireThat(revision && !revision.startsWith("-") && !/[\0\r\n]/.test(revision), "invalid-base");
-  const [top, resolved] = git(resolve(repo), [
+  const cwd = resolve(repo);
+  const [top, resolved] = git(cwd, [
     ...local,
     "rev-parse",
     "--show-toplevel",
@@ -35,11 +36,20 @@ export function workingChanges(repo: string, revision: string, files: string[] =
     .toString()
     .trimEnd()
     .split(/\r?\n/);
-  const root = realpathSync(top!),
+  const root = realpathSync.native(top!),
     base = gitSha.parse(resolved);
+  // Git can expand a short Windows checkout path that the hook still uses.
+  // Resolve only the checkout directory. The file may be deleted, and entry()
+  // must still inspect every path component inside the tree for links.
+  const canonical = files.length ? realpathSync.native(cwd) : cwd;
   const selected = unique(
     files.map((file) => {
-      const path = filePath.parse(relative(root, resolve(root, file)).split(sep).join("/"));
+      const absolute = resolve(root, file);
+      const target =
+        absolute.startsWith(cwd + sep) && !absolute.startsWith(root + sep)
+          ? join(canonical, relative(cwd, absolute))
+          : absolute;
+      const path = filePath.parse(relative(root, target).split(sep).join("/"));
       entry(root, path);
       return path;
     }),

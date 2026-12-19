@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { z } from "zod";
 import { hash, reason } from "../core.js";
-import { checkEvidence } from "./check.js";
+import { checkEvidence, protectGlobs } from "./check.js";
 import { logFindings } from "./log.js";
 import { workingChanges } from "./worktree.js";
 
@@ -9,10 +9,12 @@ export function scan(options: {
   repo: string;
   base: string;
   file?: string[];
+  protect?: string[];
   declarations?: string;
   log?: string;
   task?: string;
 }) {
+  const protect = protectGlobs.parse(options.protect ?? []);
   const declarations =
     options.declarations === undefined
       ? []
@@ -20,7 +22,7 @@ export function scan(options: {
           .array(z.strictObject({ edit: hash, reason }))
           .parse(JSON.parse(readFileSync(options.declarations, "utf8")));
   const { root, base, changes } = workingChanges(options.repo, options.base, options.file);
-  const report = checkEvidence(changes, declarations, !!options.file?.length);
+  const report = checkEvidence(changes, declarations, !!options.file?.length, protect);
   const log = options.log ? logFindings(options.log, root, base, report, options.task) : undefined;
   return { root, changes, report: { base, ...report, log } };
 }

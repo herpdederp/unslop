@@ -75,8 +75,9 @@ const help = `Anti-slop line v0.4.9
   confirm-test --repo DIR --base SHA --policy FILE --input FILE
   inventory --repo DIR --base SHA --policy FILE [--input FLAGS] [--file EVIDENCE]
   diff --policy FILE --spec FILE --repo DIR --base SHA --head SHA
-  evidence --repo DIR --base REV [--file PATH ...]  local evidence only, see evidence --help
-  audit [--repo DIR] [--since 2d | --from DATE] [--to DATE] [--head REV] [--json | --html]
+  evidence --repo DIR --base REV [--file PATH ...] [--protect GLOB ...]  see evidence --help
+  audit [--repo DIR] [--since 2d | --from DATE] [--to DATE] [--head REV] [--protect GLOB ...] [--json | --html]
+        [--factories] [--factory-map FILE] [--compare-from DATE]  see audit --help
   edit [--policy FILE --base SHA] [--repo DIR] [--file PATH]  local feedback only
   select --policy FILE [--input FILE]    inspect latest product main in protected CI
   decoys --policy FILE --kind D1|D2|D3|D4   exercise a private shadow tree

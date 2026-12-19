@@ -2,24 +2,26 @@ import { z } from "zod";
 import { gitSha, requireThat } from "../core.js";
 import { git, readBlobs } from "../source.js";
 import type { Change } from "../analysis/evidence.js";
+import { attribute, type Attribution, type AttributionMap } from "./attribution.js";
 
 export type Window = { from: number; to: number };
 
 // Git committer times have second precision. A date without a time denotes a UTC calendar day.
+export function auditInstant(input: string, end = false) {
+  if (z.iso.date().safeParse(input).success) return Date.parse(input) / 1000 + (end ? 86399 : 0);
+  requireThat(z.iso.datetime({ offset: true }).safeParse(input).success, "invalid-audit-date");
+  const seconds = Date.parse(input) / 1000;
+  return end ? Math.floor(seconds) : Math.ceil(seconds);
+}
+
 export function auditWindow(
   options: { since?: string; from?: string; to?: string },
   now = Date.now(),
 ): Window {
-  function instant(input: string, end: boolean) {
-    if (z.iso.date().safeParse(input).success) return Date.parse(input) / 1000 + (end ? 86399 : 0);
-    requireThat(z.iso.datetime({ offset: true }).safeParse(input).success, "invalid-audit-date");
-    const seconds = Date.parse(input) / 1000;
-    return end ? Math.floor(seconds) : Math.ceil(seconds);
-  }
-  const to = options.to === undefined ? Math.floor(now / 1000) : instant(options.to, true);
+  const to = options.to === undefined ? Math.floor(now / 1000) : auditInstant(options.to, true);
   requireThat(options.since === undefined || options.from === undefined, "choose-since-or-from");
   let from: number;
-  if (options.from !== undefined) from = instant(options.from, false);
+  if (options.from !== undefined) from = auditInstant(options.from);
   else {
     const duration = /^([1-9]\d*)([hdw])$/.exec(options.since ?? "2d");
     requireThat(duration, "invalid-audit-duration");
@@ -40,13 +42,14 @@ type Revision = {
   committedAt: string;
   author: string;
   subject: string;
+  factory?: Attribution;
   files: FileDelta[];
 };
 export type Omission = { path: string; reason: "not-regular" | "oversize" | "binary" | "invalid-manifest" };
 export const iso = (timestamp: number) => new Date(timestamp * 1000).toISOString();
 const offline = ["--no-lazy-fetch", "-c", "core.fsmonitor=false"];
 
-function revisions(raw: Buffer) {
+function revisions(raw: Buffer, attribution?: AttributionMap) {
   const fields = raw.toString("utf8").split("\0");
   const rows: Revision[] = [];
   let i = 0;
@@ -57,6 +60,7 @@ function revisions(raw: Buffer) {
     const committedAt = iso(Number(fields[i++]));
     const author = fields[i++]!,
       subject = fields[i++]!;
+    const factory = attribution && attribute(attribution, commit, fields[i++]!, fields[i++]!);
     const files: FileDelta[] = [];
     while (fields[i]?.trimStart().startsWith(":")) {
       const match = /^:(\d{6}) (\d{6}) ([0-9a-f]{40}) ([0-9a-f]{40}) [AMDT]$/.exec(
@@ -75,12 +79,12 @@ function revisions(raw: Buffer) {
         unsupported,
       });
     }
-    rows.push({ commit, parent, committedAt, author, subject, files });
+    rows.push({ commit, parent, committedAt, author, subject, files, ...(factory && { factory }) });
   }
   return rows;
 }
 
-export function history(repo: string, head: string, window: Window) {
+export function history(repo: string, head: string, window: Window, attribution?: AttributionMap) {
   requireThat(head && !head.startsWith("-") && !/[\0\r\n]/.test(head), "invalid-audit-head");
   const run = (...args: string[]) => git(repo, [...offline, ...args]);
   const tip = gitSha.parse(
@@ -98,8 +102,15 @@ export function history(repo: string, head: string, window: Window) {
       requireThat(!/^parent /m.test(header), "shallow-audit-window-fetch-more-history");
     }
   }
+  const format = "--format=%H%x00%P%x00%ct%x00%an%x00%s";
+  const extra = attribution
+    ? "%x00" +
+      (attribution.authors.size ? "%ae" : "") +
+      "%x00%(trailers:key=Factory,key=Factory-Version,only,unfold)"
+    : "";
   const rows = revisions(
     run(
+      ...(attribution ? ["-c", "trailer.separators=:"] : []),
       "log",
       "--first-parent",
       "--diff-merges=first-parent",
@@ -111,7 +122,7 @@ export function history(repo: string, head: string, window: Window) {
       "--no-abbrev",
       "--no-notes",
       "--no-show-signature",
-      "--format=%H%x00%P%x00%ct%x00%an%x00%s",
+      format + extra,
       "--raw",
       "-z",
       "--since-as-filter=@" + window.from,
@@ -119,6 +130,7 @@ export function history(repo: string, head: string, window: Window) {
       tip,
       "--",
     ),
+    attribution,
   );
   return { tip, rows };
 }

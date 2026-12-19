@@ -1,9 +1,11 @@
+import { factoryView } from "./factory-html.js";
 import type { AuditReport } from "./report.js";
 
 // The report travels as a single offline file. Repository strings are untrusted:
 // encode the data island separately and render dynamic text with textContent.
 export function htmlReport(report: AuditReport, github?: string) {
   const data = JSON.stringify({ ...report, github }).replaceAll("<", "\\u003c");
+  const comparison = report.factories && factoryView;
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -63,6 +65,7 @@ th,td{padding:7px 10px;text-align:right;border-top:1px solid #e6e9e6}
 th:first-child,td:first-child,td:nth-child(2),th:nth-child(2){text-align:left}
 td button{padding:3px 6px;color:#076352;text-decoration:underline;text-underline-offset:3px;border:0}
 @media(max-width:700px){main{padding:20px 14px}#stats{grid-template-columns:1fr 1fr}#stats button{padding:12px}.filters label{width:100%}article{padding:12px}summary{padding:12px}}
+${comparison?.styles ?? ""}
 </style></head>
 <body><main>
 <header><strong>UNSLOP / HISTORY</strong><code id="head"></code></header>
@@ -78,6 +81,7 @@ td button{padding:3px 6px;color:#076352;text-decoration:underline;text-underline
 <div class="ends muted"><span id="first"></span><span id="last"></span></div>
 <div id="interval" class="muted" aria-live="polite"></div>
 </section>
+${comparison?.panel ?? ""}
 <details id="rules" hidden>
 <summary><b>Findings by rule</b> <span class="muted"> · Whole period</span></summary>
 <div class="scroller"><p class="muted">Select a rule to filter the history. A commit can appear under several rules.</p>
@@ -86,6 +90,7 @@ td button{padding:3px 6px;color:#076352;text-decoration:underline;text-underline
 </tr></thead><tbody id="kinds"></tbody></table></div>
 </details>
 <section id="history"><h2>Commit history</h2>
+${comparison?.filters ?? ""}
 <div class="filters">
 <label>Search<input id="search" type="search" placeholder="Author, commit, path or test"></label>
 <label>Severity<select id="severity"><option value="">All levels</option><option value="blocking">Blocking</option><option value="info">Informational</option></select></label>
@@ -173,17 +178,19 @@ const buttons=[
  b.onclick=()=>{reset();el('severity').value=level;el('status').value=state;render();};
  return {b,level,state};
 });
-function reset(){for(const name of filter)el(name).value='';page=0;selected=-1;}
+const comparison=${comparison?.script ?? "null"};
+function reset(){for(const name of filter)el(name).value='';comparison?.versions();page=0;selected=-1;}
 function render(){
  const [q,level,state,kind]=filter.map(id=>el(id).value.trim());
+ const scope=comparison?.scope();
  const match=t=>t.toLowerCase().includes(q.toLowerCase());
- for(const item of buttons)item.b.setAttribute('aria-pressed',String(selected<0&&!kind&&!q&&level===item.level&&state===item.state));
+ for(const item of buttons)item.b.setAttribute('aria-pressed',String(!scope&&selected<0&&!kind&&!q&&level===item.level&&state===item.state));
  bars.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===selected)));
  el('interval').textContent=selected<0?'Select a bar to filter the commit history.':bars[selected].title;
  const hits=[];
  let total=0;
  for(const c of commits){
-  if(selected>=0&&bucket(c)!==selected)continue;
+  if((scope&&!scope(c))||(selected>=0&&bucket(c)!==selected))continue;
   const group=match(c.commit+' '+c.subject+' '+c.author);
   const items=c.findings.filter(f=>(!level||level===f.severity)&&(!state||state===f.status)&&(!kind||kind===f.kind)&&(group||match([f.path,f.currentPath,f.output,f.kind,f.resolvedBy].join(' '))));
   const omitted=(!state||state==='skipped')&&!level&&!kind?c.skipped.filter(x=>group||match(x.path)):[];
@@ -200,6 +207,7 @@ function render(){
   add(title,'b',c.subject||'(untitled)');
   const m=add(title,'span','','meta');
   add(m,'code',short(c.commit));add(m,'span',c.author);add(m,'span',date(c.committedAt));
+  comparison?.label(c,m);
   const open=items.filter(f=>f.status==='outstanding'&&f.severity==='blocking').length;
   add(m,'span',num(items.length)+(items.length===1?' finding':' findings'),'tag');if(open)add(m,'span',num(open)+(open===1?' open blocker':' open blockers'),'tag hot');
   if(omitted.length)add(m,'span',num(omitted.length)+' skipped','tag hot');

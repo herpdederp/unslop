@@ -3,26 +3,16 @@ import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { z } from "zod";
 import { LineError } from "./core.js";
-import { explain } from "./evidence/check.js";
+import { explain, protectGlobs } from "./evidence/check.js";
 import { scan } from "./evidence/scan.js";
 
-// Claude Code's file tools, the patch tool of Codex and Copilot, then Copilot's own.
-const editors = [
-  "Edit",
-  "Write",
-  "MultiEdit",
-  "apply_patch",
-  "create",
-  "edit",
-  "str_replace_editor",
-] as const;
 // Claude Code and Codex send these events as they are. Copilot stamps each event
 // and adds its own name for the tool result and the stop reason.
 const event = z.discriminatedUnion("hook_event_name", [
   z.object({
     hook_event_name: z.literal("PostToolUse"),
     cwd: z.string().min(1),
-    tool_name: z.enum(editors),
+    tool_name: z.string().trim().min(1),
     tool_input: z.unknown().optional(),
     tool_result: z.unknown().optional(),
     timestamp: z.unknown().optional(),
@@ -73,6 +63,15 @@ function edited(input: unknown) {
   return Object.values(fields).flatMap((value) =>
     [...text(value).matchAll(header)].map((m) => m[1]!.trim()),
   );
+}
+
+function protectedPaths(value: string | undefined) {
+  if (value === undefined) return;
+  try {
+    return protectGlobs.parse(JSON.parse(value));
+  } catch {
+    throw new LineError("Invalid UNSLOP_PROTECT. Supply a JSON array of path globs.");
+  }
 }
 
 type Check = { name: string; program: string; args: string[] };
@@ -133,13 +132,14 @@ export function handleHook(input: unknown, env = process.env, execute = run) {
       repo: e.cwd,
       base: env.UNSLOP_BASE || "HEAD",
       file: stopping ? undefined : edited(e.tool_input).map((path) => resolve(e.cwd, path)),
+      protect: protectedPaths(env.UNSLOP_PROTECT),
       declarations: env.UNSLOP_DECLARATIONS,
       log: env.UNSLOP_LOG,
       task: env.UNSLOP_TASK,
     });
     const messages = [explain(report)];
     let blocked = report.blocking > 0;
-    if (stopping && changes.length) {
+    if (stopping && changes.length && env.UNSLOP_SKIP_PROJECT_CHECKS !== "1") {
       const full = changes.some(
         (c) =>
           c.after === undefined ||

@@ -28,7 +28,7 @@ const record = z.discriminatedUnion("event", [finding, verdict]);
 type Observation = z.infer<typeof finding>;
 
 function ledger(file: string, root?: string) {
-  const path = join(realpathSync(dirname(resolve(file))), basename(file));
+  const path = join(realpathSync.native(dirname(resolve(file))), basename(file));
   if (root) {
     const rel = relative(root, path);
     requireThat(isAbsolute(rel) || rel.startsWith(".." + sep), "keep-log-outside-repo");

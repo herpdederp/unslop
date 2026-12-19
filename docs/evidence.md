@@ -1,6 +1,6 @@
 # Check evidence on a working tree
 
-Run this from an Unslop checkout using Node 24.14 or later in the 24.x line and a recent Git with `--no-lazy-fetch` support. Install dependencies and build **Unslop** once. The checker parses changed files without compiling the target project, running its scripts, reading a roster or spec, or contacting a service. It never writes a profile under `.git`. A Git worktree whose `.git` is a file works too.
+Run this from a trusted Unslop checkout using Node 24.14 or later in the 24.x line and a recent Git with `--no-lazy-fetch` support. Install dependencies and build **Unslop** once. The checker parses changed files without a target build, roster, spec or service. It invokes Git, so use a checkout with trusted Git metadata. A Git worktree whose `.git` is a file works too. For agent-written changes, see [Unattended pipelines](#unattended-pipelines).
 
 ~~~sh
 npm ci --ignore-scripts
@@ -14,6 +14,29 @@ node dist/src/evidence-cli.js --repo /work/project --base main --file src/sum.ts
 The command compares Git's base blobs with disk, so it sees the final content of staged and unstaged work, deletions and non-ignored untracked files. A staged change reverted on disk will be absent. Each `--file` selects a literal file relative to the repository root, or an absolute path inside it. Omit the flag to include every changed path. Only the selected paths' base blobs are loaded. Use the branch check to see both ends of a move. A deleted path in isolation still looks like a deletion.
 
 For changes already committed, use the [history audit](audit.md). It runs the same standalone rules against each commit in a time window.
+
+## Unattended pipelines
+
+Use the standalone CLI as a step between agent runs or before accepting a candidate. The orchestrator needs only the candidate changes and the task's starting commit. No access to the factory's implementation or hook protocol is required.
+
+**Run the authoritative check in CI or the orchestrator.** Save the starting commit SHA before the agent begins. Make a fresh, full-history clone of the pipeline's branch from the remote in an isolated job. Check out the exact candidate commit and keep the clone, checker and job settings outside the agent's write access. A shallow clone missing the base fails with exit 2. Omit `--file` to check the whole change.
+
+~~~sh
+node /opt/unslop/dist/src/evidence-cli.js --repo /work/candidate --base "$TASK_BASE" \
+  --protect 'pipeline/**' --protect '**/{prompts,scenarios}/**' --json
+~~~
+
+Supply each `--protect GLOB` from the trusted caller. Never load the list from the target repository. Quote patterns to keep the shell from expanding them. Use repository-relative paths with forward slashes, without `./` or `..` components. Globs match case-sensitively. Name hidden directories explicitly, for example `.factory/**`. The [audit command](audit.md) accepts the same flags.
+
+Each matching path with changed content gets one blocking `protected` finding, even when patterns overlap. Built-in protections still apply. The working-tree scan ignores file mode changes and normalizes CRLF to LF, so changes to those alone produce no finding.
+
+**Use the CLI exit code to decide what happens next.** Capture the JSON report on stdout for exits 0 and 1. Treat exit 2, a missing report or an unexpected failure as an incomplete check. If the engine ignores exit codes, wrap the command and map the result to the engine's own pass, retry or failure outcome. For example, the [Attractor tool handler](https://github.com/strongdm/attractor/blob/main/attractor-spec.md#410-tool-handler) leaves the mapping of shell exit codes to the implementation.
+
+- With no human reviewer, omit `--declarations` and fail on every blocker. Require exit 0 and `declared: 0` to proceed.
+- If declarations are allowed, keep the file outside the agent's write access. Route any report with `declared > 0` to a human, even on exit 0.
+- The orchestrator owns the retry limit. A `Stop` caller that omits `stop_hook_active` gets `decision: "block"` each time a blocker remains. Set `stop_hook_active: true` on a repeated stop to receive a message instead. The hook's process exit code does not carry the CLI verdict.
+
+**Treat both CLI and hook results inside the agent's sandbox as feedback only.** The agent can change shared files and checker inputs. Never point a trusted job at an agent-controlled `.git` directory. [Git can execute commands from local configuration](https://git-scm.com/docs/git#_security), including [filter drivers](https://git-scm.com/docs/gitattributes#_filter) during a working-tree comparison. The standalone check grants no merge authority.
 
 ## Read the result
 
@@ -80,7 +103,7 @@ One command, the built `dist/src/evidence-hook.js`, serves [Claude Code](https:/
 | Codex | [codex-evidence-hooks.json](../examples/codex-evidence-hooks.json) | `.codex/hooks.json`. Codex skips both hooks until you approve them with `/hooks`. |
 | Copilot CLI and VS Code | [copilot-evidence-hooks.json](../examples/copilot-evidence-hooks.json) | `.github/hooks/unslop.json`, or only its `hooks` member in `.github/copilot/settings.local.json` |
 
-For an approved, trusted project, replace the example absolute path in both commands with the built `dist/src/evidence-hook.js` in a trusted Unslop checkout. Use forward slashes in Windows paths. Keep them scoped to that project. The finish hook executes the project's installed tooling and scripts with the user's permissions.
+For an approved, trusted project, replace the example absolute path in both commands with the built `dist/src/evidence-hook.js` in a trusted Unslop checkout. Use forward slashes in Windows paths. Keep them scoped to that project. By default the finish hook executes the project's installed tooling and scripts with the user's permissions.
 
 Each file names a path on your machine, so keep it out of commits. The checker also protects `.claude`, `.codex` and `.github`. It reports a settings file added after the base as a blocking change unless Git ignores the file. Listing the file in `.git/info/exclude` covers both.
 
@@ -88,9 +111,16 @@ Copilot also runs the hooks in the project's `.claude/settings.json` and `.claud
 
 Set `UNSLOP_BASE` to the task's starting revision before launching the agent. The default is `HEAD`. Optional `UNSLOP_DECLARATIONS` and `UNSLOP_LOG` point to absolute external files. `UNSLOP_TASK` distinguishes tasks in that log.
 
-- The edit hook is `PostToolUse`, or `postToolUse` in Copilot. It handles `Edit`, `Write` and `MultiEdit` in Claude Code, `apply_patch` in Codex, and `create`, `edit`, `str_replace_editor` and `apply_patch` in Copilot. Only the edited files are checked. A patch can name several. The hook gives feedback after the write. It cannot undo an edit.
-- The finish hook is `Stop`, or `agentStop` in Copilot. It checks every change against the base, including work done through shell commands. When files changed, it also runs `npm run lint`, the project's installed TypeScript CLI with `--noEmit --incremental false`, and [Vitest](https://vitest.dev/guide/cli) with `run --changed <resolved-base>`. The direct local binaries avoid downloads. A deletion or a change to the package manifest, npm lockfile, Vite, Vitest or TypeScript config selects the full suite. Each product check has a five-minute limit.
-- A blocker or failed project check asks the agent to continue once. A repeated stop checks again and surfaces remaining problems to the user without creating a loop. Hooks provide local feedback and do not enforce a merge policy.
+Two optional hook settings let a caller configure the same checks for a custom harness.
+
+- Set `UNSLOP_PROTECT` to a JSON array of globs such as `["pipeline/**","**/{prompts,scenarios}/**"]`. This preserves commas inside patterns. Invalid JSON or an invalid list produces a hook error message.
+- Set `UNSLOP_SKIP_PROJECT_CHECKS=1` to skip lint, TypeScript and Vitest at finish. The evidence check still runs on every changed file. With the default settings, missing tools count as failures.
+
+The hook uses the existing event formats. For a custom harness, send `{"hook_event_name":"Stop","cwd":"/work/project"}` to check the whole task. A timestamp together with `tool_result` or `stop_reason` selects Copilot's reply format. Omit those fields for the standard blocking reply.
+
+- The edit hook is `PostToolUse`, or `postToolUse` in Copilot. The examples subscribe to specific editors. A custom caller can send any nonblank `tool_name`. The hook looks for `file_path`, `path` or patch headers in the arguments. It checks the named files, or every change if it finds no paths. It gives feedback after the write and cannot undo an edit.
+- The finish hook is `Stop`, or `agentStop` in Copilot. It checks every change against the base, including work done through shell commands. By default, when files changed, it also runs `npm run lint`, the project's installed TypeScript CLI with `--noEmit --incremental false`, and [Vitest](https://vitest.dev/guide/cli) with `run --changed <resolved-base>`. The direct local binaries avoid downloads. A deletion or a change to the package manifest, npm lockfile, Vite, Vitest or TypeScript config selects the full suite. Each product check has a five-minute limit.
+- A blocker or failed project check asks the agent to continue. A repeated stop with `stop_hook_active: true` checks again and surfaces remaining problems to the user. Hooks provide local feedback and do not enforce a merge policy.
 - Copilot has no blocking reply after an edit. The findings reach its model as context added to the tool result. At a repeated stop the command exits with code 2, which Copilot shows as a warning. Copilot stops a hook after 30 seconds by default, so keep the finish hook's `timeoutSec`.
 
 The Codex and Copilot replies follow those agents' published hook references. The tests replay the documented events. Neither agent has run these hooks in a live session yet. Copilot's cloud agent is unsupported, since its sandbox holds no Unslop checkout.

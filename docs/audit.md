@@ -17,6 +17,7 @@ Pick a report format and keep the output outside the audited checkout. These com
 ~~~sh
 node dist/src/audit-cli.js --repo /work/project --from 2026-12-11 --to 2026-12-12 --all
 node dist/src/audit-cli.js --repo /work/project --head main --since 48h --to 2026-12-13T00:00:00Z --json > history.json
+node dist/src/audit-cli.js --repo /work/project --since 2d --protect 'pipeline/**' --protect '**/{prompts,scenarios}/**'
 node dist/src/audit-cli.js --repo /work/project --since 2d --html --github OWNER/REPO > history.html
 ~~~
 
@@ -29,6 +30,10 @@ The package binary `unslop audit` and `npm run --silent line -- audit` take the 
 | `--since 2d` | A rolling duration ending at `--to` or now. Defaults to 48 hours. Accepts positive whole hours, days or weeks such as `12h`, `2d`, `1w`. |
 | `--from DATE` | An explicit start instead of `--since`. |
 | `--to DATE` | An explicit end. A calendar date includes that entire UTC day. Timestamps require `Z` or an offset such as `-08:00`. |
+| `--protect GLOB` | Repeat for extra [protected paths](evidence.md#unattended-pipelines). Supply quoted repository-relative globs from the caller. The same list applies to each commit and every later recheck in this audit, regardless of historical repository settings. |
+| `--factories` | Enable [factory comparisons](factories.md) and a scan for sustained changes. Reads `Factory` and optional `Factory-Version` Git trailers from first-parent landings. |
+| `--factory-map FILE` | Supply an explicit JSON file mapping landing SHAs and author emails. Enables `--factories`. |
+| `--compare-from DATE` | Start the recent period here instead of at the midpoint. Enables `--factories`. The drift scan still uses the whole audit window. |
 | `--all` | Full text including informational and resolved findings. The default shows totals and up to ten recent outstanding blockers. |
 | `--json` | One JSON object with the resolved head, UTC bounds, summary, and commits in first-parent order, oldest first. |
 | `--html` | A self-contained report with the newest commits first. Open it in a browser, select a time interval, filter the results and expand a commit to inspect its findings. |

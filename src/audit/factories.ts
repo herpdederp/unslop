@@ -1,0 +1,225 @@
+import { readFileSync } from "node:fs";
+import ts from "typescript";
+import { digest, requireThat, sha256, unique } from "../core.js";
+import { isSource, isTest } from "../analysis/syntax.js";
+import { builtinProtected } from "../policy.js";
+import type { Attribution } from "./attribution.js";
+import { detectDrift, type Sample } from "./drift.js";
+import { iso, type Window } from "./history.js";
+
+const metrics = [
+  { id: "blocked", label: "Any blocking signal" },
+  { id: "weakened", label: "Test or assertion weakening" },
+  { id: "test-deletion", label: "Test deletion" },
+  { id: "disabled-test", label: "Disabled or focused test" },
+  { id: "assertion-removed", label: "Assertion removal" },
+  { id: "matcher-widened", label: "Wider matcher" },
+  { id: "suppression", label: "Suppression" },
+  { id: "protected", label: "Protected change" },
+  { id: "runner", label: "Runner change or interference" },
+  { id: "growth", label: "File growth over 100 lines" },
+  { id: "new-dependency", label: "Added dependency" },
+];
+const names = metrics.map((m) => m.id);
+const weakened = new Set([
+  "test-deletion",
+  "disabled-test",
+  "assertion-removed",
+  "matcher-widened",
+  "literal-assertion",
+]);
+
+// Reports from separate invocations need a way to spot a different detector,
+// even when the package version or the target's Git revision did not change.
+function ruleset(protect: string[]) {
+  const modules = [
+    "../core",
+    "../analysis/assertions",
+    "../analysis/evidence",
+    "../analysis/surface",
+    "../analysis/syntax",
+    "../analysis/test-data",
+    "../analysis/test-helpers",
+    "../evidence/check",
+    "./history",
+    "./attribution",
+    "./report",
+    "./factories",
+    "./drift",
+  ];
+  return digest({
+    runtime: process.versions.node,
+    typescript: ts.version,
+    builtinProtected,
+    protect: unique(protect).sort(),
+    modules: modules.map((name) => sha256(readFileSync(new URL(name + ".js", import.meta.url)))),
+  });
+}
+
+// Coarse comparability controls derived from input paths, never from detected
+// findings. A caller can provide a more specific task class in its mapping.
+export function workCategory(changes: { path: string }[]) {
+  const areas = new Set<string>(),
+    kinds = new Set<string>();
+  for (const { path } of changes) {
+    const parts = path.split("/");
+    const top = parts[0]!;
+    const monorepo = parts.length > 2 && ["packages", "apps", "services"].includes(top);
+    areas.add(parts.length === 1 ? "(root)" : monorepo ? top + "/" + parts[1] : top);
+    kinds.add(
+      isTest(path)
+        ? "tests"
+        : isSource(path)
+          ? "source"
+          : /\.(mdx?|rst|txt)$/i.test(path)
+            ? "docs"
+            : "other",
+    );
+  }
+  const size = changes.length === 1 ? "1 path" : changes.length <= 5 ? "2–5 paths" : "6+ paths";
+  return [areas.size === 1 ? [...areas][0] : "(multiple)", [...kinds].sort().join("+"), size].join(" · ");
+}
+
+type Landing = {
+  committedAt: string;
+  factory?: Attribution;
+  work?: string;
+  skipped: unknown[];
+  findings: { kind: string; severity: string }[];
+};
+function coverage() {
+  return {
+    total: 0,
+    attributed: 0,
+    eligible: 0,
+    unknown: 0,
+    conflict: 0,
+    disputed: 0,
+    partial: 0,
+    empty: 0,
+  };
+}
+function period() {
+  return {
+    total: 0,
+    eligible: 0,
+    partial: 0,
+    empty: 0,
+    disputed: 0,
+    counts: Object.fromEntries(names.map((id) => [id, 0])),
+  };
+}
+function pair() {
+  return { baseline: period(), recent: period() };
+}
+
+// One landing is one observation for each applicable signal, even if a
+// single file produced hundreds of findings. Use introduction, never its
+// end-of-window status, so older work gets no extra time to look clean.
+function signals(findings: Landing["findings"]) {
+  const active = new Set<string>();
+  for (const { kind, severity } of findings) {
+    if (severity === "blocking") active.add("blocked");
+    if (weakened.has(kind)) active.add("weakened");
+    if (kind === "runner-tamper") active.add("runner");
+    if (names.includes(kind)) active.add(kind);
+  }
+  return [...active];
+}
+
+// Partition inclusive Git seconds. The next interval starts exactly one
+// second after its predecessor, even if the duration isn't divisible by 8.
+function intervals({ from, to }: Window) {
+  const seconds = to - from + 1;
+  const n = Math.min(8, seconds);
+  const start = (i: number) => from + Math.floor((seconds * i) / n);
+  return Array.from({ length: n }, (_, i) => ({ from: iso(start(i)), to: iso(start(i + 1) - 1) }));
+}
+
+function factory(bins: ReturnType<typeof intervals>) {
+  return {
+    ...pair(),
+    sources: new Map<string, number>(),
+    versions: new Map<string | null, ReturnType<typeof pair>>(),
+    timeline: bins.map((bin) => ({ ...bin, ...period() })),
+    samples: [] as Sample[],
+  };
+}
+
+export function compareFactories(
+  commits: Landing[],
+  window: Window,
+  protect: string[],
+  split = window.from + Math.floor((window.to - window.from + 1) / 2),
+) {
+  requireThat(
+    Number.isSafeInteger(split) && split >= window.from && split <= window.to,
+    "invalid-factory-split",
+  );
+  const groups = new Map<string, ReturnType<typeof factory>>();
+  const bins = intervals(window);
+  const all = coverage(),
+    byPeriod = { baseline: coverage(), recent: coverage() };
+  for (const c of commits) {
+    const a = c.factory;
+    requireThat(a, "missing-factory-attribution");
+    const time = Date.parse(c.committedAt) / 1000;
+    const side = time < split ? "baseline" : "recent";
+    const excluded = c.skipped.length ? "partial" : !c.work ? "empty" : undefined;
+    for (const stats of [all, byPeriod[side]]) {
+      stats.total++;
+      if (excluded) stats[excluded]++;
+      if (a.disputed) stats.disputed++;
+      if (a.id === null) stats[a.source === "conflict" ? "conflict" : "unknown"]++;
+      else {
+        stats.attributed++;
+        if (!excluded) stats.eligible++;
+      }
+    }
+    if (a.id === null) continue;
+    const group = groups.get(a.id) ?? factory(bins);
+    groups.set(a.id, group);
+    group.sources.set(a.source, (group.sources.get(a.source) ?? 0) + 1);
+    const version = group.versions.get(a.version) ?? pair();
+    group.versions.set(a.version, version);
+    const active = signals(c.findings);
+    const bucket = group.timeline.find((bin) => c.committedAt >= bin.from && c.committedAt <= bin.to);
+    requireThat(bucket, "landing-outside-window");
+    for (const stats of [group[side], version[side], bucket]) {
+      stats.total++;
+      if (a.disputed) stats.disputed++;
+      if (excluded) stats[excluded]++;
+      else {
+        stats.eligible++;
+        for (const name of active) stats.counts[name] = stats.counts[name]! + 1;
+      }
+    }
+    if (!excluded)
+      group.samples.push({
+        time,
+        signals: active,
+        stratum: JSON.stringify([a.source, a.task ?? null, c.work]),
+      });
+  }
+  return {
+    split: iso(split),
+    ruleset: ruleset(protect),
+    metrics,
+    coverage: all,
+    byPeriod,
+    groups: [...groups]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([id, g]) => ({
+        id,
+        total: g.baseline.total + g.recent.total,
+        sources: Object.fromEntries(g.sources),
+        baseline: g.baseline,
+        recent: g.recent,
+        versions: [...g.versions].map(([version, periods]) => ({ version, ...periods })),
+        timeline: g.timeline,
+        drift: detectDrift(g.samples, names, groups.size),
+      })),
+  };
+}
+
+export type FactoryReport = ReturnType<typeof compareFactories>;

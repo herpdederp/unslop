@@ -6,7 +6,9 @@ import { review } from "./evidence/log.js";
 import { scan } from "./evidence/scan.js";
 
 const usage = [
-  "evidence --repo DIR --base REV [--file PATH ...] [--declarations FILE] [--log FILE [--task NAME]] [--json]",
+  "evidence --repo DIR --base REV [--file PATH ...] [--protect GLOB ...]",
+  "         [--declarations FILE] [--log FILE [--task NAME]] [--json]",
+  "Repeat --protect to add repository-relative globs. Quote each pattern and use forward slashes.",
   "evidence review --log FILE",
   "evidence judge --log FILE --id ID --verdict right|wrong [--note TEXT]",
 ].join("\n");
@@ -21,6 +23,7 @@ export function evidenceMain(args: string[]) {
         repo: string,
         base: string,
         file: { ...string, multiple: true },
+        protect: { ...string, multiple: true },
         declarations: string,
         log: string,
         id: string,

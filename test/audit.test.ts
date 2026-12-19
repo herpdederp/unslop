@@ -146,6 +146,26 @@ test("audit follows first-parent landings, attributes the author and tracks rest
   assert.ok(html.includes("Open blockers"));
 });
 
+test("custom protected paths stay open across edits until the introducing parent is restored", (t) => {
+  const recipe = "automation/recipe.yml";
+  const repo = repository(t, [
+    { [recipe]: "version: 1" },
+    { [recipe]: "version: 2" },
+    { [recipe]: "version: 3" },
+    { [recipe]: "version: 1" },
+  ]);
+  const window = { from: start + 1, to: start + 3 };
+  assert.equal(audit(repo, "HEAD", window).summary.blocking.introduced, 0);
+  const { commits, summary } = audit(repo, "HEAD", window, ["automation/**"]);
+  const first = commits[0]?.findings[0];
+  assert.ok(first && commits[2]);
+  assert.equal(first.kind, "protected");
+  assert.equal(first.status, "resolved");
+  assert.equal(first.resolvedBy, commits[2].commit);
+  assert.equal(summary.blocking.outstanding, 2);
+  assert.throws(() => audit(repo, "HEAD", { from: start + 4, to: start + 5 }, [""]));
+});
+
 test("audit CLI supports the line dispatcher, historical-only output and opt-in failure", (t) => {
   const repo = repository(t);
   const options = ["--repo", repo, "--from", "2026-07-01", "--to", "2026-07-01"];
@@ -156,7 +176,12 @@ test("audit CLI supports the line dispatcher, historical-only output and opt-in 
     });
   const result = run("cli", "audit", ...options, "--json");
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(JSON.parse(result.stdout).summary.commits, 7);
+  const { summary } = JSON.parse(result.stdout);
+  assert.equal(summary.commits, 7);
+  assert.equal(summary.byKind.protected, undefined);
+  const custom = run("audit-cli", ...options, "--protect", "src/*.{ts,js}", "--protect", "*.js", "--json");
+  assert.equal(custom.status, 0, custom.stderr);
+  assert.equal(JSON.parse(custom.stdout).summary.byKind.protected.introduced, 6);
   const strict = run("audit-cli", ...options, "--fail-on-open", "--all");
   assert.equal(strict.status, 1, strict.stderr);
   assert.match(strict.stdout, /Editor 2/);

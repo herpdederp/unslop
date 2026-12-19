@@ -16,6 +16,8 @@ node dist/src/evidence-cli.js --repo /path/to/project --base HEAD --file src/mat
 
 JSON goes to stdout and guidance goes to stderr. Exit 1 means at least one blocking finding still needs a fix or a reason. This local check has no merge authority. The guide covers declarations, private review logs, and [optional hooks for Claude Code, Codex and GitHub Copilot](docs/evidence.md#optional-agent-hooks).
 
+[Unattended pipelines](docs/evidence.md#unattended-pipelines) can run the CLI in a fresh CI clone and use its exit code to decide whether to continue. Pass `--protect GLOB` for each additional path pattern, such as `'**/{prompts,scenarios}/**'`. The same option works in history audits.
+
 ## Audit committed changes
 
 Use the [history audit](docs/audit.md) to see which commits introduced evidence findings and which signals were still present at the end of a period. Run this from the built Unslop checkout.
@@ -26,6 +28,16 @@ npm run --silent audit -- --repo /path/to/project --from 2026-12-11 --to 2026-12
 ~~~
 
 The audit reads local first-parent history and compares every commit with its first parent. The offline HTML report filters by time, author, commit, file, test, rule, severity and status. Use `--json` for data or `--all` for complete text. A completed audit exits zero by default. A flag calls for review and does not block a merge.
+
+## Compare software factories
+
+Add `--factories` to [compare factory output over time](docs/factories.md). A `Factory: build-team` trailer on a landed commit is enough. Versions are optional. For existing history, supply a private `--factory-map FILE` mapping landing SHAs or author emails to factories. No access to the factory's own source or runtime is needed.
+
+~~~sh
+node dist/src/audit-cli.js --repo /work/project --since 8w --factories --html > factories.html
+~~~
+
+The report compares review signals across factories and periods. It also checks for sustained changes within each factory, including factories that never report a version. Results are advisory. Inspect attribution coverage and the underlying commits before drawing conclusions.
 
 ## Host a measurement line
 

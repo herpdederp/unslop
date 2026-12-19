@@ -1,4 +1,6 @@
-import { checkEvidence, type Report } from "../evidence/check.js";
+import { checkEvidence, protectGlobs, type Report } from "../evidence/check.js";
+import type { AttributionMap } from "./attribution.js";
+import { compareFactories, workCategory } from "./factories.js";
 import { history, iso, landings, type Window } from "./history.js";
 
 export type AuditFinding = Pick<
@@ -15,11 +17,11 @@ const events = new Set(["file-moved", "test-moved", "test-renamed"]);
 
 // Re-run the same evidence predicate against the introducing parent's file.
 // Match occurrences as a multiset, and never infer a fix just from a later touch.
-function revisit(baseline: Baseline, after: string | undefined, commit: string) {
+function revisit(baseline: Baseline, after: string | undefined, commit: string, protect: string[]) {
   const counts = new Map<string, number>();
   if (baseline.before !== after && baseline.open.length) {
-    for (const { signal } of checkEvidence([{ path: baseline.path, before: baseline.before, after }])
-      .findings)
+    const changes = [{ path: baseline.path, before: baseline.before, after }];
+    for (const { signal } of checkEvidence(changes, [], false, protect).findings)
       counts.set(signal, (counts.get(signal) ?? 0) + 1);
   }
   baseline.open = baseline.open.filter(({ signal, finding }) => {
@@ -74,8 +76,15 @@ function summarize(commits: { paths: number; skipped: unknown[]; findings: Audit
   };
 }
 
-export function audit(repo: string, head: string, window: Window) {
-  const { tip, rows } = history(repo, head, window);
+export function audit(
+  repo: string,
+  head: string,
+  window: Window,
+  protect: string[] = [],
+  factories?: { attribution: AttributionMap; split?: number },
+) {
+  protectGlobs.parse(protect);
+  const { tip, rows } = history(repo, head, window, factories?.attribution);
   const last = new Map<string, string>();
   for (const row of rows) for (const { path } of row.files) last.set(path, row.commit);
   // Only retain the original text for open signals on paths touched again.
@@ -86,7 +95,7 @@ export function audit(repo: string, head: string, window: Window) {
     const findings: AuditFinding[] = [];
     const opened = new Map<string, Open[]>();
     const moves = new Map<string, string>();
-    for (const item of checkEvidence(changes).findings) {
+    for (const item of checkEvidence(changes, [], false, protect).findings) {
       const { id, kind, path, line, side, output, severity, instruction, signal } = item;
       if (kind === "file-moved") moves.set(output, path);
       // A renamed or relocated test has lost its original scope. Do not
@@ -141,7 +150,7 @@ export function audit(repo: string, head: string, window: Window) {
             transfers.set(destination, list);
           }
         }
-        revisit(base, after, commit);
+        revisit(base, after, commit, protect);
       }
       const keep = prior.filter((b) => b.open.length);
       const open = opened.get(path);
@@ -150,7 +159,8 @@ export function audit(repo: string, head: string, window: Window) {
       else pending.delete(path);
     }
     for (const [path, bases] of transfers) pending.set(path, [...(pending.get(path) ?? []), ...bases]);
-    commits.push({ ...row, findings });
+    const work = factories && !row.skipped.length && changes.length ? workCategory(changes) : undefined;
+    commits.push({ ...row, findings, ...(work && { work }) });
   }
   return {
     version: 1,
@@ -159,6 +169,7 @@ export function audit(repo: string, head: string, window: Window) {
     to: iso(window.to),
     firstParent: true,
     summary: summarize(commits),
+    ...(factories && { factories: compareFactories(commits, window, protect, factories.split) }),
     commits,
   };
 }
