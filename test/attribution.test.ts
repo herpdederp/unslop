@@ -154,6 +154,29 @@ test("repository trailer aliases stop an opt-in audit before Git renames or re-m
   assert.equal(history(repo, "HEAD", window).rows.length, 2);
 });
 
+test("a repository's log output encoding cannot change what an audit reads", (t) => {
+  // Dropping the letter that ASCII cannot hold would leave a valid ID.
+  const repo = repository(t, ["Factory: café", "Factory: build"]);
+  const read = () => ({
+    plain: history(repo, "HEAD", window).rows,
+    factories: history(repo, "HEAD", window, parseAttribution({})).rows.map((r) => r.factory),
+  });
+  const unconfigured = read();
+  assert.deepEqual(unconfigured.factories, [
+    { id: null, version: null, source: "conflict" },
+    { id: "build", version: null, source: "trailer" },
+  ]);
+  for (const [name, value] of [
+    ["i18n.logOutputEncoding", "ASCII//IGNORE"],
+    ["i18n.commitEncoding", "ASCII//IGNORE"],
+    ["i18n.logOutputEncoding", "UTF-16"],
+  ] as const) {
+    git(repo, ["config", name, value]);
+    assert.deepEqual(read(), unconfigured);
+    git(repo, ["config", "--unset", name]);
+  }
+});
+
 test("a repository's trailer separators cannot change which lines an opt-in audit reads", (t) => {
   const repo = repository(t, ["Factory= attractor", "Factory: build\nFactory-Version: 3"]);
   const read = () => history(repo, "HEAD", window, parseAttribution({})).rows.map((r) => r.factory);

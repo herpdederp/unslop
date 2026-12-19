@@ -146,6 +146,8 @@ export function history(
       "--no-abbrev",
       "--no-notes",
       "--no-show-signature",
+      // Git would otherwise re-encode each record as the repository's i18n settings say.
+      "--encoding=UTF-8",
       format + extra,
       "-z",
       // An offset makes each bound a raw timestamp. Git's approximate parser
