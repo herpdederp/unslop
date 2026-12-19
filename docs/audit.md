@@ -1,0 +1,63 @@
+# Audit committed changes
+
+Use `unslop audit` to answer “What changed in the last two days, which evidence rules fired, and which signals were still visible at the end?” It runs the [standalone evidence rules](evidence.md) on local Git history. No product build, service, policy or hook installation is needed. For uncommitted edits use [the working-tree check](evidence.md).
+
+## Run an audit
+
+From the Unslop checkout, use Node 24.14 or newer in the 24.x line and a recent Git with `--no-lazy-fetch` and `--since-as-filter`. Install and build Unslop once.
+
+~~~sh
+npm ci --ignore-scripts
+npm run build
+npm run --silent audit -- --repo /work/project --since 2d
+~~~
+
+Pick a report format and keep the output outside the audited checkout. These commands each run a fresh audit.
+
+~~~sh
+node dist/src/audit-cli.js --repo /work/project --from 2026-12-11 --to 2026-12-12 --all
+node dist/src/audit-cli.js --repo /work/project --head main --since 48h --to 2026-12-13T00:00:00Z --json > history.json
+node dist/src/audit-cli.js --repo /work/project --since 2d --html --github OWNER/REPO > history.html
+~~~
+
+The package binary `unslop audit` and `npm run --silent line -- audit` take the same arguments. Use `--help` for a short reference.
+
+| Choice | What it means |
+| --- | --- |
+| `--repo DIR` | A local checkout, linked worktree, or bare Git repository. Defaults to the current directory. |
+| `--head REV` | Walk the first-parent ancestry of this local revision, defaulting to `HEAD`. Use a full commit SHA for a repeatable run. |
+| `--since 2d` | A rolling duration ending at `--to` or now. Defaults to 48 hours. Accepts positive whole hours, days or weeks such as `12h`, `2d`, `1w`. |
+| `--from DATE` | An explicit start instead of `--since`. |
+| `--to DATE` | An explicit end. A calendar date includes that entire UTC day. Timestamps require `Z` or an offset such as `-08:00`. |
+| `--all` | Full text including informational and resolved findings. The default shows totals and up to ten recent outstanding blockers. |
+| `--json` | One JSON object with the resolved head, UTC bounds, summary, and commits in first-parent order, oldest first. |
+| `--html` | A self-contained report with the newest commits first. Open it in a browser, select a time interval, filter the results and expand a commit to inspect its findings. |
+| `--github OWNER/REPO` | Optional with HTML. Adds links to commits and original file lines on GitHub. The audit needs no network access. Opening a link contacts GitHub. |
+| `--fail-on-open` | Exit 1 if any blocking finding remains outstanding. Without this flag a completed audit exits 0. Invalid inputs or a failed read exit 2. |
+
+Choose one of `--all`, `--json` or `--html`. The audit does not apply working-tree declarations, change a repository, or control merges.
+
+## Read the results
+
+Git committer time selects commits, with both bounds inclusive at Git's one-second precision. Dates supplied as `--from` and `--to` include whole UTC days. For adjacent windows choose non-overlapping bounds. The displayed author is Git's author name. A merge is compared with its first parent once. Commits on the merged branch are not counted separately. A real root commit is compared with an empty tree. Worktree changes, untracked files and index changes are excluded.
+
+The report counts changed paths per commit, so a path edited three times contributes three to the total. Each commit is counted once in one of three groups. A commit can have at least one blocking finding, have only informational findings, or have no findings on the paths inspected. **A blocking finding means the local evidence rule would ask for a fix or explanation.** It does not establish a defect, an author's intent, or a failed CI check.
+
+Each finding records the introducing commit, author, rule, severity, path and available line reference. A deletion points to the commit's first parent. The recommended action describes what to review. Commit counts and finding counts use different units. Several findings can come from one commit or describe parts of the same edit.
+
+| Status | Interpretation |
+| --- | --- |
+| Outstanding | The signal appeared in the period and no later recheck in the period removed it. |
+| Resolved | A later comparison with the introducing parent stopped producing this signal. `resolvedBy` identifies that commit. Inspect it to decide whether the behavior was restored. |
+| Event | A rename or move was observed. Such an event needs no resolution. |
+| Unknown | A later skipped file or change in test identity interrupted tracking. Inspect the change manually. |
+
+On a subsequent edit to the same path, the audit compares the new file with the file from the introducing commit's first parent. Line shifts and ordinary expression formatting are ignored when matching parsed syntax. Repeated identical findings within that comparison are counted separately. Unambiguous, identical source-file moves are followed, with `currentPath` recording the destination. A later reintroduction can open a fresh finding. Counts represent historical occurrences, so repeated changes to a configuration or expression can generate several findings.
+
+This measures signals introduced **during the selected window**. Older open issues and changes after the end are outside it. Rewriting, removing, splitting or relocating code can make a signal disappear even if the underlying problem persists. Unusual commit timestamps can create gaps in the selected history. The report cannot determine which changes were reviewed, which were generated by an agent, or whether the flags prevented rework. It runs no spec, surface budget, product tests or full-line approvals.
+
+## Coverage and privacy
+
+Use a local SHA-1 Git history with the necessary parent commits and blobs available. A shallow boundary inside or newer than the requested period stops the audit. Fetch sufficient history separately and retry. The audit does not fetch objects, check out a revision, install project dependencies, run the target's scripts or execute its tests. It disables external diffs and text conversion and reads the changed blobs in batches. Large periods or very large individual commits can take substantial time and memory.
+
+Binary or non-UTF-8 content, non-regular files, files over 16 MiB on either side, and invalid `package.json` objects are listed as skipped in JSON and HTML. A skip can leave a path unevaluated even on a successful run. Check coverage before interpreting a zero count. Use a local clone you trust and treat the report as private. It contains commit subjects, author names, paths and test or symbol names even though full source blobs are omitted.

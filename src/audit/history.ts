@@ -1,0 +1,224 @@
+import { z } from "zod";
+import { gitSha, requireThat } from "../core.js";
+import { git, readBlobs } from "../source.js";
+import type { Change } from "../analysis/evidence.js";
+
+export type Window = { from: number; to: number };
+
+// Git committer times have second precision. A date without a time denotes a UTC calendar day.
+export function auditWindow(
+  options: { since?: string; from?: string; to?: string },
+  now = Date.now(),
+): Window {
+  function instant(input: string, end: boolean) {
+    if (z.iso.date().safeParse(input).success) return Date.parse(input) / 1000 + (end ? 86399 : 0);
+    requireThat(z.iso.datetime({ offset: true }).safeParse(input).success, "invalid-audit-date");
+    const seconds = Date.parse(input) / 1000;
+    return end ? Math.floor(seconds) : Math.ceil(seconds);
+  }
+  const to = options.to === undefined ? Math.floor(now / 1000) : instant(options.to, true);
+  requireThat(options.since === undefined || options.from === undefined, "choose-since-or-from");
+  let from: number;
+  if (options.from !== undefined) from = instant(options.from, false);
+  else {
+    const duration = /^([1-9]\d*)([hdw])$/.exec(options.since ?? "2d");
+    requireThat(duration, "invalid-audit-duration");
+    const hours = duration[2] === "w" ? 168 : duration[2] === "d" ? 24 : 1;
+    from = to - Number(duration[1]) * hours * 3600;
+  }
+  requireThat(
+    Number.isSafeInteger(from) && Number.isSafeInteger(to) && from >= 0 && from <= to,
+    "invalid-audit-window",
+  );
+  return { from, to };
+}
+
+type FileDelta = { path: string; before?: string; after?: string; unsupported: boolean };
+type Revision = {
+  commit: string;
+  parent: string | null;
+  committedAt: string;
+  author: string;
+  subject: string;
+  files: FileDelta[];
+};
+export type Omission = { path: string; reason: "not-regular" | "oversize" | "binary" | "invalid-manifest" };
+export const iso = (timestamp: number) => new Date(timestamp * 1000).toISOString();
+const offline = ["--no-lazy-fetch", "-c", "core.fsmonitor=false"];
+
+function revisions(raw: Buffer) {
+  const fields = raw.toString("utf8").split("\0");
+  const rows: Revision[] = [];
+  let i = 0;
+  while (i < fields.length - 1) {
+    const commit = gitSha.parse(fields[i++]);
+    const parents = fields[i++]!.split(" ");
+    const parent = parents[0] ? gitSha.parse(parents[0]) : null;
+    const committedAt = iso(Number(fields[i++]));
+    const author = fields[i++]!,
+      subject = fields[i++]!;
+    const files: FileDelta[] = [];
+    while (fields[i]?.trimStart().startsWith(":")) {
+      const match = /^:(\d{6}) (\d{6}) ([0-9a-f]{40}) ([0-9a-f]{40}) [AMDT]$/.exec(
+        fields[i++]!.trimStart(),
+      );
+      const path = fields[i++];
+      requireThat(match && path && !path.includes("\uFFFD"), "invalid-audit-diff");
+      const [, oldMode, newMode, before, after] = match;
+      const unsupported = [oldMode, newMode].some(
+        (m) => m !== "000000" && m !== "100644" && m !== "100755",
+      );
+      files.push({
+        path,
+        before: oldMode === "000000" ? undefined : before,
+        after: newMode === "000000" ? undefined : after,
+        unsupported,
+      });
+    }
+    rows.push({ commit, parent, committedAt, author, subject, files });
+  }
+  return rows;
+}
+
+export function history(repo: string, head: string, window: Window) {
+  requireThat(head && !head.startsWith("-") && !/[\0\r\n]/.test(head), "invalid-audit-head");
+  const run = (...args: string[]) => git(repo, [...offline, ...args]);
+  const tip = gitSha.parse(
+    run("rev-parse", "--verify", "--end-of-options", head + "^{commit}")
+      .toString()
+      .trim(),
+  );
+  if (run("rev-parse", "--is-shallow-repository").toString().trim() === "true") {
+    const [root, time] = run("log", "--first-parent", "--max-parents=0", "--format=%H %ct", tip, "--")
+      .toString()
+      .trim()
+      .split(" ");
+    if (Number(time) >= window.from) {
+      const header = run("cat-file", "commit", gitSha.parse(root)).toString().split("\n\n", 1)[0]!;
+      requireThat(!/^parent /m.test(header), "shallow-audit-window-fetch-more-history");
+    }
+  }
+  const rows = revisions(
+    run(
+      "log",
+      "--first-parent",
+      "--diff-merges=first-parent",
+      "--root",
+      "--reverse",
+      "--no-ext-diff",
+      "--no-textconv",
+      "--no-renames",
+      "--no-abbrev",
+      "--no-notes",
+      "--no-show-signature",
+      "--format=%H%x00%P%x00%ct%x00%an%x00%s",
+      "--raw",
+      "-z",
+      "--since-as-filter=@" + window.from,
+      "--until=@" + window.to,
+      tip,
+      "--",
+    ),
+  );
+  return { tip, rows };
+}
+
+const maxBlob = 16 * 1024 * 1024;
+const maxBatch = 24 * 1024 * 1024;
+function invalidManifest(text?: string) {
+  if (text === undefined) return false;
+  try {
+    const value: unknown = JSON.parse(text);
+    return !value || typeof value !== "object" || Array.isArray(value);
+  } catch {
+    return true;
+  }
+}
+const ids = (file: FileDelta) =>
+  file.unsupported ? [] : [file.before, file.after].filter((id) => id !== undefined);
+
+function sizes(repo: string, rows: Revision[]) {
+  const all = [...new Set(rows.flatMap((r) => r.files.flatMap(ids)))];
+  const result = new Map<string, number>();
+  if (!all.length) return result;
+  const info = git(repo, [...offline, "cat-file", "--batch-check"], Buffer.from(all.join("\n") + "\n"))
+    .toString()
+    .trimEnd()
+    .split("\n");
+  requireThat(info.length === all.length, "incomplete-audit-objects");
+  for (const [i, line] of info.entries()) {
+    const [id, type, length] = line.split(" ");
+    requireThat(
+      id && id === all[i] && type === "blob" && Number.isSafeInteger(Number(length)),
+      "missing-audit-blob",
+    );
+    result.set(id, Number(length));
+  }
+  return result;
+}
+
+// Read only changed blobs and keep the number of child processes independent
+// of the number of files. Split at commit boundaries so moves stay together.
+export function* landings(repo: string, rows: Revision[]) {
+  const size = sizes(repo, rows);
+  let start = 0;
+  while (start < rows.length) {
+    let end = start,
+      bytes = 0;
+    const batch = new Set<string>();
+    while (end < rows.length && bytes < maxBatch) {
+      for (const file of rows[end++]!.files) {
+        for (const id of ids(file)) {
+          const length = size.get(id)!;
+          if (length <= maxBlob && !batch.has(id)) {
+            batch.add(id);
+            bytes += length;
+          }
+        }
+      }
+    }
+    const blobs = new Map<string, string>();
+    let chunk: string[] = [],
+      total = 0;
+    function flush() {
+      for (const [id, content] of readBlobs(repo, chunk, true))
+        blobs.set(id, content.replaceAll("\r\n", "\n"));
+      chunk = [];
+      total = 0;
+    }
+    for (const id of batch) {
+      if (total >= maxBatch) flush();
+      chunk.push(id);
+      total += size.get(id)!;
+    }
+    flush();
+    for (; start < end; start++) {
+      const { files, ...identity } = rows[start]!;
+      const skipped: Omission[] = [],
+        changes: Change[] = [];
+      for (const f of files) {
+        const path = f.path;
+        if (f.unsupported) {
+          skipped.push({ path, reason: "not-regular" });
+          continue;
+        }
+        if (ids(f).some((id) => size.get(id)! > maxBlob)) {
+          skipped.push({ path, reason: "oversize" });
+          continue;
+        }
+        const before = f.before && blobs.get(f.before),
+          after = f.after && blobs.get(f.after);
+        if ([before, after].some((text) => text?.startsWith("\u241fbase64:"))) {
+          skipped.push({ path, reason: "binary" });
+          continue;
+        }
+        if (/(^|\/)package\.json$/.test(path) && [before, after].some(invalidManifest)) {
+          skipped.push({ path, reason: "invalid-manifest" });
+          continue;
+        }
+        if (before !== after) changes.push({ path, before, after });
+      }
+      yield { ...identity, paths: files.length, changes, skipped };
+    }
+  }
+}

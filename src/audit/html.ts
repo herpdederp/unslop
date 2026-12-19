@@ -1,0 +1,232 @@
+import type { AuditReport } from "./report.js";
+
+// The report travels as a single offline file. Repository strings are untrusted:
+// encode the data island separately and render dynamic text with textContent.
+export function htmlReport(report: AuditReport, github?: string) {
+  const data = JSON.stringify({ ...report, github }).replaceAll("<", "\\u003c");
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Unslop · Evidence audit</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f6f6f1;color:#202e2c;font:15px/1.5 system-ui,sans-serif}
+main{max-width:1120px;margin:auto;padding:38px 26px 60px}
+header{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #c9d1c9;padding-bottom:12px;gap:12px;flex-wrap:wrap}
+header strong{color:#145a4e;font:700 15px monospace;letter-spacing:.1em}
+h1{font-size:clamp(30px,5vw,50px);letter-spacing:-.05em;margin:22px 0 0;line-height:1.2}
+h2{font-size:20px;letter-spacing:-.025em}
+p{margin:8px 0}small,.muted{color:#536361;font-size:13px}
+code{font-size:13px;overflow-wrap:anywhere}
+section{margin-top:28px}
+#stats{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid #d7ddd6;background:white;border-radius:12px;overflow:hidden}
+#stats button{padding:18px;text-align:left;border:0;border-radius:0;background:white;color:#334a45;line-height:1.4}
+#stats button+button{border-left:1px solid #e1e6e0}
+#stats strong{display:block;font-size:33px;letter-spacing:-.04em}
+#stats button[aria-pressed=true]{background:#174f43;color:white}
+#stats button:hover{box-shadow:inset 0 -4px #61b8a6}
+button,input,select{border:1px solid #bccac4;border-radius:6px;color:inherit;font:inherit;background:white;padding:8px 11px;min-width:0}
+button,summary,select{cursor:pointer}
+button:hover{background:#edf3ef}
+button:disabled{opacity:.48;cursor:default}
+:focus-visible{outline:3px solid #c97b24;outline-offset:-3px}
+.filters,nav,.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.filters label{display:grid;gap:4px;font-size:13px}
+.filters label:first-child{flex:1;min-width:200px}
+.filters{align-items:end}
+nav{justify-content:space-between;margin:18px 0 10px;font-size:13px}
+details{border:1px solid #dce1db;background:white;border-radius:8px;margin:6px 0;overflow-wrap:anywhere}
+summary{padding:13px 16px}
+summary:hover{background:#f0f4ef}
+summary b{font-weight:600}
+.meta{display:flex;gap:6px 14px;flex-wrap:wrap;align-items:center;padding-left:19px;font-size:13px;color:#536361;margin-top:6px}
+.tag{padding:2px 8px;border-radius:4px;background:#e8eeea;font-size:12px;font-weight:600}
+.hot{background:#fbe6de;color:#9c341b}.done{background:#d6f0e6;color:#0d5b4a}
+article{padding:12px 18px 14px 34px;border-top:1px solid #e6e9e6}
+article p{margin:4px 0}
+#notice{border-left:3px solid #b46b31;padding:5px 11px;background:#fff4df}
+#footer{margin-top:22px}
+a{color:#076352;text-underline-offset:3px}
+#timeline{background:#fff;border:1px solid #d7ddd6;border-radius:10px;padding:14px 18px}
+#bars{display:flex;gap:6px;height:86px;margin:8px 0}
+#bars button{flex:1;display:flex;justify-content:flex-end;flex-direction:column;border:0;border-bottom:1px solid #d7ddd6;background:#f6f8f6;padding:0;overflow:hidden;border-radius:3px}
+#bars button[aria-pressed=true],#bars button:hover{outline:2px solid #166755}
+#bars span{background:#8bb5aa;display:block;width:100%}
+#bars .blocked{background:#c85f34}
+.ends{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap}
+#timeline[hidden]{display:none}
+#rules{margin-top:14px}
+.scroller{overflow:auto;padding:0 16px 12px}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:14px;white-space:nowrap}
+th,td{padding:7px 10px;text-align:right;border-top:1px solid #e6e9e6}
+th:first-child,td:first-child,td:nth-child(2),th:nth-child(2){text-align:left}
+td button{padding:3px 6px;color:#076352;text-decoration:underline;text-underline-offset:3px;border:0}
+@media(max-width:700px){main{padding:20px 14px}#stats{grid-template-columns:1fr 1fr}#stats button{padding:12px}.filters label{width:100%}article{padding:12px}summary{padding:12px}}
+</style></head>
+<body><main>
+<header><strong>UNSLOP / HISTORY</strong><code id="head"></code></header>
+<h1>Evidence audit</h1>
+<p id="range"></p><p class="muted" id="volume"></p>
+<section id="stats" aria-label="Quick filters"></section>
+<p class="muted" id="summary"></p>
+<p class="muted">A blocker is a signal for review. Resolved means the signal disappeared on a later comparison with its original parent. Moves and renames are events. Unknown means a skip or a changed test identity interrupted tracking.</p>
+<p id="notice" hidden></p>
+<section id="timeline" hidden>
+<div class="ends"><b>Commits over time</b><small><span style="color:#ab451d">■ With blockers</span> &nbsp; <span style="color:#196353">■ Other commits</span></small></div>
+<div id="bars" aria-label="Filter by time interval"></div>
+<div class="ends muted"><span id="first"></span><span id="last"></span></div>
+<div id="interval" class="muted" aria-live="polite"></div>
+</section>
+<details id="rules" hidden>
+<summary><b>Findings by rule</b> <span class="muted"> · Whole period</span></summary>
+<div class="scroller"><p class="muted">Select a rule to filter the history. A commit can appear under several rules.</p>
+<table aria-label="Findings by rule across the entire period"><thead><tr>
+<th>Rule</th><th>Severity</th><th>Commits</th><th>Findings</th><th>Open</th><th>Resolved</th><th>Events</th><th>Unknown</th>
+</tr></thead><tbody id="kinds"></tbody></table></div>
+</details>
+<section id="history"><h2>Commit history</h2>
+<div class="filters">
+<label>Search<input id="search" type="search" placeholder="Author, commit, path or test"></label>
+<label>Severity<select id="severity"><option value="">All levels</option><option value="blocking">Blocking</option><option value="info">Informational</option></select></label>
+<label>Status<select id="status"><option value="">All statuses</option><option value="outstanding">Outstanding</option><option value="resolved">Resolved</option><option value="event">Event</option><option value="unknown">Unknown</option><option value="skipped">Skipped path</option></select></label>
+<label>Rule<select id="rule"><option value="">All rules</option></select></label>
+<button id="reset">Reset</button>
+</div>
+<nav><span id="count" aria-live="polite"></span><div class="row"><button id="prev">Previous</button><button id="next">Next</button></div></nav>
+<div id="list"></div>
+<p id="footer" class="muted">Most recent first, in first-parent order. Line numbers refer to the introducing commit or its parent. Author names come from Git. No working files are included.</p>
+</section></main>
+<script type="application/json" id="report">${data}</script>
+<script>
+const el=id=>document.getElementById(id);
+const add=(root,tag,text,cls='')=>{
+ const n=document.createElement(tag);
+ n.className=cls;n.textContent=text;root.append(n);return n;
+};
+const report=JSON.parse(el('report').textContent),s=report.summary;
+const commits=report.commits.reverse(),short=id=>id.slice(0,12),num=n=>n.toLocaleString('en-US');
+const date=v=>v.slice(0,10)+' '+v.slice(11,19);
+const link=(root,label,path)=>{
+ if(!report.github)return add(root,'span',label);
+ const a=add(root,'a',label);
+ a.href='https://github.com/'+report.github+'/'+path;
+ a.target='_blank';a.rel='noopener noreferrer';return a;
+};
+if(report.github)document.title=report.github+' · Unslop evidence audit';
+link(el('head'),(report.github||'First parent')+' · '+short(report.head),'commit/'+report.head);
+el('range').textContent=date(report.from)+' – '+date(report.to)+' UTC';
+const stillOpen=commits.filter(c=>c.findings.some(f=>f.severity==='blocking'&&f.status==='outstanding')).length;
+el('volume').textContent=num(s.paths)+' changed paths · '+num(s.blocked)+' commits with blockers ('+num(stillOpen)+' still flagged) · '+num(s.informationalOnly)+' with information only · '+num(s.noFindings)+' without findings';
+el('summary').textContent=num(s.all.introduced)+' findings overall · '+num(s.all.outstanding)+' outstanding · '+num(s.all.resolved)+' resolved · '+num(s.all.event)+' events · '+num(s.all.unknown)+' unknown';
+if(s.skipped){el('notice').hidden=false;el('notice').textContent='Partial coverage. '+num(s.skipped)+' paths were skipped. Select Skipped path to inspect them.';}
+const affected=new Map();
+for(const c of commits)for(const f of c.findings){
+ if(!affected.has(f.kind))affected.set(f.kind,{level:f.severity,commits:new Set()});
+ affected.get(f.kind).commits.add(c.commit);
+}
+el('rules').hidden=!affected.size;
+const byVolume=([...affected]).sort((a,b)=>a[1].level.localeCompare(b[1].level)||b[1].commits.size-a[1].commits.size||a[0].localeCompare(b[0]));
+for(const [kind,group] of byVolume){
+ const t=s.byKind[kind],tr=add(el('kinds'),'tr','');
+ const choose=add(add(tr,'td',''),'button',kind);
+ choose.onclick=()=>{
+  reset();el('rule').value=kind;el('rules').open=false;render();
+  el('rule').focus();el('history').scrollIntoView();
+ };
+ add(add(tr,'td',''),'span',group.level,'tag '+(group.level==='blocking'?'hot':''));
+ for(const n of [group.commits.size,t.introduced,t.outstanding,t.resolved,t.event,t.unknown])add(tr,'td',num(n));
+}
+for(const [kind,t] of Object.entries(s.byKind))add(el('rule'),'option',kind+' ('+num(t.introduced)+')').value=kind;
+const filter=['search','severity','status','rule'];
+let page=0,selected=-1;
+const from=Date.parse(report.from),until=Date.parse(report.to);
+const width=Math.max(1,Math.ceil((until-from)/12));
+const buckets=Array.from({length:12},()=>({total:0,blocked:0}));
+const bucket=c=>Math.min(11,Math.floor((Date.parse(c.committedAt)-from)/width));
+const bars=[];
+if(commits.length>=12&&until-from>=12000){
+ el('timeline').hidden=false;
+ const stamp=ms=>date(new Date(ms).toISOString()).slice(5);
+ el('first').textContent=stamp(from)+' UTC';el('last').textContent=stamp(until)+' UTC';
+ for(const c of commits){
+  const b=buckets[bucket(c)];b.total++;
+  if(c.findings.some(f=>f.severity==='blocking'))b.blocked++;
+ }
+ const max=Math.max(...buckets.map(b=>b.total));
+ buckets.forEach(({total,blocked},i)=>{
+  const b=add(el('bars'),'button','');bars.push(b);
+  const label=stamp(from+i*width)+' – '+stamp(Math.min(until,from+(i+1)*width))+' UTC · '+num(total)+' commits · '+num(blocked)+' with blockers';
+  b.title=label;b.setAttribute('aria-label',label);
+  add(b,'span','').style.height=(total-blocked)*100/max+'%';
+  add(b,'span','','blocked').style.height=blocked*100/max+'%';
+  b.onclick=()=>{selected=selected===i?-1:i;page=0;render();};
+ });
+}
+const buttons=[
+ ['Commits',s.commits,'',''],
+ ['Open blockers',s.blocking.outstanding,'blocking','outstanding'],
+ ['Resolved blockers',s.blocking.resolved,'blocking','resolved'],
+ ['Informational findings',s.info.introduced,'info','']
+].map(([name,n,level,state])=>{
+ const b=add(el('stats'),'button',name);b.prepend(add(b,'strong',num(n)));
+ b.onclick=()=>{reset();el('severity').value=level;el('status').value=state;render();};
+ return {b,level,state};
+});
+function reset(){for(const name of filter)el(name).value='';page=0;selected=-1;}
+function render(){
+ const [q,level,state,kind]=filter.map(id=>el(id).value.trim());
+ const match=t=>t.toLowerCase().includes(q.toLowerCase());
+ for(const item of buttons)item.b.setAttribute('aria-pressed',String(selected<0&&!kind&&!q&&level===item.level&&state===item.state));
+ bars.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===selected)));
+ el('interval').textContent=selected<0?'Select a bar to filter the commit history.':bars[selected].title;
+ const hits=[];
+ let total=0;
+ for(const c of commits){
+  if(selected>=0&&bucket(c)!==selected)continue;
+  const group=match(c.commit+' '+c.subject+' '+c.author);
+  const items=c.findings.filter(f=>(!level||level===f.severity)&&(!state||state===f.status)&&(!kind||kind===f.kind)&&(group||match([f.path,f.currentPath,f.output,f.kind,f.resolvedBy].join(' '))));
+  const omitted=(!state||state==='skipped')&&!level&&!kind?c.skipped.filter(x=>group||match(x.path)):[];
+  if(!items.length&&!omitted.length&&!(group&&!level&&!state&&!kind))continue;
+  total+=items.length;hits.push({c,items,omitted});
+ }
+ const start=page*25;
+ el('count').textContent=(hits.length?num(start+1)+'–'+num(Math.min(start+25,hits.length))+' of ':'')+num(hits.length)+' commits · '+num(total)+' findings';
+ el('prev').disabled=!start;el('next').disabled=start+25>=hits.length;
+ const list=el('list');list.replaceChildren();
+ if(!hits.length)add(list,'p','No matching commits. Try another filter.');
+ for(const {c,items,omitted} of hits.slice(start,start+25)){
+  const d=add(list,'details',''),title=add(d,'summary','');
+  add(title,'b',c.subject||'(untitled)');
+  const m=add(title,'span','','meta');
+  add(m,'code',short(c.commit));add(m,'span',c.author);add(m,'span',date(c.committedAt));
+  const open=items.filter(f=>f.status==='outstanding'&&f.severity==='blocking').length;
+  add(m,'span',num(items.length)+(items.length===1?' finding':' findings'),'tag');if(open)add(m,'span',num(open)+(open===1?' open blocker':' open blockers'),'tag hot');
+  if(omitted.length)add(m,'span',num(omitted.length)+' skipped','tag hot');
+  const details=add(d,'article','','muted');
+  link(details,'Commit '+c.commit,'commit/'+c.commit);
+  add(details,'span',' · '+c.paths+(c.paths===1?' changed path':' changed paths'));
+  for(const x of omitted)add(d,'article',x.path+' · '+x.reason,'muted');
+  for(const f of items){
+   const a=add(d,'article',''),h=add(a,'div','','row');
+   add(h,'b',f.kind);
+   add(h,'span',f.severity+' · '+f.status,'tag '+(f.status==='resolved'?'done':f.severity==='blocking'?'hot':''));
+   const ref=f.side==='before'?c.parent:c.commit;
+   const label=f.path+(f.line?':'+f.line:'')+(f.side==='before'?' (parent '+short(c.parent||'root')+')':'');
+   const file=add(a,'code','');
+   if(ref&&f.line)link(file,label,'blob/'+ref+'/'+f.path.split('/').map(encodeURIComponent).join('/')+'#L'+f.line);
+   else file.textContent=label;
+   if(f.output!=='<file>')add(a,'p',f.output);
+   if(f.currentPath)add(a,'p','Moved to '+f.currentPath,'muted');
+   if(f.resolvedBy)link(add(a,'p','','muted'),'Resolved in '+f.resolvedBy,'commit/'+f.resolvedBy);
+   else add(a,'p',f.instruction,'muted');
+  }
+ }
+}
+for(const name of filter)el(name).oninput=()=>{page=0;render();};
+el('reset').onclick=()=>{reset();render();};
+el('prev').onclick=()=>{page--;render();};
+el('next').onclick=()=>{page++;render();};
+render();
+</script></body></html>`;
+}

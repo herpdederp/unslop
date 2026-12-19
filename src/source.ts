@@ -156,6 +156,36 @@ export function materialize(root: string, tree: Tree) {
     writeFileSync(dest, bytesOf(content), { flag: "wx" });
   }
 }
+export function readBlobs(cwd: string, ids: string[], offline = false) {
+  const objects = [...new Set(ids.map((id) => gitSha.parse(id)))];
+  const blobs = new Map<string, string>();
+  if (!objects.length) return blobs;
+  const data = git(
+    cwd,
+    [...(offline ? ["--no-lazy-fetch"] : []), "cat-file", "--batch"],
+    Buffer.from(objects.join("\n") + "\n"),
+  );
+  let pos = 0;
+  for (const object of objects) {
+    const end = data.indexOf(10, pos);
+    const [sha, kind, size] = data.toString("ascii", pos, end).split(" ");
+    const length = Number(size);
+    requireThat(
+      sha === object &&
+        kind === "blob" &&
+        Number.isSafeInteger(length) &&
+        length >= 0 &&
+        length <= 16_777_216,
+      "invalid-blob",
+    );
+    const bytes = data.subarray(end + 1, end + 1 + length);
+    requireThat(bytes.length === length && data[end + 1 + length] === 10, "incomplete-blob");
+    blobs.set(object, textOf(bytes));
+    pos = end + 2 + length;
+  }
+  requireThat(pos === data.length, "trailing-git-data");
+  return blobs;
+}
 export function readTree(cwd: string, sha: string) {
   const entries = git(cwd, ["ls-tree", "-r", "-z", "--full-tree", gitSha.parse(sha)])
     .toString("utf8")
@@ -166,29 +196,16 @@ export function readTree(cwd: string, sha: string) {
       requireThat((mode === "100644" || mode === "100755") && name && object, "unsupported-git-entry");
       return { path: filePath.parse(name), object, mode };
     });
-  const data = git(cwd, ["cat-file", "--batch"], Buffer.from(entries.map((e) => e.object + "\n").join("")));
-  let pos = 0;
   const files: Tree = Object.create(null),
     modes: Record<string, string> = Object.create(null);
+  const blobs = readBlobs(
+    cwd,
+    entries.map((entry) => entry.object),
+  );
   for (const entry of entries) {
-    const end = data.indexOf(10, pos);
-    const [sha, kind, size] = data.toString("ascii", pos, end).split(" ");
-    const length = Number(size);
-    requireThat(
-      sha === entry.object &&
-        kind === "blob" &&
-        Number.isSafeInteger(length) &&
-        length >= 0 &&
-        length <= 16_777_216,
-      "invalid-blob",
-    );
-    const bytes = data.subarray(end + 1, end + 1 + length);
-    requireThat(bytes.length === length && data[end + 1 + length] === 10, "incomplete-blob");
-    files[entry.path] = textOf(bytes);
+    files[entry.path] = blobs.get(entry.object)!;
     modes[entry.path] = entry.mode;
-    pos = end + 2 + length;
   }
-  requireThat(pos === data.length, "trailing-git-data");
   const tree = git(cwd, ["rev-parse", sha + "^{tree}"])
     .toString()
     .trim();

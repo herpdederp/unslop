@@ -3,6 +3,8 @@
   "version": "0.4.9",
   "description": "Anti-slop line for a TypeScript repository",
   "private": true,
+  "license": "BSD-3-Clause",
+  "bin": { "unslop": "dist/src/cli.js" },
   "overrides": {
     "@vercel/cli-config": {
       "zod": "$zod"
@@ -23,6 +25,8 @@
     "check": "tsc --noEmit",
     "test": "npm run build && node --test --test-concurrency=2 dist/test/*.test.js",
     "line": "node dist/src/cli.js",
+    "evidence": "node dist/src/evidence-cli.js",
+    "audit": "node dist/src/audit-cli.js",
     "format": "prettier --write src test scripts deploy/builder/reach.mjs deploy/worker/vitest.config.mjs eslint.config.mjs",
     "format:check": "prettier --check src test scripts deploy/builder/reach.mjs deploy/worker/vitest.config.mjs eslint.config.mjs",
     "lint": "eslint src test scripts deploy/builder/reach.mjs deploy/worker/vitest.config.mjs",

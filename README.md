@@ -4,6 +4,29 @@ A merge controller, session broker and two protected observers for one private T
 
 [Design](anti_slop_line_design_note_v0_4_9.md) · [Independent review](anti_slop_line_review_v0_4_9.md) · [Vercel and Supabase](docs/hosting.md) · [Installation](docs/installation.md) · [Operating guide](docs/operations.md) · [Inspection and oversight](docs/inspection.md) · [T1–T12 evidence](docs/acceptance.md) · [Retained results](acceptance/v0.4.9.json)
 
+## Check evidence locally
+
+Use the [standalone evidence command](docs/evidence.md) to compare a Git base with files on disk, including untracked files. It needs no product build, policy, spec, service, or hook installation. Build Unslop once with Node 24 and its dependencies installed.
+
+~~~sh
+npm run build
+node dist/src/evidence-cli.js --repo /path/to/project --base HEAD
+node dist/src/evidence-cli.js --repo /path/to/project --base HEAD --file src/math.test.ts
+~~~
+
+JSON goes to stdout and guidance goes to stderr. Exit 1 means at least one blocking finding still needs a fix or a reason. This local check has no merge authority. The guide covers declarations, private review logs, and [optional Claude Code hooks](examples/claude-evidence-hooks.json).
+
+## Audit committed changes
+
+Use the [history audit](docs/audit.md) to see which commits introduced evidence findings and which signals were still present at the end of a period. Run this from the built Unslop checkout.
+
+~~~sh
+npm run --silent audit -- --repo /path/to/project --since 2d
+npm run --silent audit -- --repo /path/to/project --from 2026-12-11 --to 2026-12-12 --html > audit.html
+~~~
+
+The audit reads local first-parent history and compares every commit with its first parent. The offline HTML report filters by time, author, commit, file, test, rule, severity and status. Use `--json` for data or `--all` for complete text. A completed audit exits zero by default. A flag calls for review and does not block a merge.
+
 ## Host a measurement line
 
 Follow [the hosted deployment guide](docs/hosting.md) for a dedicated Vercel container, Supabase PostgreSQL and two private GitHub Actions observers. The hosted entrypoint accepts only `measure`. It can start with a real maintainer key before a reviewer or App is enrolled. GitHub deliveries and observer identity checks have their own audit records. A signed threshold starts the baseline clock.
@@ -71,3 +94,7 @@ The case index includes the expected limiting rule, test ID, outcome and a diges
 The supported landing path uses strict, current PRs and one App writer. A native merge-group event pauses this installation. The example begins with `full` history, five reviews for a capped placement, a 45-minute execution lifetime, pre-merge sampling, release at merge and exceptional recovery disabled. Missing history selects `snapshot`. A switch to `snapshot` is permanent. The example does not register a catch-rate threshold, promote a class, grant access or enable landing.
 
 The supplied worker targets npm, TypeScript, Vitest and a process that accepts one JSON request on stdin and returns JSON on stdout. Adapt the protected image, tests, framework inventory and private adapter to the pilot product. A builder or advisory model must be supplied separately. The line never grants a model a merge credential.
+
+## License
+
+Unslop is licensed under the [BSD 3-Clause License](LICENSE).

@@ -108,19 +108,57 @@ export function symbolIndex(tree: Tree) {
       });
     });
 }
+const aliases = new WeakMap<ts.SourceFile, Map<string, string>>();
+export function frameworkName(id: ts.Identifier) {
+  const file = id.getSourceFile();
+  let names = aliases.get(file);
+  if (!names) {
+    names = new Map();
+    aliases.set(file, names);
+    for (const s of file.statements) {
+      if (
+        !ts.isImportDeclaration(s) ||
+        !ts.isStringLiteralLike(s.moduleSpecifier) ||
+        !/^(?:vitest|@jest\/globals|node:test|@playwright\/test)$/.test(s.moduleSpecifier.text)
+      )
+        continue;
+      const bindings = s.importClause?.namedBindings;
+      if (bindings && ts.isNamedImports(bindings)) {
+        for (const e of bindings.elements) if (e.propertyName) names.set(e.name.text, e.propertyName.text);
+      }
+    }
+  }
+  return names.get(id.text) ?? id.text;
+}
+// Only count the invocation with the title, not the builder in it.each(rows)(...).
 export function testName(call: ts.CallExpression) {
-  const text = call.expression.getText();
+  let callee = call.expression;
+  const modifiers: string[] = [];
+  while (true) {
+    if (ts.isPropertyAccessExpression(callee)) {
+      modifiers.push(callee.name.text);
+      callee = callee.expression;
+    } else if (ts.isCallExpression(callee)) callee = callee.expression;
+    else if (ts.isTaggedTemplateExpression(callee)) callee = callee.tag;
+    else break;
+  }
+  if (!ts.isIdentifier(callee)) return;
+  const text = frameworkName(callee);
   const name = call.arguments[0];
   if (
-    !/^(?:(?:test|it|describe|[fx](?:it|describe))(?:\.(?:skip|only|todo|concurrent|sequential|fails|skipIf|runIf|each))*|suite)$/.test(
-      text,
-    )
+    !/^(?:[fx]?(?:test|it|describe)|suite)$/.test(text) ||
+    modifiers.some(
+      (m) => !/^(skip|only|todo|concurrent|sequential|fails|skipIf|runIf|each|for)$/.test(m),
+    ) ||
+    (ts.isPropertyAccessExpression(call.expression) &&
+      /^(each|for|skipIf|runIf)$/.test(call.expression.name.text))
   )
     return;
   const title = name && ts.isStringLiteralLike(name) ? name.text : "<dynamic>";
   const group = /^(?:[fx]?describe|suite)\b/.test(text);
-  const disabled = /\.(skip|todo|fails|skipIf|runIf)\b|^x/.test(text);
-  const only = /\.only\b|^f/.test(text);
+  const disabled =
+    modifiers.some((m) => /^(skip|todo|fails|skipIf|runIf)$/.test(m)) || text.startsWith("x");
+  const only = modifiers.includes("only") || text.startsWith("f");
   return { title, group, disabled, only };
 }
 export function testScope(node: ts.Node) {
@@ -157,16 +195,81 @@ export function modulePath(path: string, map: RiskMap) {
 }
 export const snapshotFile = (p: string, m: Pick<RiskMap, "snapshots">) =>
   matches(p, m.snapshots) || /\.(snap|golden)$/.test(p);
-export function typedStructure(source: ts.SourceFile) {
+export function typedStructure(source: ts.SourceFile, omit = new Set<ts.Node>()) {
   // Preserve token spelling inside strings, ignoring comments and trivia only.
   const tokens: string[] = [];
   function walk(n: ts.Node) {
+    if (ts.isJSDoc(n) || omit.has(n)) return;
     const children = n.getChildren(source);
-    if (!children.length) tokens.push(n.kind + ":" + n.getText(source));
+    if (!children.length && n.kind !== ts.SyntaxKind.SyntaxList)
+      tokens.push(n.kind + ":" + n.getText(source));
     else for (const child of children) walk(child);
   }
   walk(source);
   return JSON.stringify(tokens);
+}
+// Compare the parsed expression, keeping boundaries and literal values. Whitespace,
+// comments, choice of quote, and a trailing argument comma are not evidence edits.
+export function syntaxKey(node: ts.Node, omit?: ts.Node): string {
+  const tokens: (number | string)[] = [];
+  function walk(n: ts.Node) {
+    if (n === omit) return;
+    tokens.push(n.kind);
+    n.forEachChild(walk);
+    if (ts.isToken(n)) tokens.push(ts.isStringLiteral(n) ? n.text : n.getText());
+    if (ts.isVariableDeclarationList(n)) tokens.push(n.flags & ts.NodeFlags.BlockScoped);
+    tokens.push(-1);
+  }
+  walk(node);
+  return JSON.stringify(tokens);
+}
+// The parser knows where a template, JSX text, or a regexp ends. An independent
+// scanner cannot reliably tell which following slashes begin a comment.
+export function comments(file: ts.SourceFile) {
+  const ranges = new Map<number, ts.CommentRange>();
+  function walk(n: ts.Node) {
+    if (ts.isJSDoc(n) || ts.isJsxText(n)) return;
+    const children = n.getChildren(file);
+    if (children.length) return children.forEach(walk);
+    if (n.kind === ts.SyntaxKind.SyntaxList || n.pos === n.getStart(file)) return;
+    for (const range of [
+      ...(ts.getTrailingCommentRanges(file.text, n.pos) ?? []),
+      ...(ts.getLeadingCommentRanges(file.text, n.pos) ?? []),
+    ])
+      if (range.end <= n.getStart(file)) ranges.set(range.pos, range);
+  }
+  walk(file);
+  return [...ranges.values()];
+}
+// Removing just the newly inserted test statements must reconstruct the old
+// file. A helper rewrite or a change to another test is not a pure addition.
+export function addsTests(old: ts.SourceFile, next: ts.SourceFile) {
+  const existing = new Set<string>(),
+    added = new Set<ts.Node>(),
+    groups: ts.CallExpression[] = [];
+  visit(old, (n) => {
+    if (ts.isCallExpression(n) && testName(n)) existing.add(testScope(n));
+  });
+  visit(next, (n) => {
+    if (!ts.isCallExpression(n) || !ts.isExpressionStatement(n.parent)) return;
+    const test = testName(n);
+    if (!test || test.title === "<dynamic>" || existing.has(testScope(n))) return;
+    if (test.group) groups.push(n);
+    else added.add(n.parent);
+  });
+  for (const group of groups.reverse()) {
+    const body = group.arguments[1];
+    if (
+      group.arguments.length === 2 &&
+      body &&
+      (ts.isArrowFunction(body) || ts.isFunctionExpression(body)) &&
+      ts.isBlock(body.body) &&
+      body.body.statements.length &&
+      body.body.statements.every((s) => added.has(s))
+    )
+      added.add(group.parent);
+  }
+  return added.size > 0 && typedStructure(old) === typedStructure(next, added);
 }
 export function typeTargets(file: ts.SourceFile) {
   const targets: { name: string; node: ts.Node }[] = [];

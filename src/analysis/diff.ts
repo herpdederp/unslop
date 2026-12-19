@@ -11,9 +11,10 @@ import {
   type Tree,
 } from "../core.js";
 import type { Policy, RegressionRule, Spec } from "../policy.js";
-import { evidence, type Edit } from "./evidence.js";
+import { evidenceBatch, type Edit } from "./evidence.js";
 import { compareSurface, dimensions } from "./surface.js";
 import {
+  addsTests,
   imported,
   isSource,
   isTest,
@@ -49,11 +50,15 @@ export function analyze(before: Tree, after: Tree, spec: Spec, policy: Policy) {
     testsOnly = true,
     known = true;
   const modules = new Set<string>();
+  const findings = evidenceBatch(
+    changed.map((path) => ({ path, before: before[path], after: after[path] })),
+    map,
+  );
   for (const path of changed) {
     const a = before[path],
       b = after[path];
-    const e = evidence(path, a, b, map);
-    edits.push(...e.edits);
+    const e = findings.get(path)!;
+    edits.push(...e.edits.filter((edit) => !edit.advisory));
     warnings.push(...e.warnings.map((w) => path + "#" + w));
     if ((b?.split("\n").length ?? 0) - (a?.split("\n").length ?? 0) > map.growth) growth.push(path);
     for (const { glob, tag } of map.paths) if (matches(path, [glob])) tags.push(tag);
@@ -69,7 +74,7 @@ export function analyze(before: Tree, after: Tree, spec: Spec, policy: Policy) {
       docs = false;
     if (
       !test ||
-      a !== undefined ||
+      (a !== undefined && !addsTests(old, next)) ||
       !b ||
       e.edits.some((x) => ["test-deletion", "disabled-test"].includes(x.kind))
     )

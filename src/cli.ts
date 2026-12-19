@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 import { sign } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -74,6 +75,8 @@ const help = `Anti-slop line v0.4.9
   confirm-test --repo DIR --base SHA --policy FILE --input FILE
   inventory --repo DIR --base SHA --policy FILE [--input FLAGS] [--file EVIDENCE]
   diff --policy FILE --spec FILE --repo DIR --base SHA --head SHA
+  evidence --repo DIR --base REV [--file PATH ...]  local evidence only, see evidence --help
+  audit [--repo DIR] [--since 2d | --from DATE] [--to DATE] [--head REV] [--json | --html]
   edit [--policy FILE --base SHA] [--repo DIR] [--file PATH]  local feedback only
   select --policy FILE [--input FILE]    inspect latest product main in protected CI
   decoys --policy FILE --kind D1|D2|D3|D4   exercise a private shadow tree
@@ -93,6 +96,9 @@ const {
   positionals: [command, ...args],
   values: v,
 } = parseArgs({
+  args: ["evidence", "audit"].includes(process.argv[2] ?? "")
+    ? process.argv.slice(2, 3)
+    : process.argv.slice(2),
   allowPositionals: true,
   options: {
     policy: { type: "string" },
@@ -118,6 +124,9 @@ const input = () => parse(read(needed(v.input, "input")), { maxAliasCount: 0 });
 async function main() {
   const root = resolve(v.repo ?? ".");
   if (!command || command === "help") return console.log(help);
+  if (command === "evidence")
+    return (await import("./evidence-cli.js")).evidenceMain(process.argv.slice(3));
+  if (command === "audit") return (await import("./audit-cli.js")).auditMain(process.argv.slice(3));
   if (command === "stats") return tables();
   if (command === "ablate") return compareSteps(ablation.parse(input()));
   if (command === "advisor")
