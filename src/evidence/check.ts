@@ -114,10 +114,11 @@ export function checkEvidence(
   declarations: Declared[] = [],
   partial = false,
   protect: string[] = [],
-  audit?: { subject: string; skipped: number },
+  context?: { subject?: string; skipped?: number; caseMoves?: boolean },
 ) {
   const changed = changes.filter(({ before, after }) => before !== after);
   const results = evidenceBatch(changed, {
+    caseMoves: context?.caseMoves,
     protected: [
       "**/.oxlintrc*",
       "**/oxlint.config.*",
@@ -186,9 +187,9 @@ export function checkEvidence(
     files: changed.map((c) => c.path),
     counts: evidenceCounts(
       [...results.values()].flatMap((r) => (r.counts ? [r.counts] : [])),
-      partial || !!audit?.skipped,
+      partial || !!context?.skipped,
       new Set(findings.filter((f) => f.kind === "test-deletion").map((f) => f.path)),
-      audit?.subject,
+      context?.subject,
     ),
     blocking: findings.filter((f) => f.severity === "blocking" && !f.declared).length,
     declared: findings.filter((f) => f.declared).length,

@@ -102,7 +102,7 @@ type Fact = {
   testData?: boolean;
 };
 type Parts = Map<string, Fact[]>;
-type Rules = Pick<RiskMap, "protected" | "snapshots">;
+type Rules = Pick<RiskMap, "protected" | "snapshots"> & { caseMoves?: boolean };
 export type Change = { path: string; before?: string; after?: string };
 const lineOf = (n: ts.Node) => n.getSourceFile().getLineAndCharacterOfPosition(n.getStart()).line + 1;
 
@@ -333,7 +333,7 @@ function preservesChecks(before: Pattern, after: Pattern) {
 
 // Exact matches were reserved first. For remaining tests, require a unique
 // partner on both sides, including any competing helper extraction.
-function testMoves(path: string, a: Parts, b: Parts) {
+function testMoves(path: string, a: Parts, b: Parts, sourcePath: string) {
   const key = (kind: string, scope: string) => JSON.stringify([kind, scope]);
   function missing(from: Parts, to: Parts) {
     const scopes = new Map<string, ts.CallExpression>();
@@ -425,12 +425,12 @@ function testMoves(path: string, a: Parts, b: Parts) {
     const edit: Edit = {
       kind: rename ? "test-renamed" : "test-moved",
       path,
-      output: (rename ? path + " > " : "") + from + " → " + to,
+      output: (rename ? sourcePath + " > " : "") + from + " → " + to,
       line: test[0]!.line,
       side: "after",
       advisory: true,
     };
-    origins.set(edit, { path, scope: from });
+    origins.set(edit, { path: sourcePath, scope: from });
     result.edits.push(edit);
     if (rename) result.renamed.add(to);
     a.delete(key("test", from));
@@ -565,8 +565,8 @@ function matchAssertions(
   return shifted;
 }
 
-function compare(path: string, a: Parts, b: Parts, file: FileEvidence) {
-  const { edits, renamed } = testMoves(path, a, b);
+function compare(path: string, a: Parts, b: Parts, file: FileEvidence, sourcePath = path) {
+  const { edits, renamed } = testMoves(path, a, b, sourcePath);
   const setup = new Set<string>();
   const affected: { scope: string; line: number; reason: string }[] = [];
   for (const [key, facts] of a) {
@@ -590,7 +590,7 @@ function compare(path: string, a: Parts, b: Parts, file: FileEvidence) {
       added = unmatched(current, old);
     const emit = (tag: string, before?: Fact, after?: Fact, detail?: Review) => {
       const edit: Edit = {
-        path,
+        path: after ? path : sourcePath,
         kind: tag,
         output,
         before: before?.value,
@@ -691,14 +691,33 @@ type Pair = Change & {
   moved: Set<ts.CallExpression>;
   notes: Edit[];
   fileMove?: boolean;
+  previous?: Change;
   hadTests?: boolean;
 };
-function pairs(changes: Change[]): Pair[] {
+function pairs(changes: Change[], caseMoves = false): Pair[] {
   const files: Pair[] = changes.map((c) => ({ ...c, moved: new Set(), notes: [] }));
+  // A renamed test file can also have edits. Compare its tests once at the
+  // destination, keeping both Git paths for protected files and inventories.
+  if (caseMoves) {
+    for (const group of Map.groupBy(files, (f) => f.path.toLowerCase()).values()) {
+      if (group.length !== 2 || !group.every((f) => isTest(f.path))) continue;
+      const from = group.find((f) => f.after === undefined);
+      const to = group.find((f) => f.before === undefined);
+      if (!from || !to || from.before === to.after) continue;
+      from.fileMove = true;
+      to.previous = from;
+    }
+  }
   const removed = new Map<string, Pair[]>(),
     added = new Map<string, Pair[]>();
   for (const file of files) {
-    if (!isSource(file.path) || (file.before !== undefined && file.after !== undefined)) continue;
+    if (
+      file.fileMove ||
+      file.previous ||
+      !isSource(file.path) ||
+      (file.before !== undefined && file.after !== undefined)
+    )
+      continue;
     const index = file.before === undefined ? added : removed;
     const key = digest([isTest(file.path), file.before ?? file.after]);
     index.set(key, [...(index.get(key) ?? []), file]);
@@ -743,7 +762,7 @@ function pairs(changes: Change[]): Pair[] {
       });
       return source;
     }
-    file.old = index(file.before, old);
+    file.old = index(file.previous?.before ?? file.before, old);
     file.next = index(file.after, next);
   }
   function unmatchedCalls(source: Candidate[], target: Candidate[]) {
@@ -770,15 +789,16 @@ function pairs(changes: Change[]): Pair[] {
     to.file.moved.add(to.call);
     const suite = (c: Candidate) => testScope(c.call.parent);
     const rename = from.file === to.file && suite(from) === suite(to);
+    const sourcePath = from.file.previous?.path ?? from.file.path;
     const edit: Edit = {
       path: to.file.path,
       kind: rename ? "test-renamed" : "test-moved",
       advisory: true,
-      output: from.file.path + " > " + from.scope + " → " + to.scope,
+      output: sourcePath + " > " + from.scope + " → " + to.scope,
       line: lineOf(to.call),
       side: "after",
     };
-    origins.set(edit, { path: from.file.path, scope: from.scope });
+    origins.set(edit, { path: sourcePath, scope: from.scope });
     to.file.notes.push(edit);
   }
   return files;
@@ -786,7 +806,10 @@ function pairs(changes: Change[]): Pair[] {
 
 export function evidenceBatch(changes: Change[], map: Rules) {
   return new Map(
-    pairs(changes).map((pair) => [pair.path, evidence(pair.path, pair.before, pair.after, map, pair)]),
+    pairs(changes, map.caseMoves).map((pair) => [
+      pair.path,
+      evidence(pair.path, pair.before, pair.after, map, pair),
+    ]),
   );
 }
 
@@ -857,7 +880,9 @@ export function evidence(
     else {
       if (pair.moved.size)
         stats.assertions.preserved = stats.after.assertions - inventory(right).assertions;
-      edits.push(...compare(path, left, right, stats));
+      edits.push(...compare(path, left, right, stats, pair.previous?.path));
+      // The source already contributes the base inventory.
+      if (pair.previous) stats.before = emptyCounts();
       if (isTest(path) && after === undefined && !pair.hadTests) file("test-deletion");
     }
     if (
