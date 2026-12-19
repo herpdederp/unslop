@@ -1,5 +1,5 @@
 import ts from "typescript";
-import { matches, unique, type Tree } from "../core.js";
+import { matches, parseManifest, unique, type Tree } from "../core.js";
 import type { RiskMap, Surface } from "../policy.js";
 import { exportNames, has, isSource, isTest, parseSource, visit } from "./syntax.js";
 import { parse } from "yaml";
@@ -17,7 +17,7 @@ export function emptyNames(): SurfaceNames {
   return { exports: [], public_members: [], endpoints: [], schema_fields: [], dependencies: [] };
 }
 export function packageDependencies(body: string) {
-  const json = JSON.parse(body);
+  const json = parseManifest(body);
   return unique(
     [
       "dependencies",

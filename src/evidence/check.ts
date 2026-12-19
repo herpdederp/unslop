@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { digest, requireThat } from "../core.js";
+import { alternatives, digest, requireThat } from "../core.js";
 import { evidenceCounts, packageArea } from "../analysis/counts.js";
 import { configChanges } from "../analysis/rstest.js";
 import {
@@ -7,6 +7,7 @@ import {
   editId,
   editReview,
   evidenceBatch,
+  protectedPath,
   testOrigin,
   validateDeclarations,
   type Change,
@@ -17,13 +18,35 @@ import {
 import { packageDependencies } from "../analysis/surface.js";
 import { exportNames, isSource, isTest, parseSource } from "../analysis/syntax.js";
 
-// Match the repository-relative, forward-slash paths supplied by Git.
+// Match the repository-relative, forward-slash paths supplied by Git. Refuse a
+// pattern that cannot match one, or that still carries the quotes or spaces a
+// shell or an editor left on it, instead of reporting that nothing protected
+// changed. A leading "!" would name a literal "!", never an exception. Each
+// brace alternative is a pattern of its own. Repeated slashes match as one.
+const quoted = /^['"\u2018\u2019\u201C\u201D]|['"\u2018\u2019\u201C\u201D]$/;
+const unusable = /[\0\r\n\\]|^\/|^[a-z]:|(?:^|\/)\.{1,2}(?:\/|$)|^!|\/$/i;
 export const protectGlobs = z.array(
   z
     .string()
-    .regex(/\S/)
-    .refine((glob) => !/[\0\r\n\\]|^\/|^[a-z]:|(?:^|\/)\.{1,2}(?:\/|$)/i.test(glob)),
+    .regex(/^\S(?:.*\S)?$/s)
+    .refine((glob) => {
+      const parts = alternatives(glob);
+      return parts.length > 0 && parts.every((part) => !quoted.test(part) && !unusable.test(part));
+    }),
 );
+// Standalone additions to the built-in protected names.
+const standalone = [
+  "**/.oxlintrc*",
+  "**/oxlint.config.*",
+  "**/pnpm-workspace.yaml",
+  "**/vitest.*.config.*",
+  "**/rstest.config.{mts,mjs,ts,js,cjs,cts}",
+  "**/rstest.setup.{mts,mjs,ts,js,cjs,cts}",
+  "**/biome.{json,jsonc}",
+];
+// The path half of the protected rule, for a change whose content is unread.
+export const protectedEntry = (path: string, protect: string[], directory = false) =>
+  protectedPath(path, { protected: protect, builtin: standalone }, directory);
 
 const blocking = {
   "runtime-skip": "Check why the test context now skips the rest of the test at runtime.",
@@ -117,19 +140,7 @@ export function checkEvidence(
   audit?: { subject: string; skipped: number },
 ) {
   const changed = changes.filter(({ before, after }) => before !== after);
-  const results = evidenceBatch(changed, {
-    protected: [
-      "**/.oxlintrc*",
-      "**/oxlint.config.*",
-      "**/pnpm-workspace.yaml",
-      "**/vitest.*.config.*",
-      "**/rstest.config.{mts,mjs,ts,js,cjs,cts}",
-      "**/rstest.setup.{mts,mjs,ts,js,cjs,cts}",
-      "**/biome.{json,jsonc}",
-      ...protect,
-    ],
-    snapshots: [],
-  });
+  const results = evidenceBatch(changed, { builtin: standalone, protected: protect, snapshots: [] });
   const occurrences = new Map<string, number>();
   const findings = changed.flatMap((change) => {
     const { edits } = results.get(change.path)!;
