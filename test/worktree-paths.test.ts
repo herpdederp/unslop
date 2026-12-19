@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import {
+import fs, {
   existsSync,
   mkdirSync,
   realpathSync,
@@ -9,20 +9,30 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { syncBuiltinESMExports } from "node:module";
+import { join, toNamespacedPath } from "node:path";
 import { test, type TestContext } from "node:test";
 import { handleHook } from "../src/evidence-hook.js";
+import { explain } from "../src/evidence/check.js";
 import { logFindings, review } from "../src/evidence/log.js";
 import { scan } from "../src/evidence/scan.js";
-import { selectable } from "../src/evidence/worktree.js";
+import { realPath, selectable } from "../src/evidence/worktree.js";
 import { git, temporary } from "../src/source.js";
 
 // Letter case and short 8.3 names depend on the volume. Probe the temporary
-// directory once and skip what it cannot show.
+// directory once and skip what it cannot show. Where the native realpath call
+// fails, the fallback expands no short name and cannot tell how the disk
+// spells a file.
 const probe = temporary("paths");
 mkdirSync(join(probe.path, "sample-checkout"));
-const folds = existsSync(join(probe.path, "SAMPLE-CHECKOUT")),
-  short = existsSync(join(probe.path, "SAMPLE~1"));
+const folds = existsSync(join(probe.path, "SAMPLE-CHECKOUT"));
+let native = true;
+try {
+  realpathSync.native(probe.path);
+} catch {
+  native = false;
+}
+const short = native && existsSync(join(probe.path, "SAMPLE~1"));
 probe.close();
 
 const sum = "it('adds', () => expect(total()).toBe(15));\n";
@@ -30,7 +40,7 @@ function fixture(t: TestContext) {
   const tmp = temporary("paths");
   t.after(() => tmp.close());
   // Git reports the long spelling of the checkout, which tmpdir() need not use.
-  const home = realpathSync.native(tmp.path),
+  const home = realPath(tmp.path),
     repo = join(home, "sample-checkout");
   mkdirSync(join(repo, "src", "integration"), { recursive: true });
   mkdirSync(join(repo, "pipeline"));
@@ -87,6 +97,12 @@ test("the checkout, a named file and the log still resolve where the native real
   }
   assert.deepEqual(selectable(repo, file), file);
   assert.equal(edit(repo, file[0]!, base), reply);
+  // The fallback cannot start at the prefix of a namespaced Windows path.
+  const spelled = [join(toNamespacedPath(repo), "lib.ts")];
+  const other = scan({ repo: toNamespacedPath(repo), base, file: spelled, log: toNamespacedPath(log) });
+  assert.deepEqual(other.report.findings, expected.report.findings);
+  assert.equal(other.report.log?.recorded, 0);
+  assert.deepEqual(selectable(toNamespacedPath(repo), spelled), spelled);
   // The command runs in a child process, so load the same failure there first.
   const stub = 'import { realpathSync } from "node:fs";\nrealpathSync.native = ' + String(fail) + ";";
   const node = ["--import", "data:text/javascript," + encodeURIComponent(stub)];
@@ -267,6 +283,11 @@ test(
     assert.throws(() => report(join(alias, "..", "other.ts")));
     const spelled = [join(alias, "lib.ts"), join(repo, "src", "INTEGR~1", "deep.test.ts")];
     assert.deepEqual(selectable(join(alias, "src"), [...spelled, join(alias, "..", "other.ts")]), spelled);
+    // Git's own directory has a short name too.
+    const config = join(repo, "GIT~1", "config");
+    assert.ok(existsSync(config));
+    assert.deepEqual(selectable(repo, [config]), []);
+    assert.throws(() => report(config));
   },
 );
 
@@ -294,4 +315,195 @@ test("selectable keeps the file arguments a scoped check accepts, as written and
   const missing = join(home, "missing");
   assert.deepEqual(selectable(missing, []), []);
   assert.throws(() => selectable(missing, kept), /git-.+-failed/);
+});
+
+test("a file that left the index counts as deleted unless an untracked file recreates it", (t) => {
+  const { repo, base, put } = fixture(t);
+  const path = "src/sum.test.ts";
+  git(repo, ["rm", "--cached", "-f", "--quiet", "--", path]);
+  // Untracked and still on disk, the file would be added back.
+  for (const file of [[path], undefined]) assert.deepEqual(scan({ repo, base, file }).changes, []);
+  // An ignore rule keeps it out of the next commit, whatever the disk holds.
+  mkdirSync(join(repo, ".git", "info"), { recursive: true });
+  put(".git/info/exclude", path + "\n");
+  for (const file of [[path], undefined]) {
+    const { changes, report } = scan({ repo, base, file });
+    assert.deepEqual(changes, [{ path, before: sum, after: undefined }]);
+    assert.ok(report.findings.some((f) => f.kind === "test-deletion" && f.path === path));
+  }
+  // A directory that took the place of a deleted file leaves the file deleted.
+  const gone = "src/gone.test.ts";
+  unlinkSync(join(repo, gone));
+  mkdirSync(join(repo, gone));
+  put(gone + "/inner.ts", "const inner = 1;\n");
+  assert.deepEqual(
+    scan({ repo, base }).changes.map((c) => [c.path, c.after === undefined]),
+    [
+      [gone, true],
+      [gone + "/inner.ts", false],
+      [path, true],
+    ],
+  );
+});
+
+test("case-only moves pair by path, for files with the same contents and for a file not named like a test", (t) => {
+  const { repo, put } = fixture(t);
+  mkdirSync(join(repo, "e2e"));
+  put("e2e/login.cy.ts", sum);
+  git(repo, ["add", "--all"]);
+  const base = git(repo, ["write-tree"]).toString().trim();
+  const moves = [
+    ["src/sum.test.ts", "src/Sum.test.ts"],
+    ["src/gone.test.ts", "src/Gone.test.ts"],
+    ["e2e/login.cy.ts", "e2e/Login.cy.ts"],
+  ];
+  for (const [from, to] of moves) git(repo, ["mv", "-f", from!, to!]);
+  git(repo, ["config", "core.ignorecase", "true"]);
+  put("e2e/Login.cy.ts", sum.replace("15", "16"));
+  for (const file of [undefined, moves.map(([, to]) => to!)]) {
+    const { report } = scan({ repo, base, file });
+    assert.equal(report.blocking, 0);
+    assert.deepEqual(
+      report.findings.map((f) => [f.kind, f.path, f.output]),
+      [
+        ["expectation-changed", "e2e/Login.cy.ts", "adds"],
+        ["file-moved", "src/Gone.test.ts", "src/gone.test.ts"],
+        ["file-moved", "src/Sum.test.ts", "src/sum.test.ts"],
+      ],
+    );
+    assert.equal(report.counts.before.tests, 3);
+    assert.equal(report.counts.after.tests, 3);
+  }
+});
+
+test("a path that Git tracks apart from the named file stays out of a scoped check that folds case", (t) => {
+  const { repo, put } = fixture(t);
+  // A tree written where letter case counts can track two names that a
+  // checkout which ignores case stores as one file.
+  const upper = "it('upper', () => expect(total()).toBe(1));\n";
+  git(repo, ["config", "core.ignorecase", "false"]);
+  const blob = git(repo, ["hash-object", "-w", "--stdin"], Buffer.from(upper)).toString().trim();
+  git(repo, ["update-index", "--add", "--cacheinfo", "100644," + blob + ",src/Sum.test.ts"]);
+  const base = git(repo, ["write-tree"]).toString().trim();
+  git(repo, ["config", "core.ignorecase", "true"]);
+  const files = (file: string) => scan({ repo, base, file: [file] }).report.files;
+  assert.deepEqual(files("src/sum.test.ts"), []);
+  put("src/sum.test.ts", sum.replace("it(", "it.skip("));
+  assert.deepEqual(files("src/sum.test.ts"), ["src/sum.test.ts"]);
+  // Named by the other tracked spelling, the file on disk still decides.
+  if (folds && native)
+    for (const named of ["src/Sum.test.ts", "SRC/SUM.TEST.TS"])
+      assert.deepEqual(files(named), ["src/sum.test.ts"]);
+  // Dropping the second name from the index is no edit to the named file.
+  git(repo, ["rm", "--cached", "-f", "--quiet", "--", "src/Sum.test.ts"]);
+  assert.deepEqual(files("src/sum.test.ts"), ["src/sum.test.ts"]);
+});
+
+test("a file that now stands where the base had a directory is checked as a new file", (t) => {
+  const { repo, base, put } = fixture(t);
+  const files = (file?: string) => scan({ repo, base, file: file ? [file] : undefined }).report.files;
+  rmSync(join(repo, "pipeline"), { recursive: true });
+  // A missing path still names the directory.
+  assert.throws(() => files("pipeline"), /expected-file-not-directory/);
+  put("pipeline", "notes\n");
+  assert.deepEqual(files("pipeline"), ["pipeline"]);
+  assert.deepEqual(files(), ["pipeline", "pipeline/steps.yml"]);
+  unlinkSync(join(repo, "pipeline"));
+  put("PIPELINE", "notes\n");
+  // Where the volume folds case and Git does not, either spelling names the file.
+  if (folds && native) {
+    git(repo, ["config", "core.ignorecase", "false"]);
+    assert.deepEqual(files("pipeline"), ["PIPELINE"]);
+  }
+  // The same in another letter case, which only a check that folds case lists.
+  git(repo, ["config", "core.ignorecase", "true"]);
+  assert.deepEqual(files("PIPELINE"), ["PIPELINE"]);
+  assert.deepEqual(files(), ["PIPELINE", "pipeline/steps.yml"]);
+});
+
+test("a repository or a linked worktree inside the tree is left to its own checkout", (t) => {
+  const { home, repo, base, put } = fixture(t);
+  const skipped = sum.replace("it(", "it.skip(");
+  const identity = ["-c", "user.name=test", "-c", "user.email=test@example.invalid"];
+  git(repo, [...identity, "commit", "--quiet", "-m", "base"]);
+  const task = join(repo, ".claude", "worktrees", "task");
+  git(repo, ["worktree", "add", "--quiet", "--detach", task]);
+  mkdirSync(join(repo, "vendor", "tool"), { recursive: true });
+  git(join(repo, "vendor", "tool"), ["init", "--quiet"]);
+  put("vendor/tool/inner.test.ts", skipped);
+  put(".claude/worktrees/task/src/sum.test.ts", skipped);
+  put("src/sum.test.ts", skipped);
+  // Git lists each of them as one untracked directory.
+  const whole = scan({ repo, base });
+  assert.deepEqual(whole.report.files, ["src/sum.test.ts"]);
+  const context = JSON.stringify({
+    hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: explain(whole.report) },
+  });
+  const inner = [join(repo, "vendor", "tool", "inner.test.ts"), join(task, "src", "sum.test.ts")];
+  assert.deepEqual(selectable(repo, inner), []);
+  for (const file of inner) {
+    assert.throws(() => scan({ repo, base, file: [file] }), /file-in-nested-repository/);
+    // From the outer checkout the call names no file of that checkout.
+    assert.equal(edit(repo, file, base), context);
+  }
+  assert.match(edit(task, inner[1]!, base), /"decision":"block".*src\/sum\.test\.ts:1 disabled-test/);
+  // A file missing from that checkout, or its directory in another letter case, is refused too.
+  const others = [join(task, "src", "none.test.ts")];
+  if (folds && native) others.push(join(repo, "VENDOR", "TOOL", "inner.test.ts"));
+  // An ignore rule hides the directory from Git's listing and changes nothing else.
+  mkdirSync(join(repo, ".git", "info"), { recursive: true });
+  put(".git/info/exclude", "vendor/\n.claude/\n");
+  assert.deepEqual(scan({ repo, base }).report.files, ["src/sum.test.ts"]);
+  for (const file of [...inner, ...others])
+    assert.throws(() => scan({ repo, base, file: [file] }), /file-in-nested-repository/, file);
+  // A directory that holds .git stays an ordinary one while the index tracks a file below it.
+  git(join(repo, "src", "integration"), ["init", "--quiet"]);
+  put("src/integration/deep.test.ts", skipped);
+  put("src/integration/new.test.ts", sum);
+  for (const name of ["deep", "new"]) {
+    const path = "src/integration/" + name + ".test.ts";
+    assert.deepEqual(scan({ repo, base, file: [path] }).report.files, [path]);
+  }
+  // So does one whose .git names no repository, such as a worktree left behind.
+  mkdirSync(join(repo, "stale"));
+  put("stale/.git", "gitdir: " + join(home, "gone", ".git", "worktrees", "stale") + "\n");
+  put("stale/new.test.ts", skipped);
+  assert.deepEqual(scan({ repo, base, file: ["stale/new.test.ts"] }).report.files, ["stale/new.test.ts"]);
+  assert.ok(scan({ repo, base }).report.files.includes("stale/new.test.ts"));
+  // A submodule is one index entry, and its files belong to it as well.
+  const tool = join(repo, "vendor", "tool");
+  git(tool, ["add", "--all"]);
+  git(tool, [...identity, "commit", "--quiet", "-m", "tool"]);
+  const head = git(tool, ["rev-parse", "HEAD"]).toString().trim();
+  git(repo, ["update-index", "--add", "--cacheinfo", "160000," + head + ",vendor/tool"]);
+  assert.throws(() => scan({ repo, base, file: [inner[0]!] }), /file-in-nested-repository/);
+});
+
+test("the log check skips an ancestor it cannot query and a volume that numbers no files", (t) => {
+  const { home, repo, base, put } = fixture(t);
+  put("lib.ts", "export const prior = 1;\n");
+  const { root, report } = scan({ repo, base });
+  assert.ok(report.findings.length);
+  const logs = join(home, "share", "team");
+  mkdirSync(logs, { recursive: true });
+  const stat = fs.statSync;
+  let query: typeof stat = stat;
+  t.mock.method(fs, "statSync", ((...args: Parameters<typeof stat>) => query(...args)) as typeof stat);
+  syncBuiltinESMExports();
+  try {
+    // A share can grant access to a directory and to none of its ancestors.
+    query = ((...args: Parameters<typeof stat>) => {
+      if (args[0] === join(home, "share")) throw Object.assign(new Error("EPERM"), { code: "EPERM" });
+      return stat(...args);
+    }) as typeof stat;
+    assert.equal(logFindings(join(logs, "a.jsonl"), root, base, report).recorded, report.findings.length);
+    // Some shares report device zero and repeat file numbers across directories.
+    query = ((...args: Parameters<typeof stat>) =>
+      Object.assign(stat(...args)!, { dev: 0n, ino: 2n })) as typeof stat;
+    assert.equal(logFindings(join(logs, "b.jsonl"), root, base, report).recorded, report.findings.length);
+    assert.throws(() => logFindings(join(repo, "src", "c.jsonl"), root, base, report), /outside-repo/);
+  } finally {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  }
 });

@@ -4,7 +4,6 @@ import {
   lstatSync,
   mkdirSync,
   readFileSync,
-  realpathSync,
   renameSync,
   symlinkSync,
   truncateSync,
@@ -17,7 +16,7 @@ import { handleHook } from "../src/evidence-hook.js";
 import { explain } from "../src/evidence/check.js";
 import { logFindings, review } from "../src/evidence/log.js";
 import { scan } from "../src/evidence/scan.js";
-import { workingChanges } from "../src/evidence/worktree.js";
+import { realPath, workingChanges } from "../src/evidence/worktree.js";
 import { git, temporary } from "../src/source.js";
 
 const subject = "unit test.test.ts";
@@ -198,7 +197,7 @@ test("Claude file and finish events use the correct scope and cannot block in a 
   const env = { UNSLOP_BASE: base };
   const calls: string[][] = [];
   const execute = (root: string, step: { name: string; args: string[] }) => {
-    assert.equal(root, realpathSync.native(repo));
+    assert.equal(root, realPath(repo));
     calls.push([step.name, ...step.args]);
     return step.name === "tsc" ? "type check failed" : undefined;
   };
@@ -420,6 +419,15 @@ test("a tool call scopes its check to a file it names, present or deleted, and a
   for (const path of unusable) assert.deepEqual(search(path), {}, path);
   put(subject, source.replace("it(", "it.skip("));
   unlinkSync(join(repo, "other.test.ts"));
+  // With blockers in the tree, a path that names no file gets them as context.
+  const every = explain(scan({ repo, base }).report);
+  assert.match(every, /test-deletion[^]*disabled-test/);
+  for (const path of unusable)
+    assert.deepEqual(
+      search(path),
+      { hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: every } },
+      path,
+    );
   // Use a Windows path spelling distinct from Git's even without 8.3 names.
   const alias = toNamespacedPath(repo);
   for (const file of [join(alias, subject), join(alias, "other.test.ts")])
@@ -427,6 +435,66 @@ test("a tool call scopes its check to a file it names, present or deleted, and a
       decision: "block",
       reason: explain(scan({ repo: alias, base, file: [file] }).report),
     });
+});
+
+test("a patch that also names a path the scoped check refuses gets every change, unless a named file blocks", (t) => {
+  const { repo, put } = fixture(t);
+  mkdirSync(join(repo, "packages", "shared"), { recursive: true });
+  put("packages/shared/util.test.ts", source);
+  git(repo, ["add", "--all"]);
+  const base = git(repo, ["write-tree"]).toString().trim();
+  mkdirSync(join(repo, "node_modules"));
+  symlinkSync(join(repo, "packages", "shared"), join(repo, "node_modules", "shared"), "junction");
+  // The edit reaches a tracked test through a link, which a scoped check refuses.
+  const linked = "node_modules/shared/util.test.ts";
+  put(linked, source.replace("it(", "it.skip("));
+  put("lib.ts", "export const prior = 1;\n");
+  const post = (...files: string[]) =>
+    handleHook(
+      {
+        hook_event_name: "PostToolUse",
+        cwd: repo,
+        tool_name: "apply_patch",
+        tool_input: {
+          command:
+            "*** Begin Patch\n" +
+            files.map((file) => "*** Update File: " + file + "\n@@\n").join("") +
+            "*** End Patch\n",
+        },
+      },
+      { UNSLOP_BASE: base },
+      () => assert.fail("project checks"),
+    );
+  const context = (file?: string[]) => ({
+    hookSpecificOutput: {
+      hookEventName: "PostToolUse",
+      additionalContext: explain(scan({ repo, base, file }).report),
+    },
+  });
+  assert.match(JSON.stringify(context()), /packages\/shared\/util\.test\.ts:1 disabled-test/);
+  assert.doesNotMatch(JSON.stringify(context(["lib.ts"])), /disabled-test/);
+  assert.deepEqual(post("lib.ts"), context(["lib.ts"]));
+  for (const files of [["lib.ts", linked], [linked, "lib.ts"], [linked]])
+    assert.deepEqual(post(...files), context(), files.join());
+  put(subject, source.replace("it(", "it.skip("));
+  const blocked = post(subject, linked);
+  assert.deepEqual(blocked, {
+    decision: "block",
+    reason: explain(scan({ repo, base, file: [subject] }).report),
+  });
+  assert.doesNotMatch(JSON.stringify(blocked), /packages/);
+  // A link that no ignore rule hides fails the wider check. The named file's findings stand.
+  symlinkSync(join(repo, "packages", "shared"), join(repo, "linked"), "junction");
+  const named = explain(scan({ repo, base, file: ["lib.ts"] }).report);
+  assert.match(named, /lib\.ts:1 new-export/);
+  assert.deepEqual(post("lib.ts", "linked/util.test.ts"), {
+    hookSpecificOutput: {
+      hookEventName: "PostToolUse",
+      additionalContext:
+        named +
+        "\nUnslop could not check the changes. Verify the working tree, base and inputs. unsafe-worktree-link",
+    },
+  });
 });
 
 test("a named oversized file blocks the hook on its own and alongside another edit", (t) => {
@@ -481,12 +549,13 @@ test("a call that names no file gets every change as context and cannot block, e
 test("only a patch payload supplies file headers, so a header quoted in shell text cannot narrow the check", (t) => {
   const { repo, base, put } = fixture(t);
   put(subject, source.replace("it(", "it.skip("));
-  const post = (tool_name: string, command: string) =>
+  const send = (tool_name: string, tool_input: unknown) =>
     handleHook(
-      { hook_event_name: "PostToolUse", cwd: repo, tool_name, tool_input: { command } },
+      { hook_event_name: "PostToolUse", cwd: repo, tool_name, tool_input },
       { UNSLOP_BASE: base },
       () => assert.fail("project checks"),
     );
+  const post = (tool_name: string, command: string) => send(tool_name, { command });
   const sed = "sed -i 's/it(/it.skip(/' '" + subject + "'";
   const quoted = post("Bash", "cat > notes.txt <<'EOF'\n*** Update File: docs/readme.md\nEOF\n" + sed);
   assert.match(JSON.stringify(quoted), /disabled-test/);
@@ -494,6 +563,9 @@ test("only a patch payload supplies file headers, so a header quoted in shell te
   const patch = "*** Begin Patch\n*** Update File: lib.ts\n@@\n*** End Patch\n";
   assert.deepEqual(post("apply_patch", patch), {});
   assert.deepEqual(post("apply_patch", "\n  " + patch), {});
+  // The patch can also be the whole input, as it is or as JSON text.
+  for (const input of [patch, JSON.stringify(patch), JSON.stringify({ input: patch })])
+    assert.deepEqual(send("apply_patch", input), {}, input);
 });
 
 test("invalid hook protection settings fail visibly before running project checks", (t) => {

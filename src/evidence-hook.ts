@@ -56,7 +56,7 @@ function edited(input: unknown) {
       args = input;
     }
   }
-  const fields: Record<string, unknown> = args && typeof args === "object" ? { ...args } : { patch: input };
+  const fields: Record<string, unknown> = args && typeof args === "object" ? { ...args } : { patch: args };
   const text = (value: unknown) => (typeof value === "string" ? value : "");
   const path = text(fields.file_path) || text(fields.path);
   if (path) return [path];
@@ -76,6 +76,10 @@ function protectedPaths(value: string | undefined) {
     throw new LineError("Invalid UNSLOP_PROTECT. Supply a JSON array of path globs.");
   }
 }
+
+const failure = (error: unknown) =>
+  "Unslop could not check the changes. Verify the working tree, base and inputs. " +
+  (error instanceof LineError ? error.code : "invalid input or unavailable files");
 
 type Check = { name: string; program: string; args: string[] };
 function run(root: string, step: Check) {
@@ -138,23 +142,35 @@ export function handleHook(input: unknown, env = process.env, execute = run) {
     // A search or a read carries a path too, often a directory, a link or a
     // file outside the checkout. Only a path that the scan accepts as a file,
     // present or deleted, names an edit.
-    const file = stopping
-      ? undefined
-      : selectable(
-          e.cwd,
-          edited(e.tool_input).map((path) => resolve(e.cwd, path)),
-        );
+    const named = stopping ? [] : edited(e.tool_input).map((path) => resolve(e.cwd, path));
+    const file = stopping ? undefined : selectable(e.cwd, named);
     mayBlock ||= !!file?.length;
-    const { root, report, changes } = scan({
-      repo: e.cwd,
-      base: env.UNSLOP_BASE || "HEAD",
-      file,
-      protect: protectedPaths(env.UNSLOP_PROTECT),
-      declarations: env.UNSLOP_DECLARATIONS,
-      log: env.UNSLOP_LOG,
-      task: env.UNSLOP_TASK,
-    });
-    const messages = [explain(report)];
+    const check = (file?: string[]) =>
+      scan({
+        repo: e.cwd,
+        base: env.UNSLOP_BASE || "HEAD",
+        file,
+        protect: protectedPaths(env.UNSLOP_PROTECT),
+        declarations: env.UNSLOP_DECLARATIONS,
+        log: env.UNSLOP_LOG,
+        task: env.UNSLOP_TASK,
+      });
+    let checked = check(file);
+    let unchecked = "";
+    // A patch can name a path that the scoped check refuses, such as a file
+    // behind a link, next to one that it accepts. Nothing compared that edit,
+    // so unless a named file already blocks, every change follows as context.
+    // If that wider check fails, the findings for the named files stand.
+    if (file?.length && file.length < named.length && !checked.report.blocking) {
+      mayBlock = false;
+      try {
+        checked = check();
+      } catch (error) {
+        unchecked = failure(error);
+      }
+    }
+    const { root, report, changes } = checked;
+    const messages = [explain(report), unchecked];
     let blocked = mayBlock && report.blocking > 0;
     if (stopping && changes.length && env.UNSLOP_SKIP_PROJECT_CHECKS !== "1") {
       const full = changes.some(
@@ -174,11 +190,7 @@ export function handleHook(input: unknown, env = process.env, execute = run) {
     }
     return respond(messages.filter(Boolean).join("\n"), blocked);
   } catch (error) {
-    const code = error instanceof LineError ? error.code : "invalid input or unavailable files";
-    return respond(
-      "Unslop could not check the changes. Verify the working tree, base and inputs. " + code,
-      mayBlock,
-    );
+    return respond(failure(error), mayBlock);
   }
 }
 

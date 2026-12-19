@@ -166,8 +166,13 @@ test("T11.policy · safe paths, fail-closed history and principal separation", (
     "C:/foo",
     "a//b",
     "path/.GIT/hidden",
+    "GIT~1/config",
+    "path/git~12.lock",
   ])
     assert.equal(filePath.safeParse(path).success, false, path);
+  // Only the short name of Git's own directory is reserved.
+  for (const path of ["src/digit~1.ts", "legit~1/index.ts"])
+    assert.equal(filePath.safeParse(path).success, true, path);
   assert.equal(
     symbolIndex({ "src/api.ts": "/** Reuse this */\nexport function shared() {}" })[0]!.purpose,
     "Reuse this",

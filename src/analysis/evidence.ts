@@ -696,16 +696,22 @@ type Pair = Change & {
 };
 function pairs(changes: Change[], caseMoves = false): Pair[] {
   const files: Pair[] = changes.map((c) => ({ ...c, moved: new Set(), notes: [] }));
-  // A renamed test file can also have edits. Compare its tests once at the
+  // A renamed source file can also have edits. Compare it once at the
   // destination, keeping both Git paths for protected files and inventories.
   if (caseMoves) {
     for (const group of Map.groupBy(files, (f) => f.path.toLowerCase()).values()) {
-      if (group.length !== 2 || !group.every((f) => isTest(f.path))) continue;
+      if (group.length !== 2 || !isSource(group[0]!.path)) continue;
       const from = group.find((f) => f.after === undefined);
       const to = group.find((f) => f.before === undefined);
-      if (!from || !to || from.before === to.after) continue;
+      if (!from || !to) continue;
       from.fileMove = true;
-      to.previous = from;
+      if (from.before !== to.after) to.previous = from;
+      else {
+        // The match by contents below pairs only contents that one removed
+        // and one added file hold. These two are a pair by path.
+        to.fileMove = true;
+        to.notes.push({ kind: "file-moved", path: to.path, output: from.path, advisory: true });
+      }
     }
   }
   const removed = new Map<string, Pair[]>(),
@@ -855,7 +861,7 @@ export function evidence(
   }
   let counts: FileEvidence | undefined;
   if (isSource(path)) {
-    const a = pair.old ?? parseSource(path, before ?? "");
+    const a = pair.old ?? parseSource(path, pair.previous?.before ?? before ?? "");
     const b = pair.next ?? parseSource(path, after ?? "");
     const left = collect(a, pair.moved),
       right = collect(b, pair.moved);

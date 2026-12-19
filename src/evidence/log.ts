@@ -35,11 +35,19 @@ function ledger(file: string, root?: string) {
     requireThat(isAbsolute(rel) || rel.startsWith(".." + sep), "keep-log-outside-repo");
     // The realpath fallback can leave a Windows short name in either path.
     // Check the log directory and its ancestors by identity before opening it.
-    const repo = statSync(root, { bigint: true });
-    for (let dir = dirname(path), child = path; dir !== child; child = dir, dir = dirname(dir)) {
-      const parent = statSync(dir, { bigint: true });
-      requireThat(parent.dev !== repo.dev || parent.ino !== repo.ino, "keep-log-outside-repo");
-    }
+    // A volume that numbers no files reports zero, and an ancestor can refuse
+    // the query. Neither identifies the checkout.
+    const identity = (dir: string) => {
+      try {
+        const { dev, ino } = statSync(dir, { bigint: true });
+        return dev && ino ? dev + ":" + ino : undefined;
+      } catch {
+        return undefined;
+      }
+    };
+    const repo = identity(root);
+    for (let dir = dirname(path), child = path; repo && dir !== child; child = dir, dir = dirname(dir))
+      requireThat(identity(dir) !== repo, "keep-log-outside-repo");
   }
   const stat = lstatSync(path, { throwIfNoEntry: false });
   requireThat(!stat || (stat.isFile() && stat.nlink === 1), "unsafe-log");
