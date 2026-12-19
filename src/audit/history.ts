@@ -150,6 +150,8 @@ export function history(
       "--no-ext-diff",
       "--no-textconv",
       "--no-renames",
+      // From a subdirectory, diff.relative drops every path outside it and the prefix of the rest.
+      "--no-relative",
       "--no-abbrev",
       "--no-notes",
       "--no-show-signature",

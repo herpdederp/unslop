@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { parseAttribution } from "../src/audit/attribution.js";
@@ -9,7 +9,9 @@ import { git, temporary } from "../src/source.js";
 const day = 86400;
 const at = (time: string) => Date.parse(time) / 1000;
 
-type Landing = { committer?: string; zone?: string; encoding?: string; subject?: string };
+const data = (text: string) => "data " + Buffer.byteLength(text) + "\n" + text + "\n";
+const file = (path: string, text: string) => "M 100644 inline " + path + "\n" + data(text);
+type Landing = { committer?: string; zone?: string; encoding?: string; subject?: string; changes?: string };
 
 // One first-parent landing per committer time, oldest first.
 function repository(t: TestContext, times: number[], landing: (i: number) => Landing = () => ({})) {
@@ -17,9 +19,14 @@ function repository(t: TestContext, times: number[], landing: (i: number) => Lan
   t.after(() => temp.close());
   const repo = temp.path;
   git(repo, ["init", "--quiet", "--initial-branch=main"]);
-  const data = (text: string) => "data " + Buffer.byteLength(text) + "\n" + text + "\n";
   const commands = times.map((time, i) => {
-    const { committer = "Integration", zone = "+0000", encoding, subject = "change " + i } = landing(i);
+    const {
+      committer = "Integration",
+      zone = "+0000",
+      encoding,
+      subject = "change " + i,
+      changes = file("lib.js", "run(" + i + ");"),
+    } = landing(i);
     return (
       "commit refs/heads/main\ncommitter " +
       committer +
@@ -30,8 +37,7 @@ function repository(t: TestContext, times: number[], landing: (i: number) => Lan
       "\n" +
       (encoding ? "encoding " + encoding + "\n" : "") +
       data(subject) +
-      "M 100644 inline lib.js\n" +
-      data("run(" + i + ");") +
+      changes +
       "\n"
     );
   });
@@ -124,4 +130,18 @@ test("the encoding a shallow boundary declares cannot change the time the audit 
     );
     assert.equal(history(repo, "HEAD", { from: day + 2, to: day + 2 }).rows.length, 1);
   }
+});
+
+test("an audit started in a subdirectory reads whole paths whatever diff.relative says", (t) => {
+  const paths = ["packages/app/src/a.ts", "packages/lib/src/b.ts"];
+  const repo = repository(t, [day, day + 1], (i) => ({
+    changes: paths.map((path) => file(path, "run(" + i + ");")).join(""),
+  }));
+  const inner = join(repo, "packages", "app");
+  mkdirSync(inner, { recursive: true });
+  const read = (dir: string) =>
+    history(dir, "HEAD", { from: day, to: day + 1 }).rows.map((row) => row.files.map((f) => f.path));
+  git(repo, ["config", "diff.relative", "true"]);
+  assert.deepEqual(read(inner), [paths, paths]);
+  assert.deepEqual(read(repo), [paths, paths]);
 });
