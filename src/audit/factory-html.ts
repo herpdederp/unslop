@@ -74,6 +74,7 @@ export const factoryView = {
  <div class="ends"><h2 id="factoryTitle">Factory comparison</h2><small>Whole audit · History filters apply below</small></div>
  <p id="attribution"></p>
  <div id="coverage" aria-label="Inspect commits by coverage"></div>
+ <div id="contributors" class="muted" hidden></div>
  <div id="coverageWarnings"></div>
  <details><summary><b>Attribution over time</b></summary><div class="method">
   <label>Population<select id="coverageGroup"><option>All landings</option></select></label>
@@ -87,6 +88,11 @@ export const factoryView = {
  <div id="periods" class="periods muted"></div>
  <p class="muted">Select a name for all its commits or a raw rate for its eligible sample. Each commit counts once per signal. Matched rates hold the mix of comparable work fixed across both periods. Differences may also reflect excluded work. Changes are in percentage points (pp).</p>
  <div id="comparisonResults" aria-live="polite"></div>
+ <div id="peerComparison" hidden>
+  <h3 class="raw">Comparable work across factories</h3>
+  <p class="muted">Each factory is compared with the other producers in the same period, source, package, task, file types and change size. Shared and disputed assignments, publishers and workflows are excluded. Each comparison uses its own matched sample. The difference is the factory rate minus the peer rate.</p>
+  <div class="scroller"><table id="peerRates" aria-label="Matched signal rates across factories"></table></div>
+ </div>
  <div id="factoryTrend" hidden>
   <div class="ends raw"><h3>Signal over time</h3><label>Trend factory<select id="trendFactory"></select></label></div>
   <p id="trendCaption" class="muted" aria-live="polite"></p>
@@ -113,19 +119,20 @@ export const factoryView = {
 </div>
 <div id="trendSelection" hidden><span id="trendRange" role="status"></span><button class="inspect" id="clearTrend">Clear interval</button></div>`,
   script: `(()=>{
- const {coverage,groups,split,ruleset,metrics,byPeriod,monitor}=report.factories;
+ const {coverage,assignment,groups,split,ruleset,metrics,byPeriod,monitor}=report.factories;
  const factory=el('factory'),version=el('factoryVersion'),period=el('factoryPeriod'),coverageFilter=el('factoryCoverage');
  const metric=el('factoryMetric'),show=el('showVersions');
  const trend=el('trendFactory'),intervals=groups[0]?.timeline??[];
  const range=t=>date(t.from)+' – '+date(t.to)+' UTC';
  const pct=n=>(100*n).toFixed(1)+'%',points=n=>(100*n).toFixed(1)+' pp';
  const delta=n=>(n>0?'+':'')+points(n);
- const source={unknown:'Unassigned',conflict:'Conflicting labels',record:'Commit record',author:'Author mapping',trailer:'Commit trailer',ci:'CI record','github-author':'PR author','github-label':'PR label','github-author-label':'PR author and label'};
+ const source={unknown:'Unknown',shared:'Shared work','co-author':'Mapped co-author',conflict:'Conflicting labels',record:'Commit record',author:'Author mapping',trailer:'Commit trailer',ci:'CI record','github-author':'PR author','github-label':'PR label','github-author-label':'PR author and label'};
  const versionName=v=>v===null?'Unversioned':'Version '+v;
  const categories=[
   ['eligible','Eligible',c=>c.factory.id!==null&&c.work],
   ['attributed','Attributed',c=>c.factory.id!==null],
   ['unknown','Unknown',c=>c.factory.source==='unknown'],
+  ['shared','Shared',c=>c.factory.source==='shared'],
   ['conflict','Conflicting',c=>c.factory.source==='conflict'],
   ['disputed','Disputed',c=>c.factory.disputed],
   ['partial','Partial',c=>c.skipped.length],
@@ -169,6 +176,11 @@ export const factoryView = {
   const a=c.factory,identified=a.id!==null;
   add(root,'span',identified?a.id+' · '+versionName(a.version):source[a.source],'tag');
   if(identified)add(root,'span',(a.scope||'factory')+' · '+source[a.source]);
+  if(c.factoryConfidence)add(root,'span','Confidence · '+c.factoryConfidence);
+  for(const x of a.supporting??[])add(root,'span',x.scope+' · '+x.id+' · '+source[x.source]);
+  for(const x of a.contributors??[])add(root,'span','Co-author · '+x.id+' · '+x.scope+(x.version?' · '+versionName(x.version):''),'tag');
+  if(a.coAuthors?.unmatched)add(root,'span',a.coAuthors.unmatched+' unmapped co-author trailers');
+  if(a.coAuthors?.ambiguous)add(root,'span',a.coAuthors.ambiguous+' ambiguous aliases','tag hot');
   if(a.pr)add(root,'span','PR #'+a.pr);
   if(a.markers?.length)add(root,'span','Trailers · '+a.markers.join(', '));
   for(const id of c.calibration??[])add(root,'span',metrics.find(m=>m.id===id)?.label??id,'tag');
@@ -178,6 +190,7 @@ export const factoryView = {
  }
  el('ruleset').textContent=ruleset;
  el('attribution').textContent=num(coverage.attributed)+' of '+num(coverage.total)+' commits assigned to '+num(groups.length)+(groups.length===1?' group':' groups')+'. Publisher and workflow matches alone cannot identify a coding factory.';
+ if(assignment.total)el('attribution').textContent+=' Unassigned '+pct(assignment.unassignedShare)+', including '+pct(assignment.unknownShare)+' unknown.';
  const checks=[{id:'All landings',monitor},...groups];
  const population=el('coverageGroup');
  const describe=key=>key.startsWith('source:')?source[key.slice(7)]:key.replace(':',' · ').replace('pull-request','PR matched');
@@ -208,10 +221,21 @@ export const factoryView = {
  for(const key of monitor.metrics.filter(k=>k.startsWith('marker:')))
   categories.push([key,describe(key),c=>c.factory.markers?.includes(key.slice(7))]);
  categories.push(['pr','Has PR match',c=>!!c.factory.pr]);
+ if(assignment.contributors.length){
+  const root=el('contributors');root.hidden=false;
+  add(root,'p','Mapped co-authors · baseline → recent commits. A commit may have several contributors.');
+  for(const entry of assignment.contributors){
+   const key='contributor:'+entry.scope+':'+entry.id;
+   categories.push([key,'Co-author · '+entry.id+' · '+entry.scope,c=>c.factory.contributors?.some(a=>a.id===entry.id&&a.scope===entry.scope)]);
+   const b=add(root,'button',entry.id+' · '+entry.scope+' · '+num(entry.baseline)+' → '+num(entry.recent),'inspect');
+   b.onclick=()=>inspect('',undefined,'',key);
+  }
+ }
  for(const [key,name] of categories){
   add(coverageFilter,'option',name).value=key;
-  if(!coverage[key])continue;
-  const b=add(el('coverage'),'button',name+' · '+num(coverage[key]));
+  const count=key==='shared'?assignment.shared:coverage[key];
+  if(!count)continue;
+  const b=add(el('coverage'),'button',name+' · '+num(count));
   b.onclick=()=>inspect('',undefined,'',key);
  }
  for(const {id,label} of metrics)add(metric,'option',label).value=id;
@@ -220,6 +244,18 @@ export const factoryView = {
   add(el('periods'),'span',text+date(split)+' UTC · '+num(stats.eligible)+' of '+num(stats.total)+' eligible');
  }
  function rates(){
+  const peers=groups.filter(g=>g.peers);
+  el('peerComparison').hidden=!peers.length;
+  const comparison=el('peerRates');comparison.replaceChildren();
+  const labels=add(add(comparison,'thead',''),'tr',''),rows=add(comparison,'tbody','');
+  for(const label of ['Factory','Matched here','Matched elsewhere','Factory rate','Peer rate','Difference'])add(labels,'th',label).scope='col';
+  for(const group of peers){
+   const row=add(rows,'tr',''),data=group.peers,r=data.rates[metric.value];
+   add(row,'th',group.id).scope='row';
+   for(const x of [data.factory,data.peers])add(row,'td',num(x.comparable)+' / '+num(x.total));
+   if(r.delta===null)add(row,'td',data.status==='insufficient'?'Too few landings':'Too little comparable work').colSpan=3;
+   else {add(row,'td',pct(r.factory));add(row,'td',pct(r.peers));add(row,'td',delta(r.delta));}
+  }
   const root=el('comparisonResults');root.replaceChildren();
   const table=add(root,'table','');table.id='rates';
   table.setAttribute('aria-label','Raw rates for '+metric.selectedOptions[0].textContent);

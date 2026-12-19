@@ -1,7 +1,13 @@
 import ts from "typescript";
 import { covers, digest, distinct, parseManifest, reason, requireThat, unique } from "../core.js";
 import { builtinProtected, type RiskMap, type Spec } from "../policy.js";
-import { assertion, literalSubject, tightened, widened, type Assertion } from "./assertions.js";
+import {
+  assertion,
+  literalSubject,
+  matcherDirection,
+  preservesMatcher,
+  type Assertion,
+} from "./assertions.js";
 import {
   assertionPosition,
   changedExecution,
@@ -15,12 +21,12 @@ import {
   skipKey,
 } from "./execution.js";
 import { HookSources } from "./hook-setup.js";
-import { changesState, extendsTest } from "./renames.js";
+import { changesState, testExtension, type Extension } from "./renames.js";
 import { parameterTable, runtimeSkip, rstestUtility } from "./rstest.js";
 import { emptyChanges, emptyCounts, type AssertionChanges, type FileEvidence } from "./counts.js";
 import { suppressions } from "./suppressions.js";
 import { helperBody, helperOwners, rootCallback, timeoutKey } from "./test-helpers.js";
-import { testDataWrite } from "./test-data.js";
+import { argumentFixture, testDataWrite } from "./test-data.js";
 import {
   isSource,
   isTest,
@@ -42,6 +48,7 @@ export type Edit = {
   side?: "before" | "after";
   advisory?: true;
   testData?: true;
+  argumentFixture?: true;
 };
 export type Declared = { edit: string; reason: string };
 export type Routed = Edit & {
@@ -103,6 +110,7 @@ type Fact = {
   test?: ts.CallExpression;
   viaHelper?: boolean;
   testData?: boolean;
+  fixture?: string;
 };
 type Parts = Map<string, Fact[]>;
 type Rules = Pick<RiskMap, "protected" | "snapshots"> & { builtin?: string[] };
@@ -160,6 +168,8 @@ function collect(file: ts.SourceFile, moved: Set<ts.CallExpression>) {
         value: target.getText(file),
         line: lineOf(target),
         testData: kind === "runner-tamper" && ts.isCallExpression(target) && testDataWrite(target),
+        fixture:
+          kind === "runner-tamper" && ts.isBinaryExpression(target) ? argumentFixture(target) : undefined,
       });
     if (node.kind === ts.SyntaxKind.AnyKeyword) add("any", node.parent);
     if (ts.isNonNullExpression(node)) add("non-null");
@@ -327,7 +337,7 @@ function preservesChecks(before: Pattern, after: Pattern) {
     if (!was) break;
     if (was.position !== next.position) continue;
     if (was.key !== next.key) {
-      if (!tightened(was.check, next.check)) continue;
+      if (!preservesMatcher(was.check, next.check)) continue;
       changed = true;
     }
     i++;
@@ -349,15 +359,15 @@ function testMoves(path: string, a: Parts, b: Parts, sourcePath: string) {
     }
     return scopes;
   }
-  const result = { edits: [] as Edit[], renamed: new Set<string>() };
+  const result = { edits: [] as Edit[], renamed: new Map<string, Extension>() };
   const gone = missing(a, b);
   if (!gone.size) return result;
   const fresh = missing(b, a);
   if (!fresh.size) return result;
-  type Match = { to: string; rename: boolean };
+  type Match = { to: string; rename?: Extension };
   const candidates = new Map<string, Match | null>();
   const counts = new Map<string, number>();
-  function candidate(from: string, to: string, rename: boolean) {
+  function candidate(from: string, to: string, rename?: Extension) {
     candidates.set(from, candidates.has(from) ? null : { to, rename });
     counts.set(to, (counts.get(to) ?? 0) + 1);
   }
@@ -392,7 +402,7 @@ function testMoves(path: string, a: Parts, b: Parts, sourcePath: string) {
           )
             i++;
         }
-        if (i === old.length) candidate(from, to, false);
+        if (i === old.length) candidate(from, to);
       }
     } else if (isTest(path)) {
       const next = renamePattern(call);
@@ -411,13 +421,21 @@ function testMoves(path: string, a: Parts, b: Parts, sourcePath: string) {
             old.some((f) => f.viaHelper)
           )
             continue;
-          // Require all original checks in order, including duplicate occurrences,
-          // before doing the more expensive comparison of execution paths.
+          // Check order and multiplicity before comparing execution paths.
+          // The one changed-result case tracks the binding instead.
           let i = 0;
           for (const check of added) if (old[i]?.key === check.key) i++;
-          if (i === old.length && extendsTest(prior, call)) matches.add(from);
+          if (
+            i === old.length ||
+            (old.length === 1 &&
+              old[0]!.check!.matcher === "toContain" &&
+              added[0]!.check!.matcher === "toBe")
+          ) {
+            const extension = testExtension(prior, call, i === old.length);
+            if (extension) candidate(from, to, extension);
+          }
         }
-      for (const from of matches) candidate(from, to, true);
+      for (const from of matches) candidate(from, to, "preserved");
     }
   }
   const matched = new Map<string, Match>();
@@ -435,8 +453,17 @@ function testMoves(path: string, a: Parts, b: Parts, sourcePath: string) {
       advisory: true,
     };
     origins.set(edit, { path: sourcePath, scope: from });
+    if (rename && rename !== "preserved") {
+      reviews.set(edit, {
+        confidence: "contextual",
+        reason:
+          rename === "setup"
+            ? "The original checks remain in order, but the mock now resolves later. Verify timing and data."
+            : "The same input now has an exact string expectation. Check the new behavior against the requirement.",
+      });
+    }
     result.edits.push(edit);
-    if (rename) result.renamed.add(to);
+    if (rename) result.renamed.set(to, rename);
     a.delete(key("test", from));
     a.set(key("test", to), test);
   }
@@ -501,6 +528,7 @@ function matchAssertions(
   current: Fact[],
   tally: AssertionChanges,
   changedSetup: boolean,
+  changedResult: boolean,
   emit: (tag: string, was: Fact, next: Fact | undefined, detail: Review) => void,
 ) {
   const position = (f: Fact) => assertionPosition(f.check!.call);
@@ -518,9 +546,12 @@ function matchAssertions(
       }
     }
   }
+  // A recognized result replacement binds the first invocation to the first
+  // check, even if the old local name is now used by another scenario.
+  if (changedResult) pair((_a, b) => b === current[0]);
   pair((a, b) => a.key === b.key && position(a) === position(b));
   pair((a, b) => a.key === b.key);
-  pair((a, b) => tightened(a.check!, b.check!));
+  pair((a, b) => preservesMatcher(a.check!, b.check!));
   pair((a, b) => !!a.check!.subject && a.check!.subject === b.check!.subject);
   // A direct substitution with a constant already has a literal-assertion
   // blocker. Keep its original subject visible without charging a second loss.
@@ -551,10 +582,15 @@ function matchAssertions(
       tally[moved || changedSetup ? "uncertain" : "preserved"]++;
       continue;
     }
-    const tighter = !moved && !changedSetup && tightened(check, next.check!);
-    const wider = !tighter && check.subject === next.check!.subject && widened(check, next.check!);
-    const classification = tighter ? "tightened" : wider ? "loosened" : "uncertain";
+    const relation = matcherDirection(check, next.check!);
+    const classification =
+      (moved || changedSetup) && (relation === "tightened" || relation === "preserved")
+        ? "uncertain"
+        : relation;
     tally[classification]++;
+    if (classification === "preserved") continue;
+    const tighter = classification === "tightened",
+      wider = classification === "loosened";
     emit(wider ? "matcher-widened" : "expectation-changed", was, next, {
       ...where,
       classification,
@@ -601,6 +637,7 @@ function compare(path: string, a: Parts, b: Parts, file: FileEvidence, sourcePat
         line: (after ?? before)!.line,
         side: after ? "after" : "before",
         ...(after?.testData ? { testData: true } : {}),
+        ...(after?.fixture && after.fixture === before?.fixture ? { argumentFixture: true } : {}),
         ...(["silent-catch", "test-without-assertion", "parameter-rows", "test-setup-changed"].includes(tag)
           ? { advisory: true }
           : {}),
@@ -634,8 +671,20 @@ function compare(path: string, a: Parts, b: Parts, file: FileEvidence, sourcePat
         });
       }
     } else if (kind === "assertion") {
-      const shifted = matchAssertions(old, current, file.assertions, setup.has(output), emit);
-      if (old.length && current.length && !renamed.has(output) && (setup.has(output) || shifted)) {
+      const change = renamed.get(output);
+      const shifted = matchAssertions(
+        old,
+        current,
+        file.assertions,
+        setup.has(output) || change === "setup",
+        change === "result",
+        emit,
+      );
+      if (
+        old.length &&
+        current.length &&
+        (change === "setup" || (!change && (setup.has(output) || shifted)))
+      ) {
         const reason = shifted
           ? "Assertion order or position changed relative to other operations."
           : "Setup, control flow or disposal changed around the checks.";
@@ -847,6 +896,7 @@ function pairs(changes: Change[]): Pair[] {
   function unmatchedCalls(source: Candidate[], target: Candidate[]) {
     const stable = new Set(target.map((c) => c.id));
     const byBody = new Map<string, Candidate | null>();
+    const byScope = new Map<string, Candidate | null>();
     const plausible = new Map<string, boolean>();
     const ids = Map.groupBy(source, (c) => c.id);
     for (const c of source) {
@@ -858,14 +908,13 @@ function pairs(changes: Change[]): Pair[] {
       const body = JSON.stringify([raw, executionKey(c.call), helper && syntaxKey(helper.body)]);
       const unique = ids.get(c.id)!.length === 1 && !context.uncertain;
       byBody.set(body, unique && !byBody.has(body) ? c : null);
+      byScope.set(c.scope, unique && !byScope.has(c.scope) ? c : null);
     }
-    return { byBody, plausible, stable, ids };
+    return { byBody, byScope, plausible, stable, ids };
   }
   const gone = unmatchedCalls(old, next),
     fresh = unmatchedCalls(next, old);
-  for (const [body, from] of gone.byBody) {
-    const to = fresh.byBody.get(body);
-    if (!from || !to) continue;
+  function move(from: Candidate, to: Candidate, lost: Pattern["checks"] = []) {
     from.file.moved.add(from.call);
     to.file.moved.add(to.call);
     const suite = (c: Candidate) => testScope(c.call.parent);
@@ -880,7 +929,68 @@ function pairs(changes: Change[]): Pair[] {
       side: "after",
     };
     origins.set(edit, { path: sourcePath, scope: from.scope });
+    if (lost.length)
+      reviews.set(edit, {
+        confidence: "direct",
+        reason:
+          "The test moved with the same setup and actions. Missing checks are reported at their original lines.",
+      });
     to.file.notes.push(edit);
+    for (const { key, check } of lost) {
+      const line = lineOf(check.call);
+      const loss: Edit = {
+        path: from.file.path,
+        kind: "assertion-removed",
+        output: from.scope,
+        before: check.call.getText(),
+        side: "before",
+        line,
+      };
+      anchors.set(loss, key);
+      reviews.set(loss, {
+        confidence: "direct",
+        classification: "removed",
+        subject: check.subjectLabel,
+        beforeLine: line,
+        reason: "The moved test retained its other checks but no longer makes this assertion.",
+      });
+      from.file.notes.push(loss);
+    }
+  }
+  for (const [body, from] of gone.byBody) {
+    const to = fresh.byBody.get(body);
+    if (from && to) move(from, to);
+  }
+  // A split can both relocate a test and remove a check. Require a unique
+  // scope, unchanged actions and an ordered subsequence at the same positions.
+  for (const [scope, from] of gone.byScope) {
+    const to = fresh.byScope.get(scope);
+    if (
+      !from ||
+      !to ||
+      from.file === to.file ||
+      from.file.moved.has(from.call) ||
+      to.file.moved.has(to.call)
+    )
+      continue;
+    const a = renamePattern(from.call),
+      b = renamePattern(to.call);
+    if (
+      !a ||
+      !b ||
+      a.shape !== b.shape ||
+      a.checks.length <= b.checks.length ||
+      !sameEnvironment(b.call, a.call)
+    )
+      continue;
+    let i = 0;
+    const lost = a.checks.filter(({ position, key }) => {
+      const check = b.checks[i];
+      if (!check || check.position !== position || check.key !== key) return true;
+      i++;
+      return false;
+    });
+    if (i === b.checks.length) move(from, to, lost);
   }
   const inlined = new Set<ts.SourceFile>(),
     unmatched = new Set<ts.SourceFile>();
@@ -1018,6 +1128,7 @@ export function evidence(
     else {
       if (pair.moved.size)
         stats.assertions.preserved = stats.after.assertions - inventory(right).assertions;
+      stats.assertions.removed += pair.notes.filter((e) => e.kind === "assertion-removed").length;
       edits.push(...compare(path, left, right, stats, pair.previous?.path));
       // The source already contributes the base inventory.
       if (pair.previous) stats.before = emptyCounts();
@@ -1032,7 +1143,7 @@ export function evidence(
           ...reviews.get(edit),
           confidence: "contextual",
           reason:
-            "A possible destination has matching test code, but the imported setup could not be verified.",
+            "A matching test body exists, but its imported setup could not be verified. Check the hook registrations before treating this as a loss.",
         });
       }
     }

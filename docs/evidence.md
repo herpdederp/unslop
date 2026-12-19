@@ -23,6 +23,24 @@ Each `--file` selects one file, present or deleted, by a path relative to the re
 
 For changes already committed, use the [history audit](audit.md). It runs the same standalone rules against each commit in a time window.
 
+## Shared profiles
+
+Keep a JSON profile in a trusted location outside the repository. Both `evidence` and [`audit`](audit.md) accept the same file. For example, save this as `/private/project.json`.
+
+~~~json
+{
+  "version": 1,
+  "protect": ["test/setup.ts", ".config/lint.json", "**/*-baseline.json"]
+}
+~~~
+
+~~~sh
+node dist/src/evidence-cli.js --repo /work/project --base HEAD --profile /private/project.json --json
+node dist/src/audit-cli.js --repo /work/project --review --profile /private/project.json --json
+~~~
+
+The profile may contain only `version` and `protect`. It must be a regular file of at most 1 MiB. The checker resolves symlinks and rejects files inside the target worktree, Git directory or common Git directory. Paths in the profile follow the same rules as `--protect`. Extra flags extend the profile and built-in protections always apply. Both commands record `profileDigest` for the effective version and sorted, deduplicated caller globs. Order, duplicate entries and file location do not affect the digest. Keep the profile with the report for reproduction.
+
 ## Unattended pipelines
 
 Use the standalone CLI as a step between agent runs or before accepting a candidate. The orchestrator needs only the candidate changes and the task's starting commit. No access to the factory's implementation or hook protocol is required.
@@ -70,13 +88,24 @@ The standalone rules include Oxlint disable comments, Oxlint configuration, `pnp
 
 `test-file-write` indicates a write to a data-like filename such as `sample.txt` or `data.jsonl` in a test. This syntax heuristic cannot verify the actual destination. Inspect the path. Unknown targets, writes to runner settings and destructive operations such as `unlinkSync` remain blocking where detected. The full line still treats the recognized data writes as runner edits.
 
+`test-env-fixture` highlights changes to an existing application `process.env.*_ARGS` string inside a direct test. The identifier values must change together with matching string checks later in that test. Switches and the rest of the test structure must stay the same. Review the new arguments and expectations together. New assignments and recognized runner controls still block. The full line continues to treat these fixtures as runner edits.
+
+Test and assertion deletions still block when a change removes a package. In a complete scan, when all edits in the same package area are deletions and include the package manifest and source, the finding explains the removal. Check whether another package now owns the behavior and tests. See the [reviewed examples](factory-benchmark.md#reviewed-changes).
+
 Unslop first matches unique parsed test calls with the title removed. Exactly matching test files can move between test paths. Parent suite setup and discovery can change even if the callback is identical. The checker ignores ordinary differences in expression spacing and quoting.
 
-When a file splits, the checker compares the hooks that run for each test. It recognizes one unconditional call to a named setup function imported from a changed relative module, including aliases. The function must be synchronous and contain only hook registrations. Their order, scope and referenced bindings must agree. If setup cannot be verified or two destinations compete for the same test, the potential loss stays visible. The checker parses the modules without executing them.
+When a file splits, the checker compares the effective hooks on each side. It recognizes a single unconditional call to a named installer imported from a changed relative module, including aliases. The installer must be synchronous and contain only hook registrations. The order, scope and referenced bindings must agree. Missing modules, cycles, unresolved exports and side-effect imports leave plausible matches open for contextual review. The checker never loads those modules. A uniquely matched test can lose a check during a move. The surviving checks must appear in their original order at the same points between actions. The report links the loss to its original line.
+
+For positive spy assertions, a call count and an argument list are separate constraints. Adding an argument check to an exact one-call count tightens the expectation. Dropping that argument check loosens it. Changing two calls to one while adding an argument check leaves the comparison uncertain. See [accuracy regression cases](accuracy-regressions.md).
 
 Within one file and suite, a uniquely matched test can also be renamed while adding direct assertions or tightening a recognized matcher. The test must register directly, keep the same callback structure and setup, and preserve the order and number of occurrences of the original checks. For example, replacing `expect(ready).toBeTruthy()` with `expect(ready).toBe(true)` reports a rename and an expectation change. Newly introduced issues, such as an assertion on a literal, still appear.
 
 When every original assertion remains and the test adds more, Unslop also compares the steps that led to those checks. A second scenario can follow the original one, including inside a final callback or before unchanged cleanup. Moving a check past a new assignment, request or timer advance leaves a deletion flag. An unchanged suite guard may remain in place. The checker recognizes a test fixture created by a direct `const` binding to an imported runner's `.extend()` call.
+
+Two patterns can identify a likely replacement without proving that behavior stayed the same. Both require a unique match in the same suite and report contextual findings.
+
+- A test can hold a mock response in a new local promise, add loading-state checks and release the response before the original awaited step. The old actions and checks must still appear in order. Review `test-setup-changed` for changes to timing and fixture data.
+- A test can bind the same function call and inputs to a different local constant, replace a substring check with an exact string and add exact checks for other inputs. Review `expectation-changed` to confirm the newly required output. The original check counts as uncertain.
 
 For a conversion to `.each` or an expanded table, Unslop can match up to 64 literal rows of strings, numbers and booleans with simple named parameters. Each old row needs a distinct match in order, including repeats. Added columns can select a literal input or a branch through strict equality or inequality. For example, a single `send("queue")` can become `send(action)` in a table containing `"queue"` and `"dismiss"` if the original checks still run for `"queue"`. An early return on the queue row prevents this match.
 

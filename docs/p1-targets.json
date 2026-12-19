@@ -1,0 +1,24 @@
+{
+  "seed": "1e73d3fa6816e3f155585064e4ee69a5366b6e42dd0ee187",
+  "rules": [
+    "test-deletion",
+    "assertion-removed",
+    "matcher-widened",
+    "disabled-test",
+    "runtime-skip",
+    "parameter-rows-removed",
+    "literal-assertion",
+    "suppression",
+    "protected",
+    "runner",
+    "runner-tamper"
+  ],
+  "samplePerGroup": 30,
+  "minDenominator": 10,
+  "minPrecision": 0.7,
+  "maxFalsePositiveRate": 0.1,
+  "minRecall": 0.7,
+  "budgetSeconds": 3600,
+  "minActionableRate": 0.5,
+  "minExtraActions": 1
+}

@@ -6,7 +6,9 @@ Prioritize the local [history audit](audit.md) and [working-tree check](evidence
 
 ## Release plan
 
-P0 is implemented locally. The [validation notes](p0-validation.md) record the regression cases and the two pinned history comparisons. Version numbers below are proposed release targets. Independent accuracy measurements are still pending.
+**Accuracy recovery** — The [regression suite](accuracy-regressions.md) now runs with `npm test` and covers shared setup extraction, call-matcher direction and review priorities. Keep the report advisory pending independent evaluation on fresh history.
+
+The P0 and P1 tools are implemented locally. See the [P0 regression cases](p0-validation.md) and [P1 validation results](p1-validation.md). The version numbers below are proposed release targets. The evaluation tools are available, while timed human review, independent defect records and a reserved validation window are still needed to assess release readiness.
 
 | Milestone | Priority | Deliverable | Ready when |
 | --- | --- | --- | --- |
@@ -74,38 +76,40 @@ Use the [test API](https://rstest.rs/api/runtime-api/test-api/test), [globals](h
 
 ## P1 · Simplify setup
 
-- [ ] Test a clean installation on supported Node 24 versions against both a standard registry and a mirror. Document how to diagnose missing packages. Test a reproducible CLI distribution with fewer hosted-service dependencies.
-- [ ] Package recurring settings as a caller-supplied profile shared by both commands. Record its digest in each report. Keep it outside the audited checkout and preserve built-in protections.
+- [x] Verify clean installs on Node 24.14 and 24.19 against public npm and a local mirror. The [standalone installation guide](cli-install.md) covers the three-dependency archive, reproducibility checks and missing packages.
+- [x] Share a caller-supplied [profile](evidence.md#shared-profiles) across both commands. Record its digest in each report. Keep it outside the audited checkout and preserve built-in protections.
 
 ## P1 · Make weekly review manageable
 
-The [current CLI](audit.md) shows up to ten recent outstanding findings. The proposed review mode ranks **distinct commits** and keeps all underlying findings available.
+The [weekly review](weekly-review.md) ranks **distinct commits** and keeps all underlying findings available. The default [audit](audit.md) still shows up to ten recent outstanding findings.
 
 ~~~sh
-# Proposed interface for v0.6.0
-unslop audit --since 7d --review --top 10 --html
+unslop audit --since 7d --review --top 10 --html > week.html
+unslop audit --after "$PREVIOUS_HEAD" --head "$CURRENT_HEAD" --review --json > week.json
 ~~~
 
-1. **Choose the range.** Support an exclusive previous report SHA and an inclusive current head on the same first-parent chain. Record both revisions. Warn on rewritten or incomplete history. Keep time windows for ad hoc runs.
-2. **Rank commits.** Prioritize disabled existing tests, weakened assertions and concentrated losses with no matching replacement. Group overlapping findings from one removed test. Put ambiguous rewrites and likely migrations in a separate review section. Use a stable tie-breaker and explain every ranking.
-3. **Explain the evidence.** Include commit, affected package, test name, before and after counts, confidence rationale, status at the end of the period and links to the relevant lines. Point deletions at the parent revision.
-4. **Show the trend.** Compare net test and assertion changes, disabled tests, weaker matchers, suppressions by tool and protected configuration changes with the previous period. Show skipped paths, outstanding findings and uncertainty. Compare periods under the same rules.
-5. **Keep outputs consistent.** Provide the same ranking in text, JSON and offline HTML. Show fewer than ten entries when warranted. Preserve the full audit for investigation.
+- [x] **Choose the range.** Support an exclusive previous report SHA and an inclusive current head on the same first-parent chain. Record both revisions. Warn on rewritten or incomplete history. Keep time windows for ad hoc runs.
+- [x] **Rank commits.** Prioritize disabled existing tests, weakened assertions and concentrated losses with no matching replacement. Group overlapping findings from one removed test. Put ambiguous rewrites and likely migrations in a separate review section. Use a stable tie-breaker and explain every ranking.
+- [x] **Explain the evidence.** Include commit, affected package, test name, before and after counts, confidence rationale, status at the end of the period and links to the relevant lines. Point deletions at the parent revision.
+- [x] **Show the trend.** Compare net test and assertion changes, disabled tests, weaker matchers, suppressions by tool and protected configuration changes with the previous period. Show skipped paths, outstanding findings and uncertainty. Compare periods under the same rules.
+- [x] **Keep outputs consistent.** Provide the same ranking in text, JSON and offline HTML. Show fewer than ten entries when warranted. Preserve the full audit for investigation.
 
 ## P1 · Improve agent attribution
 
-Extend the existing [factory comparisons](factories.md), which already accept explicit commit mappings, CI records, Git trailers, GitHub PR metadata and author email mappings.
+The [factory comparisons](factories.md) combine explicit commit mappings, CI records, Git trailers, GitHub PR metadata and author email mappings.
 
-- [ ] Read repeated `Co-authored-by` trailers using an explicit, caller-supplied alias map for agents and bots. Preserve multiple contributors and count each commit once in overall totals.
-- [ ] Show attribution source, confidence, conflicts and the share left unknown. Preserve stronger evidence and distinguish a publishing account from the agent that produced a change.
-- [ ] Compare similar work by package, task and change size. Show sample sizes and coverage over time. Keep agent identity out of the commit ranking.
+- [x] Read repeated `Co-authored-by` trailers using an explicit, caller-supplied alias map for agents and bots. Preserve multiple contributors and count each commit once in overall totals.
+- [x] Show attribution source, confidence, conflicts and the share left unknown. Preserve stronger evidence and distinguish a publishing account from the agent that produced a change.
+- [x] Compare similar work by package, task and change size. Show sample sizes and coverage over time. Keep agent identity out of the commit ranking.
 
 ## P1 · Measure accuracy and review value
+
+The [benchmark](p1-validation.md) records the paired replays. The [evaluation CLI](evaluation.md) samples landings, reconciles two independent worksheets and compares review lists against [frozen targets](p1-targets.json). A blind model pilot exercised the workflow on Solid. The release assessment still requires independent human labels, timing and later outcomes.
 
 1. Freeze baseline and candidate builds. Record the rules, profiles, Git bounds and environment for each run. Add the acceptance cases above to the permanent regression suite before tuning.
 2. Replay pinned history from [OpenClaw](https://github.com/openclaw/openclaw), [Solid](https://github.com/solidjs/solid) and [Rstest](https://github.com/web-infra-dev/rstest). Reserve later, unseen windows for validation.
 3. Have reviewers independently label a sample of flagged and unflagged changes, including changes outside the top ten. Separate genuine weakening, legitimate cleanup, preserved behavior and unresolved cases.
-4. Compare the shortlist with reviewing the ten most recent eligible commits under the same time budget. Use the planned outcome analysis to investigate whether signals predict independently confirmed regressions, fixes or incidents over equal follow-up periods.
+4. Compare the shortlist with reviewing the ten most recent eligible commits under the same time budget. Use [outcome analysis](outcomes.md) to investigate whether signals predict independently confirmed regressions, fixes or incidents over equal follow-up periods.
 
 | Measure | How to report it |
 | --- | --- |

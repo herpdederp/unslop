@@ -74,7 +74,7 @@ export function balance<T extends Boundary>(files: T[], partial = false) {
 export function evidenceCounts(
   files: FileEvidence[],
   partial: boolean,
-  deletions: Set<string>,
+  deletions: Map<string, number>,
   subject?: string,
 ) {
   const assertions = emptyChanges();
@@ -89,7 +89,13 @@ export function evidenceCounts(
     if (!deletions.has(file.path)) continue;
     if (file.net.tests < 0 && replacements)
       file.context.push("Other files gained tests. Check for a migration or unrelated replacements.");
-    if (file.before.tests >= 2 && file.after.tests * 2 <= file.before.tests) {
+    // A split can move most declarations and lose just one. Count only
+    // unmatched deletions toward the half-file threshold.
+    if (
+      file.before.tests >= 2 &&
+      file.after.tests * 2 <= file.before.tests &&
+      (deletions.get(file.path) ?? 0) * 2 >= file.before.tests
+    ) {
       concentrated.push(file.path);
       file.context.push(
         "At least half of this file's test declarations disappeared. Review coverage here.",

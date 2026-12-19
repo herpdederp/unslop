@@ -4,14 +4,14 @@ import ts from "typescript";
 import { digest, requireThat, sha256, unique } from "../core.js";
 import { isSource, isTest } from "../analysis/syntax.js";
 import { builtinProtected } from "../policy.js";
-import { adjustRates } from "./adjustment.js";
+import { adjustRates, comparePeers } from "./adjustment.js";
 import type { Attribution } from "./attribution.js";
 import { calibrationMetrics, weakeningKinds as weakened } from "./calibration.js";
 import { coverageReport, intervals } from "./coverage.js";
 import { detectDrift, type Sample } from "./drift.js";
 import { iso, type Window } from "./history.js";
 
-const metrics = [
+export const metrics = [
   { id: "blocked", label: "Any blocking signal" },
   { id: "weakened", label: "Test or assertion weakening" },
   { id: "test-deletion", label: "Test deletion" },
@@ -31,7 +31,7 @@ const names = metrics.map((m) => m.id);
 
 // Reports from separate invocations need a way to spot a different detector,
 // even when the package version or the target's Git revision did not change.
-function ruleset(protect: string[]) {
+export function ruleset(protect: string[]) {
   const modules = [
     "../core",
     "../analysis/assertions",
@@ -47,6 +47,7 @@ function ruleset(protect: string[]) {
     "../analysis/test-data",
     "../analysis/test-helpers",
     "../evidence/check",
+    "../evidence/profile",
     "../source",
     "./history",
     "./attribution",
@@ -54,8 +55,14 @@ function ruleset(protect: string[]) {
     "./coverage",
     "./adjustment",
     "./report",
+    "./review",
     "./factories",
     "./drift",
+    "./outcome-links",
+    "./github-outcomes",
+    "./outcomes",
+    "./prediction",
+    "./weakening",
   ];
   return digest({
     runtime: process.versions.node,
@@ -88,7 +95,8 @@ export function workCategory(changes: { path: string }[]) {
     );
   }
   const size = changes.length === 1 ? "1 path" : changes.length <= 5 ? "2–5 paths" : "6+ paths";
-  return [areas.size === 1 ? [...areas][0] : "(multiple)", [...kinds].sort().join("+"), size].join(" · ");
+  const area = areas.size === 1 ? [...areas][0] : JSON.stringify([...areas].sort());
+  return [area, [...kinds].sort().join("+"), size].join(" · ");
 }
 
 type Landing = {
@@ -128,7 +136,7 @@ function pair() {
 // One landing is one observation for each applicable signal, even if a
 // single file produced hundreds of findings. Use introduction, never its
 // end-of-window status, so older work gets no extra time to look clean.
-function signals({ findings, calibration }: Landing) {
+export function signals({ findings, calibration }: Landing) {
   const active = new Set(calibration);
   for (const { kind, severity } of findings) {
     if (severity === "blocking") active.add("blocked");
@@ -161,6 +169,7 @@ export function compareFactories(
     "invalid-factory-split",
   );
   const groups = new Map<string, ReturnType<typeof factory>>();
+  const producers = new Map<string, Sample[]>();
   const bins = intervals(window);
   const all = coverage(),
     byPeriod = { baseline: coverage(), recent: coverage() };
@@ -174,8 +183,9 @@ export function compareFactories(
       stats.total++;
       if (excluded) stats[excluded]++;
       if (a.disputed) stats.disputed++;
-      if (a.id === null) stats[a.source === "conflict" ? "conflict" : "unknown"]++;
-      else {
+      if (a.id === null) {
+        if (a.source !== "shared") stats[a.source === "conflict" ? "conflict" : "unknown"]++;
+      } else {
         stats.attributed++;
         if (!excluded) stats.eligible++;
       }
@@ -198,19 +208,25 @@ export function compareFactories(
         for (const name of active) stats.counts[name] = stats.counts[name]! + 1;
       }
     }
-    if (!excluded)
-      group.samples.push({
-        time,
-        signals: active,
-        stratum: JSON.stringify([a.source, a.task ?? null, c.work]),
-      });
+    if (!excluded) {
+      const stratum = JSON.stringify([a.source, a.task ?? null, c.work]);
+      group.samples.push({ time, signals: active, stratum });
+      const multiple = (a.contributors?.filter((v) => v.scope === "factory").length ?? 0) > 1;
+      if ((a.scope ?? "factory") === "factory" && !a.disputed && !multiple) {
+        const sample = producers.get(a.id) ?? [];
+        sample.push({ time, signals: active, stratum: JSON.stringify([side, stratum]) });
+        producers.set(a.id, sample);
+      }
+    }
   }
   const coverageData = coverageReport(commits, window, split, markers);
+  const peers = comparePeers(producers, names);
   return {
     split: iso(split),
     ruleset: ruleset(protect),
     metrics,
     coverage: all,
+    assignment: coverageData.assignment,
     monitor: coverageData.monitor,
     byPeriod,
     groups: coverageData.groups.map((monitored) => {
@@ -224,6 +240,7 @@ export function compareFactories(
         versions: [...g.versions].map(([version, periods]) => ({ version, ...periods })),
         timeline: g.timeline,
         adjustment: adjustRates(g.samples, names, split),
+        peers: peers.get(monitored.id),
         drift: detectDrift(g.samples, names, groups.size),
       };
     }),

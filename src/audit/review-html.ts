@@ -1,0 +1,81 @@
+// Dynamic repository data is read only from the escaped report island.
+export const reviewView = {
+  styles: `
+#identity code{padding:3px 16px 8px}
+#priorities{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(285px,1fr);align-items:start;gap:24px;margin-bottom:26px}
+#priorities h2{margin:0 0 6px}
+#priorities summary b{margin-left:6px}
+#priorities .lead{display:block;margin-left:19px;font-size:14px;color:#27584d}
+#priorities aside{background:#fff;border:1px solid #d7ddd6;border-radius:10px;padding:15px;overflow-wrap:anywhere}
+#priorities th,#priorities td{padding:6px 4px;white-space:normal;font-size:13px}
+#priorities .num{color:#fff;background:#175848;display:inline-block;font:bold 13px monospace;border-radius:5px;padding:3px 7px}
+#priorities button{font-size:13px;padding:5px 10px}
+#priorities .side{background:#fbf1e1;padding:8px 14px;border-radius:6px;color:#7b481a}
+#context>details{margin:8px}
+@media(max-width:850px){#priorities{grid-template-columns:1fr}}
+`,
+  panel: `<section id="priorities"><div><h2>Review priorities</h2><p class="muted" id="selectedCount"></p>
+<div id="shortlist"></div><details id="context"><summary></summary></details></div>
+<aside id="change"><h2>Period comparison</h2></aside></section>`,
+  script: `
+{
+ const w=report.review;
+ el('selectedCount').textContent=w.ranked.length+' selected from '+num(w.eligible.length)+' commits with open blockers. Ties go to the later landing.';
+ if(w.filterNotice)add(el('shortlist'),'p',w.filterNotice,'side');
+ if(!w.ranked.length)add(el('shortlist'),'p',w.netLossOnly?'No direct signals match the net-loss filter.':'No direct signals to rank in this period.');
+ el('context').firstElementChild.textContent='Contextual review · '+num(w.contextual.length);
+ el('context').hidden=!w.contextual.length;
+ function item(r,i){
+  const d=add(el(r.contextual?'context':'shortlist'),'details',''),title=add(d,'summary','');
+  if(!r.contextual)add(title,'span',String(i+1).padStart(2,'0'),'num');
+  add(title,'b',r.subject||'(untitled)');
+  const m=add(title,'span','','meta');
+  add(m,'code',short(r.commit));
+  if(!r.contextual)add(m,'span',r.score+' points','tag');
+  add(m,'span',r.areas.join(' · '));
+  add(title,'span',r.contextual?r.notes.join(' '):r.evidence[0].why,'lead');
+  onExpand(d,()=>showReview(d,r));
+ }
+ function showReview(d,r){
+  const info=add(d,'article','');
+  link(info,'Commit '+short(r.commit),'commit/'+r.commit);
+  if(!r.contextual)add(info,'p',r.reason,'muted');
+  add(info,'p',['tests','assertions','disabled'].map(k=>k+' '+num(r.before[k])+' → '+num(r.after[k])).join(' · '));
+  for(const e of r.evidence){
+    const line=add(d,'article','');
+    add(line,'span',e.kind+' · '+e.status,'tag hot');
+    add(line,'b',e.test==='<file>'?'':' '+e.test);
+    const label=e.path+(e.line?':'+e.line:'');
+    const path=add(line,'p','');
+    if(e.ref)link(path,label,'blob/'+e.ref+'/'+e.path.split('/').map(encodeURIComponent).join('/')+(e.line?'#L'+e.line:''));
+    else path.textContent=label;
+    if(e.ref&&e.ref!==r.commit)add(path,'span',' · parent '+short(e.ref),'muted');
+    add(line,'p',e.confidence+' · '+(e.subject?e.subject+' · ':'')+e.reason,'muted');
+    if(e.findings.length>1)add(line,'small',e.findings.length+' grouped findings');
+  }
+  add(add(d,'article',''),'button','Inspect all findings').onclick=()=>{
+    reset();el('search').value=r.commit;render();el('history').scrollIntoView();
+  };
+ }
+ w.ranked.forEach(item);
+ onExpand(el('context'),()=>w.contextual.forEach(item));
+ const root=el('change');
+ add(root,'p',w.comparison,'muted');
+ if(w.warning)add(root,'p',w.warning,'side');
+ const table=add(root,'table','');
+ const head=add(add(table,'thead',''),'tr','');
+ for(const label of ['Measure','Prior','Current'])add(head,'th',label);
+ const body=add(table,'tbody','');
+ for(const row of report.trends){
+   const tr=add(body,'tr','');
+   add(tr,'th',row.label);
+   const fmt=n=>n===null?'—':row.label.startsWith('Net ')?signed(n):num(n);
+   add(tr,'td',fmt(row.prior));add(tr,'td',fmt(row.current));
+ }
+ for(const p of [w.current,w.previous])if(p){
+   add(root,'p',(p===w.current?'Current':'Prior')+' · '+(p.base?short(p.base):'empty')+' → '+(p.head?short(p.head):'empty')+' · '+date(p.from)+' – '+date(p.to)+' UTC','muted');
+   if(p.partial||p.gaps)add(root,'p',[p.partial?'Partial coverage':'',p.gaps?'Timestamp gaps':''].filter(Boolean).join(' · '),'side');
+ }
+}
+`,
+};

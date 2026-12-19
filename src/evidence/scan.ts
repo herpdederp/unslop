@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { z } from "zod";
 import { hash, reason } from "../core.js";
-import { checkEvidence, protectGlobs } from "./check.js";
+import { checkEvidence } from "./check.js";
+import { loadProfile } from "./profile.js";
 import { logFindings } from "./log.js";
 import { workingChanges } from "./worktree.js";
 import { relatedChanges } from "./context.js";
@@ -11,11 +12,12 @@ export function scan(options: {
   base: string;
   file?: string[];
   protect?: string[];
+  profile?: string;
   declarations?: string;
   log?: string;
   task?: string;
 }) {
-  const protect = protectGlobs.parse(options.protect ?? []);
+  const { protect, profileDigest } = loadProfile(options.repo, options.profile, options.protect);
   const declarations =
     options.declarations === undefined
       ? []
@@ -42,5 +44,5 @@ export function scan(options: {
     if (related.length) report = checkEvidence(changes, declarations, true, protect, { related });
   }
   const log = options.log ? logFindings(options.log, root, base, report, options.task) : undefined;
-  return { root, changes, report: { base, ...report, log } };
+  return { root, changes, report: { base, profileDigest, ...report, log } };
 }

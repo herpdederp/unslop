@@ -1,11 +1,20 @@
 import { factoryView } from "./factory-html.js";
+import { trendRows } from "./review.js";
+import { reviewView } from "./review-html.js";
+import { outcomeView } from "./outcome-html.js";
 import type { AuditReport } from "./report.js";
 
 // The report travels as a single offline file. Repository strings are untrusted:
 // encode the data island separately and render dynamic text with textContent.
 export function htmlReport(report: AuditReport, github?: string) {
-  const data = JSON.stringify({ ...report, github }).replaceAll("<", "\\u003c");
+  const data = JSON.stringify({
+    ...report,
+    github,
+    trends: report.review && trendRows(report.review),
+  }).replaceAll("<", "\\u003c");
+  const weekly = report.review && reviewView;
   const comparison = report.factories && factoryView;
+  const outcomes = report.outcomes && outcomeView;
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -66,11 +75,15 @@ th:first-child,td:first-child,td:nth-child(2),th:nth-child(2){text-align:left}
 td button{padding:3px 6px;color:#076352;text-decoration:underline;text-underline-offset:3px;border:0}
 @media(max-width:700px){main{padding:20px 14px}#stats{grid-template-columns:1fr 1fr}#stats button{padding:12px}.filters label{width:100%}article{padding:12px}summary{padding:12px}}
 ${comparison?.styles ?? ""}
+${outcomes?.styles ?? ""}
+${weekly?.styles ?? ""}
 </style></head>
 <body><main>
 <header><strong>UNSLOP / HISTORY</strong><code id="head"></code></header>
-<h1>Evidence audit</h1>
+<h1>${weekly ? "Weekly evidence review" : "Evidence audit"}</h1>
 <p id="range"></p><p class="muted" id="volume"></p>
+<details id="identity"><summary>Revisions and settings</summary></details>
+${weekly?.panel ?? ""}
 <section id="stats" aria-label="Quick filters"></section>
 <p class="muted" id="summary"></p>
 <p class="muted">A blocker is a signal for review. Resolved means the signal disappeared on a later comparison with its original parent. Moves and renames are events. Unknown means a skip or a changed test identity interrupted tracking.</p>
@@ -87,6 +100,7 @@ ${comparison?.styles ?? ""}
 <div class="ends muted"><span id="first"></span><span id="last"></span></div>
 <div id="interval" class="muted" aria-live="polite"></div>
 </section>
+${outcomes?.panel ?? ""}
 ${comparison?.panel ?? ""}
 <details id="rules" hidden>
 <summary><b>Findings by rule</b> <span class="muted"> · Whole period</span></summary>
@@ -96,6 +110,7 @@ ${comparison?.panel ?? ""}
 </tr></thead><tbody id="kinds"></tbody></table></div>
 </details>
 <section id="history"><h2>Commit history</h2>
+${outcomes ? '<label>Follow-up <select id="outcomeFilter"><option value="">All landings</option><option value="linked">Any linked event</option><option value="pending">Pending</option><option value="mature">Mature</option></select></label>' : ""}
 ${comparison?.filters ?? ""}
 <div class="filters">
 <label>Search<input id="search" type="search" placeholder="Author, commit, path or test"></label>
@@ -116,6 +131,13 @@ const add=(root,tag,text,cls='')=>{
  const n=document.createElement(tag);
  n.className=cls;n.textContent=text;root.append(n);return n;
 };
+function onExpand(details,fill){
+ details.ontoggle=()=>{
+  if(!details.open)return;
+  details.ontoggle=null;
+  fill();
+ };
+}
 const report=JSON.parse(el('report').textContent),s=report.summary;
 const commits=report.commits.reverse(),short=id=>id.slice(0,12),num=n=>n.toLocaleString('en-US');
 const date=v=>v.slice(0,10)+' '+v.slice(11,19);
@@ -128,6 +150,7 @@ const link=(root,label,path)=>{
 if(report.github)document.title=report.github+' · Unslop evidence audit';
 link(el('head'),(report.github||'First parent')+' · '+short(report.head),'commit/'+report.head);
 el('range').textContent=date(report.from)+' – '+date(report.to)+' UTC';
+for(const [label,value] of [['Exclusive base',report.after],['Head',report.head],['Profile',report.profileDigest],['Rules',report.ruleset]])if(value)add(el('identity'),'code',label+' · '+value).style.display='block';
 const stillOpen=commits.filter(c=>c.findings.some(f=>f.severity==='blocking'&&f.status==='outstanding')).length;
 el('volume').textContent=num(s.paths)+' changed paths · '+num(s.blocked)+' commits with blockers ('+num(stillOpen)+' still flagged) · '+num(s.informationalOnly)+' with information only · '+num(s.noFindings)+' without findings';
 el('summary').textContent=num(s.all.introduced)+' findings overall · '+num(s.all.outstanding)+' outstanding · '+num(s.all.resolved)+' resolved · '+num(s.all.event)+' events · '+num(s.all.unknown)+' unknown';
@@ -160,8 +183,10 @@ function showCounts(parent,counts){
  if(counts.files.length){
   const more=add(parent,'details','');
   add(more,'summary','By file · '+num(counts.files.length));
-  table(more,'File',counts.files);
-  for(const f of counts.files)for(const note of f.context??[])add(more,'article',f.path+' · '+note,'muted');
+  onExpand(more,()=>{
+   table(more,'File',counts.files);
+   for(const f of counts.files)for(const note of f.context??[])add(more,'article',f.path+' · '+note,'muted');
+  });
  }
 }
 if(report.endpoints.head){
@@ -191,6 +216,11 @@ for(const [kind,t] of Object.entries(s.byKind))add(el('rule'),'option',kind+' ('
 const areas=new Set(commits.flatMap(c=>[...c.findings.map(f=>f.area),...c.counts.packages.map(p=>p.name)]));
 for(const area of [...areas].sort())add(el('area'),'option',area).value=area;
 const filter=['search','severity','status','rule','area'];
+const outcomeRecords=${outcomes?.script ?? "null"};
+if(outcomeRecords){
+ filter.push('outcomeFilter');
+ for(const e of report.outcomes.endpoints)add(el('outcomeFilter'),'option',e.label).value=e.id;
+}
 let page=0,selected=-1;
 const from=Date.parse(report.from),until=Date.parse(report.to);
 const width=Math.max(1,Math.ceil((until-from)/12));
@@ -227,9 +257,11 @@ const buttons=[
 });
 const comparison=${comparison?.script ?? "null"};
 function reset(){for(const name of filter)el(name).value='';comparison?.versions();page=0;selected=-1;}
+${weekly?.script ?? ""}
 function render(){
  const [q,level,state,kind,area]=filter.map(id=>el(id).value.trim());
  const scope=comparison?.scope();
+ const follow=el('outcomeFilter')?.value;
  const match=t=>t.toLowerCase().includes(q.toLowerCase());
  for(const item of buttons)item.b.setAttribute('aria-pressed',String(!scope&&selected<0&&!kind&&!q&&!area&&level===item.level&&state===item.state));
  bars.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===selected)));
@@ -238,8 +270,12 @@ function render(){
  let total=0;
  for(const c of commits){
   if((scope&&!scope(c))||(selected>=0&&bucket(c)!==selected))continue;
-  const group=match(c.commit+' '+c.subject+' '+c.author);
-  const items=c.findings.filter(f=>(!area||area===f.area)&&(!level||level===f.severity)&&(!state||state===f.status)&&(!kind||kind===f.kind)&&(group||match([f.path,f.currentPath,f.output,f.kind,f.resolvedBy,f.review?.subject].join(' '))));
+  if(follow){
+    const r=outcomeRecords.get(c.commit);
+    if(follow==='linked'?!r.events.length:!(r.status===follow||(r.status==='mature'&&r.observed.includes(follow))))continue;
+  }
+  const group=!q||match(c.commit+' '+c.subject+' '+c.author);
+  const items=group&&!area&&!level&&!state&&!kind?c.findings:c.findings.filter(f=>(!area||area===f.area)&&(!level||level===f.severity)&&(!state||state===f.status)&&(!kind||kind===f.kind)&&(group||match([f.path,f.currentPath,f.output,f.kind,f.resolvedBy,f.review?.subject].join(' '))));
   const omitted=(!state||state==='skipped')&&!level&&!kind&&!area?c.skipped.filter(x=>group||match(x.path)):[];
   if(!items.length&&!omitted.length&&!(group&&!level&&!state&&!kind&&(!area||c.counts.packages.some(p=>p.name===area))))continue;
   total+=items.length;hits.push({c,items,omitted});
@@ -256,13 +292,25 @@ function render(){
   add(m,'code',short(c.commit));add(m,'span',c.author);add(m,'span',date(c.committedAt));
   comparison?.label(c,m);
   if(c.counts.concentrated.length)add(m,'span','Concentrated test loss','tag hot');
+  const observation=outcomeRecords?.get(c.commit);
+  if(observation)add(m,'span',observation.status+' · '+num(observation.events.length)+' linked','tag');
   const open=items.filter(f=>f.status==='outstanding'&&f.severity==='blocking').length;
   add(m,'span',num(items.length)+(items.length===1?' finding':' findings'),'tag');if(open)add(m,'span',num(open)+(open===1?' open blocker':' open blockers'),'tag hot');
   if(omitted.length)add(m,'span',num(omitted.length)+' skipped','tag hot');
+  onExpand(d,()=>showCommit(d,c,items,omitted,observation));
+ }
+}
+function showCommit(d,c,items,omitted,observation){
   const details=add(d,'article','','muted');
   link(details,'Commit '+c.commit,'commit/'+c.commit);
   add(details,'span',' · '+c.paths+(c.paths===1?' changed path':' changed paths'));
   if(c.counts.files.length)showCounts(details,c.counts);
+  if(observation?.noDefect)add(d,'article','Assessed without a defect · '+observation.noDefect.source,'muted');
+  for(const e of observation?.events??[]){
+    const entry=add(d,'article',date(e.at)+' UTC · '+e.confidence+' '+e.kind+' · ','muted');
+    if(/^git:[a-f0-9]{40}$/.test(e.source))link(entry,e.source,'commit/'+e.source.slice(4));
+    else add(entry,'span',e.source);
+  }
   for(const x of omitted)add(d,'article',x.path+' · '+x.reason,'muted');
   for(const f of items){
    const a=add(d,'article',''),h=add(a,'div','','row');
@@ -279,7 +327,6 @@ function render(){
    if(f.resolvedBy)link(add(a,'p','','muted'),'Resolved in '+f.resolvedBy,'commit/'+f.resolvedBy);
    else add(a,'p',f.instruction,'muted');
   }
- }
 }
 for(const name of filter)el(name).oninput=()=>{page=0;render();};
 el('reset').onclick=()=>{reset();render();};

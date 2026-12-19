@@ -75,10 +75,12 @@ const help = `Anti-slop line v0.4.9
   confirm-test --repo DIR --base SHA --policy FILE --input FILE
   inventory --repo DIR --base SHA --policy FILE [--input FLAGS] [--file EVIDENCE]
   diff --policy FILE --spec FILE --repo DIR --base SHA --head SHA
-  evidence --repo DIR --base REV [--file PATH ...] [--protect GLOB ...]  see evidence --help
+  evidence --repo DIR --base REV [--file PATH ...] [--profile FILE] [--protect GLOB ...]  see evidence --help
   audit [--repo DIR] [--since 2d | --from DATE] [--to DATE] [--head REV] [--protect GLOB ...] [--json | --html]
-        [--factories] [--factory-map FILE] [--compare-from DATE] [--github-prs FILE] [--ci-records FILE]
-        [--attribution-only]  see audit --help
+        [--profile FILE] [--after SHA] [--review [--top 10] [--net-loss-only] [--previous-after SHA]]
+        [--factories] [--known-agents] [--factory-map FILE] [--compare-from DATE] [--github-prs FILE] [--ci-records FILE]
+        [--attribution-only] [--outcomes FILE] [--git-outcomes] [--github-outcomes FILE] [--follow-up-days 30]  see audit --help
+  evaluate targets | sample | score     evaluate a saved review with independent labels, see evaluate --help
   edit [--policy FILE --base SHA] [--repo DIR] [--file PATH]  local feedback only
   select --policy FILE [--input FILE]    inspect latest product main in protected CI
   decoys --policy FILE --kind D1|D2|D3|D4   exercise a private shadow tree
@@ -98,11 +100,12 @@ const {
   positionals: [command, ...args],
   values: v,
 } = parseArgs({
-  args: ["evidence", "audit"].includes(process.argv[2] ?? "")
+  args: ["evidence", "audit", "evaluate"].includes(process.argv[2] ?? "")
     ? process.argv.slice(2, 3)
     : process.argv.slice(2),
   allowPositionals: true,
   options: {
+    help: { type: "boolean", short: "h" },
     policy: { type: "string" },
     spec: { type: "string" },
     repo: { type: "string" },
@@ -125,10 +128,12 @@ const input = () => parse(read(needed(v.input, "input")), { maxAliasCount: 0 });
 
 async function main() {
   const root = resolve(v.repo ?? ".");
-  if (!command || command === "help") return console.log(help);
+  if (!command || command === "help" || v.help) return console.log(help);
   if (command === "evidence")
     return (await import("./evidence-cli.js")).evidenceMain(process.argv.slice(3));
   if (command === "audit") return (await import("./audit-cli.js")).auditMain(process.argv.slice(3));
+  if (command === "evaluate")
+    return (await import("./evaluation-cli.js")).evaluationMain(process.argv.slice(3));
   if (command === "stats") return tables();
   if (command === "ablate") return compareSteps(ablation.parse(input()));
   if (command === "advisor")

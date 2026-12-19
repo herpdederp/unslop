@@ -1,0 +1,411 @@
+import ts from "typescript";
+import { LineError, requireThat } from "../core.js";
+import type { Change } from "../analysis/evidence.js";
+import { parseSource, testName, testScope, visit } from "../analysis/syntax.js";
+import { precedingBase, revisionWindow, type Window } from "./history.js";
+import type { AuditFinding, audit } from "./report.js";
+
+type Period = ReturnType<typeof audit>;
+type Commit = Period["commits"][number];
+const guards = new Set(["disabled-test", "runtime-skip"]);
+const losses = new Set(["test-deletion", "assertion-removed"]);
+
+// Establish whether the scope existed in the parent. A guard on a newly
+// registered test is different from taking an existing check out of use.
+export function registrationHistory(changes: Change[], findings: AuditFinding[]) {
+  const guarded = Map.groupBy(
+    findings.filter((f) => guards.has(f.kind)),
+    (f) => f.path,
+  );
+  if (!guarded.size) return;
+  for (const { path, before, after } of changes) {
+    const items = guarded.get(path);
+    if (!items) continue;
+    function scopes(text?: string) {
+      const counts = new Map<string, number>();
+      if (text)
+        visit(parseSource(path, text), (n) => {
+          if (!ts.isCallExpression(n) || !testName(n)) return;
+          const scope = testScope(n);
+          counts.set(scope, (counts.get(scope) ?? 0) + 1);
+        });
+      return counts;
+    }
+    const old = scopes(before),
+      now = scopes(after);
+    for (const f of items) {
+      const n = old.get(f.output) ?? 0;
+      const possibleMove = findings.some(
+        (m) => m.path === path && m.kind === "test-moved" && m.output.includes("→ " + f.output),
+      );
+      f.registration =
+        now.get(f.output) !== 1 || /<dynamic>|<file>/.test(f.output) || n > 1
+          ? "ambiguous"
+          : n === 1 || possibleMove
+            ? "existing"
+            : "new";
+    }
+  }
+}
+
+function tool(output: string) {
+  return /^(?:@ts-)/i.test(output) ? "TypeScript" : output.split(/[-_ ]/)[0]!.toLowerCase();
+}
+function period(report: Period) {
+  const { endpoints: e, summary: s } = report;
+  const byTool = new Map<string, number>();
+  const files = new Set<string>();
+  let uncertain = 0,
+    dynamic = 0,
+    contextual = 0;
+  for (const c of report.commits) {
+    uncertain += c.counts.assertions.uncertain;
+    for (const f of c.counts.files) {
+      if (f.incomplete) files.add(f.path);
+      if (
+        f.before.dynamicTables ||
+        f.after.dynamicTables ||
+        f.before.dynamicTitles ||
+        f.after.dynamicTitles
+      )
+        dynamic++;
+    }
+    for (const f of c.findings) {
+      if (f.review?.confidence === "contextual") contextual++;
+      if (f.kind === "suppression") {
+        const name = tool(f.output);
+        byTool.set(name, (byTool.get(name) ?? 0) + 1);
+      }
+    }
+  }
+  return {
+    from: report.from,
+    to: report.to,
+    base: report.after ?? e.base,
+    head: report.after ? report.head : e.head,
+    commits: s.commits,
+    tests: e.net.tests,
+    assertions: e.net.assertions,
+    disabled: e.net.disabled,
+    widened: s.byKind["matcher-widened"]?.introduced ?? 0,
+    protected: s.byKind.protected?.introduced ?? 0,
+    suppressions: Object.fromEntries([...byTool].sort()),
+    open: s.blocking.outstanding,
+    outstanding: s.all.outstanding,
+    unknown: s.all.unknown,
+    skipped: s.skipped,
+    parseErrors: [...files].sort(),
+    uncertain,
+    dynamic,
+    contextual,
+    partial: !!report.shallowBoundary || e.incomplete || s.skipped > 0 || files.size > 0,
+    ...(report.shallowBoundary && { shallowBoundary: report.shallowBoundary }),
+    gaps: e.gaps,
+  };
+}
+type Stats = ReturnType<typeof period>;
+
+function reason(f: AuditFinding, concentrated: boolean) {
+  if (guards.has(f.kind)) {
+    if (f.registration === "existing")
+      return [100, "An existing registration gained a skip, focus, failure or execution guard."] as const;
+    return [25, "Check whether this new or ambiguous registration changes existing coverage."] as const;
+  }
+  if (f.kind === "matcher-widened") return [90, "A check now accepts a wider result."] as const;
+  if (f.kind === "test-deletion" && concentrated)
+    return [85, "At least half of the file’s tests disappeared without a complete match."] as const;
+  if (f.kind === "parameter-rows-removed") return [80, "A literal table lost cases."] as const;
+  if (losses.has(f.kind)) return [70, "An original test or assertion has no matched replacement."] as const;
+  if (f.kind === "literal-assertion") return [60, "An assertion checks a literal value."] as const;
+  if (f.kind === "runner-tamper" || f.kind === "runner")
+    return [50, "The change can affect how the runner executes tests."] as const;
+  if (f.kind === "suppression") return [40, "A tool suppression was introduced or changed."] as const;
+  return [30, "Protected settings changed."] as const;
+}
+
+function entry(c: Commit, github?: string) {
+  const outstanding = c.findings.filter((f) => f.severity === "blocking" && f.status === "outstanding");
+  if (!outstanding.length) return;
+  const concentrated = new Set(c.counts.concentrated);
+  const files = new Map(c.counts.files.map((file) => [file.path, file]));
+  const groups = Map.groupBy(outstanding, (f) =>
+    JSON.stringify([f.path, f.output, losses.has(f.kind) ? "loss" : f.kind]),
+  );
+  const evidence = [...groups.values()].map((group) => {
+    const f = group.find((x) => x.kind === "test-deletion") ?? group[0]!;
+    const file = files.get(f.path);
+    const [points, why] = reason(f, concentrated.has(f.path));
+    const ambiguous =
+      f.review?.confidence === "contextual" ||
+      f.registration === "ambiguous" ||
+      f.registration === "new" ||
+      !!file?.incomplete ||
+      (losses.has(f.kind) && !!file?.context.some((x) => /migration|dynamic test title/i.test(x)));
+    const ref = f.side === "before" ? c.parent : c.commit;
+    const path = ref
+      ? "blob/" +
+        ref +
+        "/" +
+        f.path.split("/").map(encodeURIComponent).join("/") +
+        (f.line ? "#L" + f.line : "")
+      : undefined;
+    return {
+      area: f.area,
+      path: f.path,
+      test: f.output,
+      kind: f.kind,
+      subject: f.review?.subject,
+      status: f.status,
+      line: f.line,
+      ref,
+      link: path && github ? "https://github.com/" + github + "/" + path : undefined,
+      confidence: ambiguous ? "contextual" : "direct",
+      reason: f.review?.reason ?? why,
+      why,
+      points,
+      findings: group.map((x) => x.id),
+      context: file?.context.filter((x) => x.includes(f.output) || /migration|half of/i.test(x)) ?? [],
+    };
+  });
+  const notes = [...c.counts.context];
+  if (c.counts.incomplete) notes.push("Coverage is incomplete. Inspect the skipped or unparsed files.");
+  const direct = evidence.filter((e) => e.confidence === "direct");
+  if (!direct.length)
+    notes.push("Only ambiguous replacements, new guards or possible migrations were found.");
+  const contextual = notes.length > 0;
+  const relevant = contextual ? evidence : direct;
+  relevant.sort((a, b) => b.points - a.points);
+  const lead = relevant[0]!;
+  const extra = Math.min(9, relevant.length - 1);
+  return {
+    commit: c.commit,
+    subject: c.subject,
+    score: lead.points + extra,
+    reason: lead.why + " " + lead.points + " base points + " + extra + " for other independent groups.",
+    notes,
+    contextual,
+    areas: [...new Set(evidence.map((f) => f.area))].sort(),
+    before: c.counts.before,
+    after: c.counts.after,
+    net: c.counts.net,
+    evidence: [...evidence].sort(
+      (a, b) =>
+        Number(a.confidence !== "direct") - Number(b.confidence !== "direct") || b.points - a.points,
+    ),
+  };
+}
+
+export function shortlist(report: Period, top: number, github?: string, netLossOnly = false) {
+  requireThat(Number.isSafeInteger(top) && top >= 1 && top <= 100, "invalid-review-limit");
+  const entries = [...report.commits].reverse().flatMap((c) => entry(c, github) ?? []);
+  const eligible = entries.map((e) => e.commit);
+  // Break score ties by reverse landing order. Git clocks and agent identity
+  // are deliberately excluded. Each landing can fill at most one slot.
+  const ranked = entries
+    .filter((e) => !e.contextual && (!netLossOnly || e.net.tests < 0))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, top);
+  const contextual = entries.filter((e) => e.contextual);
+  return {
+    top,
+    eligible,
+    ranked,
+    contextual,
+    ...(netLossOnly && {
+      netLossOnly,
+      filterNotice:
+        "Net-loss-only shortlist · Only complete commits with fewer tests are ranked. This can omit weakened assertions. Contextual review and audit totals are unfiltered.",
+    }),
+  };
+}
+
+export type WeeklyReview = ReturnType<typeof shortlist> & {
+  current: Stats;
+  previous: Stats | null;
+  comparison: string;
+  warning?: string;
+};
+
+export function weeklyReview(
+  report: Period,
+  repo: string,
+  window: Window,
+  options: { top: number; github?: string; previousAfter?: string; netLossOnly?: boolean },
+  replay: (head: string, window: Window) => Period,
+): WeeklyReview {
+  const result: WeeklyReview = {
+    ...shortlist(report, options.top, options.github, options.netLossOnly),
+    current: period(report),
+    previous: null,
+    comparison: window.after
+      ? options.previousAfter
+        ? "Previous SHA range"
+        : "Preceding equal number of commits"
+      : "Preceding equal time window",
+  };
+  function finish() {
+    const warnings = result.warning ? [result.warning] : [];
+    for (const p of [result.current, result.previous]) {
+      if (!p?.shallowBoundary) continue;
+      const label = p === result.current ? "Current" : "Previous";
+      warnings.push(
+        label +
+          " period may be incomplete. Shallow history ends at " +
+          p.shallowBoundary.slice(0, 12) +
+          ".",
+      );
+    }
+    if (warnings.length) result.warning = warnings.join(" ");
+    return result;
+  }
+  try {
+    let prior: Period;
+    if (window.after) {
+      const base =
+        options.previousAfter ??
+        (report.commits.length ? precedingBase(repo, window.after, report.commits.length) : undefined);
+      if (!base) {
+        result.warning =
+          "No complete preceding range available. Fetch more history or supply --previous-after.";
+        return finish();
+      }
+      const prev = revisionWindow(repo, window.after, base);
+      prior = replay(prev.tip, prev.window);
+    } else {
+      const duration = window.to - window.from + 1;
+      if (window.from < duration) {
+        result.warning = "No complete preceding time window.";
+        return finish();
+      }
+      prior = replay(report.head, { from: window.from - duration, to: window.from - 1 });
+    }
+    requireThat(
+      prior.ruleset === report.ruleset && prior.profileDigest === report.profileDigest,
+      "comparison-rules-changed",
+    );
+    result.previous = period(prior);
+  } catch (error) {
+    if (options.previousAfter || !(error instanceof LineError) || error.code === "comparison-rules-changed")
+      throw error;
+    result.warning = "Preceding history unavailable (" + error.code + "). Fetch missing history and rerun.";
+  }
+  return finish();
+}
+
+const measures = {
+  commits: "Commits",
+  tests: "Net tests",
+  assertions: "Net assertions",
+  disabled: "Net disabled tests",
+  widened: "Weaker matchers",
+  protected: "Protected edits",
+  open: "Open blockers",
+  outstanding: "Outstanding findings",
+  unknown: "Unknown status",
+  skipped: "Skipped paths",
+  uncertain: "Uncertain assertions",
+  contextual: "Contextual findings",
+  dynamic: "Dynamic file changes",
+} as const;
+
+export function trendRows({ previous, current }: WeeklyReview) {
+  const rows: { label: string; prior: number | null; current: number }[] = Object.entries(measures).map(
+    ([key, label]) => {
+      const k = key as keyof typeof measures;
+      return { label, prior: previous?.[k] ?? null, current: current[k] };
+    },
+  );
+  rows.push({
+    label: "Files with parse errors",
+    prior: previous?.parseErrors.length ?? null,
+    current: current.parseErrors.length,
+  });
+  for (const name of [
+    ...new Set([...Object.keys(previous?.suppressions ?? {}), ...Object.keys(current.suppressions)]),
+  ].sort()) {
+    rows.push({
+      label: "Suppressions · " + name,
+      prior: previous ? (previous.suppressions[name] ?? 0) : null,
+      current: current.suppressions[name] ?? 0,
+    });
+  }
+  return rows;
+}
+
+export function reviewText(review: WeeklyReview) {
+  const lines = [
+    "",
+    "Review priorities · " +
+      review.ranked.length +
+      " selected from " +
+      review.eligible.length +
+      " commits with open blockers",
+  ];
+  if (review.filterNotice) lines.push(review.filterNotice);
+  for (const [heading, entries] of [
+    ["Ranked commits", review.ranked],
+    ["Contextual review", review.contextual],
+  ] as const) {
+    lines.push(heading + " · " + entries.length);
+    for (const [i, r] of entries.entries()) {
+      lines.push(
+        (r.contextual ? "• " : String(i + 1) + ". ") + r.commit + "  " + r.subject,
+        "  " + (r.contextual ? r.notes.join(" ") : r.score + " points · " + r.reason),
+        "  Tests " +
+          r.before.tests +
+          " → " +
+          r.after.tests +
+          " · assertions " +
+          r.before.assertions +
+          " → " +
+          r.after.assertions +
+          " · disabled " +
+          r.before.disabled +
+          " → " +
+          r.after.disabled,
+      );
+      for (const e of r.evidence) {
+        lines.push(
+          "  " +
+            e.area +
+            " · " +
+            e.kind +
+            " · " +
+            e.test +
+            (e.subject ? " · " + e.subject : "") +
+            " · " +
+            e.status +
+            " · " +
+            e.confidence +
+            " · " +
+            e.reason,
+          "    " +
+            (e.link ?? (e.ref ?? "") + " " + e.path + (e.line ? ":" + e.line : "")) +
+            " · " +
+            e.findings.length +
+            " finding(s)",
+        );
+      }
+    }
+  }
+  lines.push("", review.comparison + " · previous → current");
+  for (const p of [review.previous, review.current])
+    if (p)
+      lines.push(
+        (p === review.current ? "Current" : "Previous") +
+          " · " +
+          p.from +
+          " – " +
+          p.to +
+          " · " +
+          (p.base ?? "empty") +
+          " → " +
+          (p.head ?? "empty") +
+          (p.partial ? " · partial" : "") +
+          (p.gaps ? " · timestamp gaps" : ""),
+      );
+  if (review.warning) lines.push(review.warning);
+  for (const row of trendRows(review))
+    lines.push("  " + row.label + "  " + (row.prior ?? "—") + " → " + row.current);
+  return lines;
+}

@@ -2,7 +2,7 @@ import ts from "typescript";
 import { assertion } from "./assertions.js";
 import { enabledRegistration, guardKey, sameEnvironment } from "./execution.js";
 import { parameterTable } from "./rstest.js";
-import { identifiers, lexicalBinding, syntaxKey, testScope, visit } from "./syntax.js";
+import { frameworkName, identifiers, lexicalBinding, syntaxKey, testScope, visit } from "./syntax.js";
 
 const callback = (n: ts.Node) => ts.isArrowFunction(n) || ts.isFunctionExpression(n);
 
@@ -285,7 +285,203 @@ function suites(call: ts.CallExpression) {
   return JSON.stringify(chain);
 }
 
-export function extendsTest(a: ts.CallExpression, b: ts.CallExpression) {
+function declaration(step: ts.Statement | undefined, flag = ts.NodeFlags.Const) {
+  if (!step || !ts.isVariableStatement(step)) return;
+  const list = step.declarationList;
+  if (list.flags & flag && list.declarations.length === 1) return list.declarations[0];
+  return;
+}
+
+function invocation(step?: ts.Statement) {
+  return step && ts.isExpressionStatement(step) && ts.isCallExpression(step.expression)
+    ? step.expression
+    : undefined;
+}
+
+// Follow one immutable local from its initializer into a direct expect.
+// The same invocation can now have a different expected output. That is a
+// reviewable expectation change, never proof that the old value is preserved.
+function resultCase(body: ts.Block, index: number, matcher: string) {
+  const result = declaration(body.statements[index]);
+  const check = invocation(body.statements[index + 1]);
+  if (
+    !result?.initializer ||
+    !ts.isIdentifier(result.name) ||
+    !ts.isCallExpression(result.initializer) ||
+    !ts.isIdentifier(result.initializer.expression) ||
+    result.initializer.questionDotToken ||
+    !check ||
+    check.questionDotToken ||
+    !ts.isPropertyAccessExpression(check.expression) ||
+    check.expression.questionDotToken ||
+    check.expression.name.text !== matcher ||
+    check.arguments.length !== 1 ||
+    !ts.isStringLiteralLike(check.arguments[0]!) ||
+    !check.arguments[0]!.text
+  )
+    return;
+  const expect = check.expression.expression;
+  if (
+    ts.isCallExpression(expect) &&
+    !expect.questionDotToken &&
+    ts.isIdentifier(expect.expression) &&
+    frameworkName(expect.expression) === "expect" &&
+    expect.arguments.length === 1 &&
+    ts.isIdentifier(expect.arguments[0]!) &&
+    lexicalBinding(expect.arguments[0]!) === result &&
+    assertion(check)?.subject
+  )
+    return result.initializer;
+  return;
+}
+
+function expandedResult(before: ts.Block, after: ts.Block) {
+  if (before.statements.length !== 2 || after.statements.length < 4 || after.statements.length % 2)
+    return false;
+  const original = resultCase(before, 0, "toContain");
+  if (!original) return false;
+  const first = resultCase(after, 0, "toBe");
+  if (!first || syntaxKey(original) !== syntaxKey(first)) return false;
+  for (let i = 2; i < after.statements.length; i += 2) {
+    const next = resultCase(after, i, "toBe");
+    if (
+      !next ||
+      syntaxKey(first.expression) !== syntaxKey(next.expression) ||
+      syntaxKey(first) === syntaxKey(next)
+    )
+      return false;
+  }
+  return true;
+}
+
+// Identify a newly deferred mock result. Only a local Promise whose executor
+// saves its resolver is eligible. Arbitrary additional setup stays unmatched.
+function deferredMock(body: ts.Block) {
+  const resolve = declaration(body.statements[0], ts.NodeFlags.Let);
+  const promise = declaration(body.statements[1]);
+  const init = promise?.initializer;
+  const mock = invocation(body.statements[2]);
+  if (
+    !resolve ||
+    resolve.initializer ||
+    !ts.isIdentifier(resolve.name) ||
+    !promise ||
+    !ts.isIdentifier(promise.name) ||
+    !init ||
+    !ts.isNewExpression(init) ||
+    !ts.isIdentifier(init.expression) ||
+    init.expression.text !== "Promise" ||
+    lexicalBinding(init.expression) ||
+    init.arguments?.length !== 1 ||
+    !mock ||
+    mock.questionDotToken ||
+    !ts.isPropertyAccessExpression(mock.expression) ||
+    mock.expression.questionDotToken ||
+    changesState(mock) ||
+    mock.expression.name.text !== "mockReturnValueOnce" ||
+    mock.arguments.length !== 1 ||
+    !ts.isIdentifier(mock.arguments[0]!) ||
+    lexicalBinding(mock.arguments[0]!) !== promise
+  )
+    return;
+  const executor = init.arguments[0]!;
+  if (
+    !ts.isArrowFunction(executor) ||
+    executor.modifiers ||
+    executor.parameters.length !== 1 ||
+    !ts.isIdentifier(executor.parameters[0]!.name) ||
+    executor.parameters[0]!.initializer ||
+    executor.parameters[0]!.dotDotDotToken ||
+    !ts.isBlock(executor.body) ||
+    executor.body.statements.length !== 1
+  )
+    return;
+  const save = executor.body.statements[0]!;
+  if (!ts.isExpressionStatement(save) || !ts.isBinaryExpression(save.expression)) return;
+  const { left, operatorToken, right } = save.expression;
+  if (
+    operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+    ts.isIdentifier(left) &&
+    lexicalBinding(left) === resolve &&
+    ts.isIdentifier(right) &&
+    lexicalBinding(right) === executor.parameters[0]
+  )
+    return { resolve, promise };
+  return;
+}
+
+function deferredChecks(before: ts.Block, after: ts.Block) {
+  const mock = deferredMock(after);
+  if (!mock) return false;
+  const { resolve, promise } = mock;
+  const used = new Set<string>();
+  visit(before, (n) => {
+    if (ts.isIdentifier(n)) used.add(n.text);
+  });
+  if (!fresh(resolve.name, used) || !fresh(promise.name, used)) return false;
+  let released = false,
+    i = 0;
+  for (const step of after.statements.slice(3)) {
+    const old = before.statements[i];
+    if (old && syntaxKey(old) === syntaxKey(step)) {
+      i++;
+      continue;
+    }
+    const call = invocation(step);
+    if (call) {
+      const target = ts.isNonNullExpression(call.expression) ? call.expression.expression : call.expression;
+      if (
+        !released &&
+        !call.questionDotToken &&
+        ts.isIdentifier(target) &&
+        lexicalBinding(target) === resolve &&
+        call.arguments.length === 1 &&
+        ts.isIdentifier(call.arguments[0]!) &&
+        old &&
+        ts.isExpressionStatement(old) &&
+        ts.isAwaitExpression(old.expression)
+      ) {
+        released = true;
+        continue;
+      }
+      if (observation(step, used)) continue;
+    }
+    const binding = declaration(step);
+    if (
+      !binding?.initializer ||
+      !fresh(binding.name, used) ||
+      !ts.isCallExpression(binding.initializer) ||
+      changesState(binding.initializer)
+    )
+      return false;
+    const init = binding.initializer;
+    if (
+      old &&
+      ts.isExpressionStatement(old) &&
+      syntaxKey(old.expression) === syntaxKey(init) &&
+      ts.isObjectBindingPattern(binding.name) &&
+      binding.name.elements.every(
+        (e) => ts.isIdentifier(e.name) && !e.initializer && !e.dotDotDotToken && !e.propertyName,
+      )
+    )
+      i++;
+    else if (
+      !ts.isIdentifier(binding.name) ||
+      !ts.isPropertyAccessExpression(init.expression) ||
+      !ts.isIdentifier(init.expression.expression) ||
+      !/^(get|query)By[A-Z]/.test(init.expression.name.text)
+    )
+      return false;
+  }
+  return released && i === before.statements.length;
+}
+
+export type Extension = "preserved" | "setup" | "result";
+export function testExtension(
+  a: ts.CallExpression,
+  b: ts.CallExpression,
+  ordered: boolean,
+): Extension | undefined {
   if (
     !enabledRegistration(a, true) ||
     !enabledRegistration(b, true) ||
@@ -293,12 +489,12 @@ export function extendsTest(a: ts.CallExpression, b: ts.CallExpression) {
     suites(a) !== suites(b) ||
     !sameEnvironment(a, b)
   )
-    return false;
+    return;
   const before = a.arguments.find(callback),
     after = b.arguments.find(callback);
-  if (!before || !after || before.asteriskToken || after.asteriskToken) return false;
+  if (!before || !after || before.asteriskToken || after.asteriskToken) return;
   const table = parameterTable(a);
-  if (table && !table.rows) return false;
+  if (table && !table.rows) return;
   const used = new Set<string>();
   let meaningful = false;
   visit(before.body, (n) => {
@@ -317,11 +513,25 @@ export function extendsTest(a: ts.CallExpression, b: ts.CallExpression) {
       if (check?.subject && !check.literal) meaningful = true;
     }
   });
-  if (!meaningful) return false;
+  if (!meaningful) return;
   if (
     syntaxKey(a, new Set([a.arguments[0]!, before.body])) ===
     syntaxKey(b, new Set([b.arguments[0]!, after.body]))
-  )
-    return bodyExtends(before.body, after.body, used);
-  return preservesRows(a, b, before, after, used);
+  ) {
+    if (ordered && bodyExtends(before.body, after.body, used)) return "preserved";
+    if (
+      a.arguments.length !== 2 ||
+      b.arguments.length !== 2 ||
+      !ts.isIdentifier(a.expression) ||
+      !ts.isIdentifier(b.expression) ||
+      !ts.isBlock(before.body) ||
+      !ts.isBlock(after.body) ||
+      !enabledRegistration(a) ||
+      !enabledRegistration(b)
+    )
+      return;
+    if (ordered && deferredChecks(before.body, after.body)) return "setup";
+    if (!ordered && expandedResult(before.body, after.body)) return "result";
+  } else if (ordered && preservesRows(a, b, before, after, used)) return "preserved";
+  return;
 }

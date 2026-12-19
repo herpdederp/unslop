@@ -6,6 +6,11 @@ function tally() {
 function pair() {
   return { baseline: tally(), recent: tally() };
 }
+type Tally = ReturnType<typeof tally>;
+function record(stats: Tally, signals: Set<string>) {
+  stats.n++;
+  for (const signal of signals) stats.hits.set(signal, (stats.hits.get(signal) ?? 0) + 1);
+}
 
 function coverage(total: number, comparable: number) {
   return { total, comparable, coverage: total ? comparable / total : null };
@@ -23,17 +28,21 @@ export function adjustRates(samples: Sample[], metrics: string[], split: number)
     const group = groups.get(stratum) ?? pair();
     groups.set(stratum, group);
     const active = new Set(signals);
-    for (const t of [all[side], group[side]]) {
-      t.n++;
-      for (const signal of active) t.hits.set(signal, (t.hits.get(signal) ?? 0) + 1);
-    }
+    for (const t of [all[side], group[side]]) record(t, active);
   }
+  return compare(all, groups.values(), metrics);
+}
 
+function compare(
+  all: ReturnType<typeof pair>,
+  groups: Iterable<ReturnType<typeof pair>>,
+  metrics: string[],
+) {
   const common: { a: ReturnType<typeof tally>; b: ReturnType<typeof tally>; weight: number }[] = [];
   let before = 0,
     after = 0,
     totalWeight = 0;
-  for (const { baseline: a, recent: b } of groups.values()) {
+  for (const { baseline: a, recent: b } of groups) {
     if (a.n < 5 || b.n < 5) continue;
     const weight = Math.min(a.n, b.n);
     common.push({ a, b, weight });
@@ -67,4 +76,52 @@ export function adjustRates(samples: Sample[], metrics: string[], split: number)
   }
   const rates = Object.fromEntries([...new Set(metrics)].map((id) => [id, ratesFor(id)]));
   return { status, baseline, recent, strata: common.length, rates };
+}
+
+// Compare each producer with the rest of the producer pool. Aggregate the
+// pool once, then subtract that producer from it, including unmatched work
+// in the coverage denominator. This avoids materializing all possible pairs.
+export function comparePeers(inputs: Map<string, Sample[]>, metrics: string[]) {
+  function summarize(samples: Iterable<Sample>) {
+    const all = tally();
+    const groups = new Map<string, Tally>();
+    for (const { stratum, signals } of samples) {
+      const group = groups.get(stratum) ?? tally();
+      groups.set(stratum, group);
+      const active = new Set(signals);
+      record(all, active);
+      record(group, active);
+    }
+    return { all, groups };
+  }
+  function subtract(pool: Tally, own: Tally) {
+    const hits = new Map(pool.hits);
+    for (const [key, n] of own.hits) hits.set(key, hits.get(key)! - n);
+    return { n: pool.n - own.n, hits };
+  }
+  const pool = summarize([...inputs.values()].flat());
+  return new Map(
+    [...inputs].map(([id, samples]) => {
+      const own = summarize(samples);
+      const compareTo = (a: Tally, b: Tally) => ({ baseline: a, recent: subtract(b, a) });
+      const strata = [...own.groups].map(([key, group]) => compareTo(group, pool.groups.get(key)!));
+      const result = compare(compareTo(own.all, pool.all), strata, metrics);
+      const rates = Object.fromEntries(
+        Object.entries(result.rates).map(([key, r]) => [
+          key,
+          { factory: r.baseline, peers: r.recent, delta: r.delta === null ? null : -r.delta },
+        ]),
+      );
+      return [
+        id,
+        {
+          status: result.status,
+          strata: result.strata,
+          factory: result.baseline,
+          peers: result.recent,
+          rates,
+        },
+      ];
+    }),
+  );
 }

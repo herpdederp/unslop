@@ -6,6 +6,8 @@ A merge controller, session broker and two protected observers for one private T
 
 ## Check evidence locally
 
+The [standalone CLI](docs/cli-install.md) includes `audit`, `evidence` and `evaluate` with three runtime dependencies. Use a [shared profile](docs/evidence.md#shared-profiles) to apply the same protected paths in local checks and history reports.
+
 Use the [standalone evidence command](docs/evidence.md) to compare a Git base with files on disk, including untracked files. It needs no product build, policy, spec, service, or hook installation. Build Unslop once with Node 24 and its dependencies installed.
 
 ~~~sh
@@ -24,6 +26,7 @@ Use the [history audit](docs/audit.md) to see which commits introduced evidence 
 
 ~~~sh
 npm run --silent audit -- --repo /path/to/project --since 2d
+npm run --silent audit -- --repo /path/to/project --review --top 10 --html > week.html
 npm run --silent audit -- --repo /path/to/project --from 2026-12-11 --to 2026-12-12 --html > audit.html
 ~~~
 
@@ -31,15 +34,21 @@ The audit reads local first-parent history and compares every commit with its fi
 
 Both local commands support [Solid, Rstest and Biome](docs/evidence.md#solid-rstest-and-biome). The [roadmap](docs/roadmap.md) links to regression cases and [reproducible upstream audits](docs/p0-validation.md).
 
+Use [weekly review](docs/weekly-review.md) to rank distinct commits, inspect possible migrations separately and compare periods. Pass `--after` with the previous head and `--head` with the current one for a repeatable range. The [evaluation guide](docs/evaluation.md) covers blind review and equal-time comparisons. The [P1 validation notes](docs/p1-validation.md) record the pinned replays and limits.
+
 ## Compare software factories
 
 Add `--factories` to [compare factory output over time](docs/factories.md). A `Factory: build-team` trailer on a landed commit is enough. Versions are optional. For existing history, combine a private `--factory-map FILE` with exported GitHub PRs or CI records. The audit can distinguish a shared publisher from a known factory without access to the factory's source or runtime.
+
+Use [`--known-agents`](docs/factories.md#recognize-known-agents) to recognize Factory Droid, Devin, Google Jules and GitHub Copilot from Git co-author credits. Add `--github-prs FILE` to match PR publishers by merge SHA. The [six-repository regression benchmark](docs/factory-benchmark.md) checks both sources and replays reviewed code changes.
 
 ~~~sh
 node dist/src/audit-cli.js --repo /work/project --since 8w --factories --html > factories.html
 ~~~
 
 Start with `--attribution-only` to check how many landings can be assigned and whether reporting has changed. The full comparison shows raw and matched rates, distinguishes new conditional tests from possible losses of coverage and checks for sustained shifts. These signals are advisory.
+
+Use [independent outcomes](docs/outcomes.md) to compare test weakening, other blockers and changes without blockers over equal follow-up periods. Find review leads in later Git messages with `--git-outcomes` and in [exported GitHub PRs and issues](docs/github-export.md) with `--github-outcomes FILE`. Supply reviewed fixes, regression reports, incidents or rollbacks with `--outcomes FILE`. The audit withholds precision and recall when defect assessments are incomplete.
 
 ## Host a measurement line
 

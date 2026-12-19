@@ -1,0 +1,107 @@
+// Values, including evidence references, always enter the page as text.
+export const outcomeView = {
+  styles: `
+#outcomes{background:white;padding:18px;border:1px solid #d7ddd6;border-radius:12px;margin-bottom:24px}
+#outcomes h2{margin:0 0 8px}
+#outcomes .filters{margin:18px 0}
+#outcomes .scroller{padding:0 0 12px}
+#outcomes select{max-width:100%}
+#outcomes th,#outcomes td{text-align:right}
+#outcomes th:first-child,#outcomes td:first-child{text-align:left}
+#outcomes th{background:#eef3f0;font-weight:600}
+#outcomes .warn{background:#fff6e4;border-left:3px solid #bb662e;padding:9px 14px}
+#outcomes h3{margin-bottom:6px;font-size:16px}
+#outcomes .lead{font-weight:600;font-size:17px;color:#145a4e}
+#outcomes .filters label:first-child{flex:0 1 auto}
+#outcomes .filters label{min-width:0}
+`,
+  panel: `<section id="outcomes">
+ <h2>Independent outcomes</h2>
+ <p id="outcomeScope"></p>
+ <details id="issueTrails" hidden><summary id="issueTrailTitle"></summary>
+ <p>These issue references are leads for review across all mature landings. A closing PR alone cannot establish that the original change caused a defect. These links add no events to the rates.</p>
+ <div id="issueTrailList"></div></details>
+ <div class="filters">
+ <label>Population<select id="outcomePopulation"></select></label>
+ <label>Outcome<select id="outcomeMeasure"></select></label>
+ </div>
+ <p id="outcomeLimit"></p>
+ <p class="lead" id="outcomeCount" aria-live="polite"></p>
+ <p id="outcomePeriods"></p>
+ <p id="outcomeTrend"></p>
+ <h3>Test weakening and other blockers</h3>
+ <p class="muted">Each landing appears once. A blocking test or assertion weakening takes priority over other blockers. Both ratios use landings without blockers as the reference. Matched comparisons can retain different subsets.</p>
+ <div class="scroller"><table aria-label="Outcomes by blocking group"><thead><tr>
+ <th>Group</th><th>Outcomes / landings</th><th>Risk ratio</th><th>95% interval</th><th>Matched ratio</th>
+ </tr></thead><tbody id="weakeningRates"></tbody></table></div>
+ <h3>Individual signals</h3>
+ <div class="scroller"><table aria-label="Outcome rates by signal at landing"><thead><tr>
+ <th>Signal at landing</th><th>Flagged</th><th>Unflagged</th><th>Risk ratio</th><th>95% interval</th><th>Matched ratio</th><th>Precision</th><th>Recall</th>
+ </tr></thead><tbody id="outcomeRates"></tbody></table></div>
+ <p class="muted">Each landing counts once per outcome. The risk ratio divides the flagged rate by the unflagged rate. Matched ratios compare similar work. Dashes mean unavailable or insufficient evidence. Intervals assume independent landings and are unadjusted for multiple signals. These associations do not establish cause.</p>
+ <details><summary>Outcome rates by landing date</summary>
+ <div class="scroller"><table><thead><tr><th>Period</th><th>All mature</th><th>Any blocker</th><th>No blocker</th></tr></thead><tbody id="outcomeBins"></tbody></table></div></details>
+ </section>`,
+  script: `(()=>{
+ const o=report.outcomes, pop=el('outcomePopulation'),measure=el('outcomeMeasure');
+ const records=new Map(o.records.map(r=>[r.commit,r]));
+ const groups=[o.overall,...o.groups];
+ const trails=o.github?.issueTrails;
+ if(trails?.length){
+   const details=el("issueTrails");
+   details.hidden=false;
+   el("issueTrailTitle").textContent="Trace PRs through issues to closing PRs · "+num(trails.length);
+   onExpand(details,()=>{
+     for(const t of trails){
+       const line=add(el("issueTrailList"),"p","");
+       link(line,"PR #"+t.pr,"pull/"+t.pr);
+       add(line,"span"," → ");
+       link(line,"Issue #"+t.issue,"issues/"+t.issue);
+       add(line,"span"," → ");
+       link(line,"Closing PR #"+t.closingPR,"pull/"+t.closingPR);
+     }
+   });
+ }
+ const ratio=x=>x===null?'—':x.toFixed(2);
+ const interval=ci=>ci?ratio(ci.low)+' – '+ratio(ci.high):'—';
+ const pct=x=>x===null?'—':(x*100).toFixed(2)+'%';
+ const rate=(k,n)=>n?num(k)+' / '+num(n)+' · '+pct(k/n):'—';
+ add(pop,'option','All landings');
+ for(const g of o.groups)add(pop,'option',g.id+' · '+g.scope);
+ for(const e of o.endpoints)add(measure,'option',e.label).value=e.id;
+ el('outcomeScope').textContent=o.days+' days of follow-up per landing through '+date(o.through)+' UTC · '+num(o.overall.total)+' mature · '+num(o.excluded.pending)+' pending · '+num(o.excluded.empty+o.excluded.partial)+' empty or partial';
+ function draw(){
+   const g=groups[pop.selectedIndex],id=measure.value;
+   const total=g.baseline.counts[id]+g.recent.counts[id];
+   const notice=el('outcomeLimit');
+   notice.className=g.complete?'muted':'warn';
+   notice.textContent=g.complete?'All mature landings have explicit defect assessments. Precision and recall are shown for confirmed defects only.':'Incomplete outcome coverage. Rates measure documented events. A missing record does not establish that a change was defect-free.';
+   el('outcomeCount').textContent=rate(total,g.total)+' · '+measure.selectedOptions[0].textContent+(id==='defect'&&g.medianDaysToDefect!==null?' · median delay '+g.medianDaysToDefect.toFixed(1)+' days':'');
+   const s=g.drift.shifts.find(d=>d.metric===id);
+   const ratesOverTime=g.adjustment.rates[id];
+   el('outcomePeriods').textContent='Baseline → recent (from '+date(o.split)+' UTC) · '+pct(ratesOverTime.rawBaseline)+' → '+pct(ratesOverTime.rawRecent)+(g.adjustment.status==='adjusted'?' · similar work '+pct(ratesOverTime.baseline)+' → '+pct(ratesOverTime.recent):' · insufficient overlap to match periods');
+   el('outcomeTrend').textContent=s?'Sustained change around '+date(s.at)+' UTC · '+pct(s.baselineRate)+' → '+pct(s.recentRate):
+     ['insufficient','incomparable'].includes(g.drift.status)?'Too little comparable work to assess change over time.':'No sustained shift detected. The scan requires a change of at least 5 percentage points and can miss large relative changes in rare events.';
+   const breakdown=el('weakeningRates'),w=g.weakening[id];breakdown.replaceChildren();
+   for(const [key,label] of [['weakening','Test weakening'],['otherBlocking','Other blockers only'],['noBlocking','No blockers']]){
+     const row=add(breakdown,'tr',''),v=w[key],c=w.vsNoBlocking[key];
+     const values=c?[ratio(c.relativeRisk),interval(c.interval95),ratio(c.adjusted.relativeRisk)]:['Reference','—','—'];
+     for(const value of [label,v.total?rate(v.positive,v.total):'0 landings',...values])add(row,'td',value);
+   }
+   const rates=el('outcomeRates');rates.replaceChildren();
+   for(const p of g.comparisons[id]){
+     const row=add(rates,'tr','');
+     const adj=p.adjusted;
+     for(const value of [o.metrics.find(m=>m.id===p.metric).label,rate(p.flagged.positive,p.flagged.total),rate(p.unflagged.positive,p.unflagged.total),ratio(p.relativeRisk),interval(p.interval95),ratio(adj.relativeRisk),pct(p.precision),pct(p.recall)])add(row,'td',value);
+     row.children[5].title=adj.status==='adjusted'?'Matched '+num(adj.flagged.comparable)+' flagged and '+num(adj.unflagged.comparable)+' unflagged landings':'Insufficient comparable work';
+   }
+   const bins=el('outcomeBins');bins.replaceChildren();
+   for(const [name,b] of [['Baseline',g.baseline],['Recent',g.recent],...g.timeline.map(b=>[date(b.from)+' UTC',b])]){
+     const row=add(bins,'tr',''),k=b.counts[id],f=b.flaggedCounts[id];
+     for(const value of [name,rate(k,b.total),rate(f,b.flagged),rate(k-f,b.total-b.flagged)])add(row,'td',value);
+   }
+ }
+ pop.onchange=draw;measure.onchange=draw;draw();
+ return records;
+})()`,
+};

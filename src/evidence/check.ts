@@ -79,6 +79,8 @@ const informational = {
   "parameter-rows": "Review the new parameter cases and any dynamically supplied rows.",
   "test-setup-changed": "Verify the setup, execution order and cleanup around the original checks.",
   "test-file-write": "Check that this write targets disposable test data.",
+  "test-env-fixture":
+    "Check that the updated CLI argument and its assertion still exercise the intended behavior.",
   mock: "Check that the mock leaves the behavior under test real.",
   cast: "Check whether narrowing the type would remove this cast.",
   "non-null": "Check the invariant behind the non-null assertion.",
@@ -144,6 +146,22 @@ function extra({ path, before, after }: Change, edits: Edit[]) {
   if (added > 100) edits.push({ kind: "growth", path, output: "+" + added + " lines" });
 }
 
+// A deleted package can explain a test loss, but the diff cannot establish
+// whether the behavior disappeared or where its replacement is tested.
+function removalContext(changed: Change[]) {
+  const areas = new Set<string>();
+  for (const [area, files] of Map.groupBy(changed, (c) => packageArea(c.path))) {
+    if (
+      area !== "(root)" &&
+      files.every((c) => c.after === undefined) &&
+      files.some((c) => c.path === area + "/package.json") &&
+      files.some((c) => isSource(c.path) && !isTest(c.path))
+    )
+      areas.add(area);
+  }
+  return areas;
+}
+
 // Local declarations acknowledge a finding for human review. They have no
 // authority in the line's protected-route and independent-approval decisions.
 export function checkEvidence(
@@ -160,12 +178,17 @@ export function checkEvidence(
     snapshots: [],
   });
   const occurrences = new Map<string, number>();
+  const removals = !partial && !context?.skipped && removalContext(changed);
   const findings = changed.flatMap((change) => {
     const { edits } = results.get(change.path)!;
     extra(change, edits);
     return edits.flatMap((edit) => {
       const { path, output, line, side } = edit;
-      const kind = edit.testData ? "test-file-write" : edit.kind;
+      const kind = edit.argumentFixture
+        ? "test-env-fixture"
+        : edit.testData
+          ? "test-file-write"
+          : edit.kind;
       requireThat(Object.hasOwn(instructions, kind), "unclassified-evidence");
       const key = editId(edit),
         occurrence = occurrences.get(key) ?? 0;
@@ -175,22 +198,29 @@ export function checkEvidence(
       const id = occurrence ? digest([key, occurrence]) : key;
       const reason = declarations.find((item) => item.edit === id)?.reason;
       const severity = Object.hasOwn(blocking, kind) ? ("blocking" as const) : ("info" as const);
+      const area = packageArea(path);
       const review: Review | undefined =
-        editReview(edit) ??
-        (kind === "protected" ? configChanges(path, change.before, change.after) : undefined) ??
-        (testOrigin(edit) || kind === "file-moved"
+        removals && removals.has(area) && (kind === "test-deletion" || kind === "assertion-removed")
           ? {
-              confidence: "direct" as const,
+              confidence: "contextual",
               reason:
-                kind === "file-moved"
-                  ? "One source and destination have identical contents."
-                  : "A unique match retained the original checks. Verify test discovery at the destination.",
+                "The same change removes the package manifest and source files. Check coverage for any behavior that moved.",
             }
-          : undefined);
+          : (editReview(edit) ??
+            (kind === "protected" ? configChanges(path, change.before, change.after) : undefined) ??
+            (testOrigin(edit) || kind === "file-moved"
+              ? {
+                  confidence: "direct" as const,
+                  reason:
+                    kind === "file-moved"
+                      ? "One source and destination have identical contents."
+                      : "A unique match retained the original checks. Verify test discovery at the destination.",
+                }
+              : undefined));
       return {
         kind,
         path,
-        area: packageArea(path),
+        area,
         review,
         output,
         line,
@@ -211,12 +241,16 @@ export function checkEvidence(
   // Only the full comparison can reject IDs belonging to other paths.
   const ids = findings.map((f) => f.id);
   validateDeclarations(ids, partial ? declarations.filter((d) => ids.includes(d.edit)) : declarations);
+  const deletions = new Map<string, number>();
+  for (const finding of findings)
+    if (finding.kind === "test-deletion")
+      deletions.set(finding.path, (deletions.get(finding.path) ?? 0) + 1);
   return {
     files: changed.map((c) => c.path),
     counts: evidenceCounts(
       changed.flatMap(({ path }) => results.get(path)!.counts ?? []),
       partial || !!context?.skipped,
-      new Set(findings.filter((f) => f.kind === "test-deletion").map((f) => f.path)),
+      deletions,
       context?.subject,
     ),
     blocking: findings.filter((f) => f.severity === "blocking" && !f.declared).length,

@@ -1,10 +1,13 @@
-import { checkEvidence, protectedEntry, protectGlobs, type Report } from "../evidence/check.js";
+import { checkEvidence, protectedEntry, type Report } from "../evidence/check.js";
+import { effectiveProfile } from "../evidence/profile.js";
+import { registrationHistory, type WeeklyReview } from "./review.js";
 import { balance, type FileEvidence } from "../analysis/counts.js";
 import { isSource } from "../analysis/syntax.js";
-import type { AttributionMap } from "./attribution.js";
+import { confidence, type AttributionMap } from "./attribution.js";
 import { calibrate } from "./calibration.js";
-import { compareFactories, workCategory } from "./factories.js";
+import { compareFactories, workCategory, ruleset } from "./factories.js";
 import { endpointFiles, history, iso, landings, type Window } from "./history.js";
+import { trackOutcomes, type OutcomeOptions } from "./outcomes.js";
 
 export type AuditFinding = Pick<
   Report["findings"][number],
@@ -13,6 +16,7 @@ export type AuditFinding = Pick<
   status: "outstanding" | "resolved" | "event" | "unknown";
   resolvedBy?: string;
   currentPath?: string;
+  registration?: "existing" | "new" | "ambiguous";
 };
 type Open = { signal: string; finding: AuditFinding };
 type Baseline = {
@@ -155,9 +159,9 @@ export function audit(
   head: string,
   window: Window,
   protect: string[] = [],
-  factories?: { attribution: AttributionMap; split?: number },
+  factories?: { attribution: AttributionMap; split?: number; outcomes?: OutcomeOptions },
 ) {
-  protectGlobs.parse(protect);
+  const { profileDigest } = effectiveProfile(protect);
   const { tip, rows, shallowBoundary } = history(repo, head, window, factories?.attribution);
   const last = new Map<string, string>();
   for (const row of rows) for (const { path } of row.files) last.set(path, row.commit);
@@ -209,6 +213,7 @@ export function audit(
         opened.set(path, list);
       }
     }
+    registrationHistory(changes, findings);
     // A protected pattern reads only the path, so it still applies to a change
     // whose content was skipped. Give both sides a stand-in that parses
     // anywhere and keep only that rule's answer. Any review note would
@@ -290,6 +295,7 @@ export function audit(
     const work = factories && !row.skipped.length && changes.length ? workCategory(changes) : undefined;
     commits.push({
       ...row,
+      ...(row.factory && { factoryConfidence: confidence(row.factory) }),
       counts: checked.counts,
       findings,
       ...(work && { work, calibration: calibrate(changes, findings) }),
@@ -298,6 +304,9 @@ export function audit(
   return {
     version: 1,
     head: tip,
+    profileDigest,
+    ruleset: ruleset(protect),
+    ...(window.after && { after: window.after }),
     from: iso(window.from),
     to: iso(window.to),
     firstParent: true,
@@ -307,7 +316,10 @@ export function audit(
     ...(factories && {
       factories: compareFactories(commits, window, protect, factories.split, factories.attribution.markers),
     }),
+    ...(factories?.outcomes && {
+      outcomes: trackOutcomes(repo, tip, window, commits, factories.outcomes, factories.split),
+    }),
     commits,
   };
 }
-export type AuditReport = ReturnType<typeof audit>;
+export type AuditReport = ReturnType<typeof audit> & { review?: WeeklyReview };

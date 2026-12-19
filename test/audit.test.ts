@@ -3,7 +3,10 @@ import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { auditWindow, history } from "../src/audit/history.js";
+import { auditWindow, history, revisionWindow } from "../src/audit/history.js";
+import { reviewText, shortlist, weeklyReview } from "../src/audit/review.js";
+import { loadProfile } from "../src/evidence/profile.js";
+import { scan } from "../src/evidence/scan.js";
 import { htmlReport } from "../src/audit/html.js";
 import { audit } from "../src/audit/report.js";
 import { git, temporary } from "../src/source.js";
@@ -92,6 +95,144 @@ function repository(t: TestContext, sequence?: Files[]) {
   writeFileSync(join(repo, "dirty.test.ts"), "it.only('dirty',()=>expect(true).toBe(true))");
   return repo;
 }
+test("SHA ranges are exclusive, first-parent only and independent of timestamps", (t) => {
+  const repo = repository(t);
+  const rev = (name: string) => git(repo, ["rev-parse", name]).toString().trim();
+  const base = rev("HEAD~5");
+  const { tip, window } = revisionWindow(repo, "HEAD", base);
+  const result = audit(repo, tip, window);
+  assert.equal(result.after, base);
+  assert.equal(result.commits.length, 5);
+  assert.equal(result.commits[0]?.parent, base);
+  assert.equal(result.commits.at(-1)?.commit, tip);
+  assert.equal(audit(repo, tip, revisionWindow(repo, tip, tip).window).commits.length, 0);
+  for (const bad of [rev("topic"), tip, "f".repeat(40), "HEAD"])
+    assert.throws(() => revisionWindow(repo, base, bad), /first-parent-chain|full-commit-sha/);
+  assert.throws(() => revisionWindow(repo, tip, rev("topic")), /first-parent-chain/);
+  const previous = weeklyReview(result, repo, window, { top: 10 }, (head, w) => audit(repo, head, w));
+  assert.equal(previous.previous, null);
+  assert.match(previous.warning!, /preceding/);
+});
+
+test("profiles stay outside the checkout, add protections, and bind both commands to the same effective rules", (t) => {
+  const repo = repository(t, [{ "settings.secret": "a" }, { "settings.secret": "b", "biome.json": "{}" }]);
+  const profile = temporary("profile");
+  t.after(() => profile.close());
+  const file = join(profile.path, "settings.json");
+  const caller = JSON.stringify({ version: 1, protect: ["**/*.secret", "**/*.secret"] });
+  writeFileSync(file, caller);
+  writeFileSync(join(repo, "inside.json"), caller);
+  assert.throws(() => loadProfile(repo, join(repo, "inside.json")), /outside-repository/);
+  const settings = loadProfile(repo, file, [".extra"]);
+  assert.deepEqual(settings, loadProfile(repo, undefined, [".extra", "**/*.secret"]));
+  const w = { from: start + 1, to: start + 1 };
+  const report = audit(repo, "HEAD", w, settings.protect);
+  const working = scan({ repo, base: "HEAD", profile: file, protect: [".extra"] }).report;
+  assert.equal(report.profileDigest, working.profileDigest);
+  assert.equal(report.summary.byKind.protected?.introduced, 2);
+  assert.deepEqual(
+    working.findings
+      .filter((f) => f.kind === "protected")
+      .map((f) => f.path)
+      .sort(),
+    ["biome.json", "settings.secret"],
+  );
+  const plain = audit(repo, "HEAD", w);
+  assert.notEqual(plain.profileDigest, working.profileDigest);
+  assert.notEqual(report.ruleset, plain.ruleset);
+  assert.throws(() => weeklyReview(report, repo, w, { top: 5 }, () => plain), /rules-changed/);
+  writeFileSync(file, JSON.stringify({ version: 1, protect: [], ignore: ["**"] }));
+  assert.throws(() => loadProfile(repo, file), /invalid-profile/);
+});
+
+test("weekly priorities count distinct commits, group lost checks, preserve context and link to parent code", (t) => {
+  const a = "packages/ui/main.test.ts",
+    b = "packages/data/old name.test.ts";
+  const repo = repository(t, [
+    { [a]: original, [b]: original + original.replace("'price'", "'delivery'"), [path]: original },
+    { [path]: original.replace("toBe(10)", "toBeDefined()") },
+    { [b]: original },
+    { [a]: original.replace("it(", "it.skip(") },
+    { "other.test.ts": off },
+    { "log.ts": "// biome-ignore lint: fixture\nrun();" },
+    { "admin.ts": "// @ts-ignore\nrun();" },
+  ]);
+  const run = (...args: string[]) =>
+    spawnSync(process.execPath, ["dist/src/audit-cli.js", "--repo", repo, ...args], { encoding: "utf8" });
+  const base = git(repo, ["rev-parse", "HEAD~6"]).toString().trim();
+  const options = ["--review", "--top", "3", "--after", base, "--github", "org/project"];
+  const json = run(...options, "--json");
+  assert.equal(json.status, 0, json.stderr);
+  const report = JSON.parse(json.stdout) as ReturnType<typeof audit> & {
+    review: ReturnType<typeof weeklyReview>;
+  };
+  const { ranked, contextual, eligible, current } = report.review;
+  assert.deepEqual(
+    ranked.map((e) => e.evidence[0]?.kind),
+    ["disabled-test", "matcher-widened", "test-deletion"],
+  );
+  assert.equal(eligible.length, 6);
+  assert.equal(contextual.length, 1);
+  assert.equal(contextual[0]?.evidence[0]?.confidence, "contextual");
+  const loss = ranked[2]!.evidence[0]!;
+  assert.equal(loss.findings.length, 3);
+  assert.equal(loss.ref, report.commits[1]!.parent);
+  assert.equal(loss.area, "packages/data");
+  assert.ok(loss.link?.endsWith("old%20name.test.ts#L2"));
+  assert.deepEqual(current.suppressions, { biome: 1, TypeScript: 1 });
+  assert.equal(current.disabled, 2);
+  assert.equal(current.widened, 1);
+  assert.equal(current.tests, 0);
+  assert.equal(shortlist(report, 10).ranked.length, 5);
+  assert.deepEqual(
+    shortlist(report, 10)
+      .ranked.slice(-2)
+      .map((r) => r.commit),
+    eligible.slice(0, 2),
+  );
+  const hypothetical = structuredClone(report);
+  hypothetical.commits[2]!.counts.context.push("Migration");
+  assert.equal(shortlist(hypothetical, 10).contextual.length, 2);
+  const text = run(...options);
+  assert.equal(text.status, 0, text.stderr);
+  for (const [i, e] of ranked.entries()) assert.ok(text.stdout.includes(String(i + 1) + ". " + e.commit));
+  assert.ok(text.stdout.includes(loss.link!));
+  const page = run(...options, "--html");
+  assert.equal(page.status, 0, page.stderr);
+  const embedded = JSON.parse(page.stdout.match(/<script[^>]*id="report"[^>]*>(.*?)<\/script>/s)![1]!);
+  assert.deepEqual(embedded.review, report.review);
+  assert.match(page.stdout, /Review priorities/);
+  for (const bad of [
+    ["--top", "2"],
+    ["--review", "--top", "0"],
+    ["--after", base, "--since", "2d"],
+    ["--review", "--attribution-only"],
+  ])
+    assert.equal(run(...bad).status, 2);
+});
+
+test("the previous period is replayed at identical settings on a disjoint range", (t) => {
+  const repo = repository(t, [
+    { [path]: original },
+    { [path]: lost },
+    { [path]: original },
+    { [path]: off },
+    { [path]: restore },
+  ]);
+  const rev = (s: string) => git(repo, ["rev-parse", s]).toString().trim();
+  const replay = (h: string, w: Parameters<typeof audit>[2]) => audit(repo, h, w);
+  for (const w of [
+    { from: start + 3, to: start + 4 },
+    revisionWindow(repo, "HEAD", rev("HEAD~2")).window,
+  ]) {
+    const r = weeklyReview(replay("HEAD", w), repo, w, { top: 10 }, replay);
+    assert.equal(r.previous?.commits, 2);
+    assert.equal(r.previous?.head, r.current.base);
+    assert.equal(r.previous?.assertions, 0);
+    assert.deepEqual(r.ranked, []);
+    assert.equal(r.current.open, 0);
+  }
+});
 test("audit parses UTC days, offsets and exact rolling windows, rejecting invalid and ambiguous inputs", () => {
   assert.deepEqual(auditWindow({ to: "2026-07-03T00:00:00Z" }), { from: start, to: start + 172800 });
   assert.equal(auditWindow({ since: "48h", to: "2026-07-03T02:00:00+02:00" }).from, start);
@@ -364,4 +505,35 @@ test("a shallow root in the requested period cannot masquerade as a whole-projec
   writeFileSync(join(repo, ".git", "shallow"), root);
   assert.throws(() => history(repo, "HEAD", { from: start, to: start + 40 }), /shallow-audit-window/);
   assert.equal(history(repo, "HEAD", { from: start + 31, to: start + 40 }).rows.length, 1);
+});
+
+test("weekly review discloses shallow history for both periods and preserves exact ranges", (t) => {
+  const repo = repository(t);
+  const base = git(repo, ["rev-parse", "HEAD~5"]).toString().trim();
+  const replay = (h: string, w: Parameters<typeof audit>[2]) => audit(repo, h, w);
+  const review = (from: number, to: number) => {
+    const w = { from: start + from, to: start + to };
+    return weeklyReview(replay("HEAD", w), repo, w, { top: 10 }, replay);
+  };
+  const complete = review(36, 41);
+  assert.equal(complete.current.partial, false);
+  assert.equal(complete.previous?.partial, false);
+  writeFileSync(join(repo, ".git", "shallow"), base + "\n");
+  const partial = review(36, 41);
+  for (const period of [partial.current, partial.previous]) {
+    assert.equal(period?.partial, true);
+    assert.equal(period?.shallowBoundary, base);
+  }
+  const text = reviewText(partial).join("\n");
+  assert.match(text, /Current period may be incomplete/);
+  assert.match(text, /Previous period may be incomplete/);
+  assert.ok(text.includes(base.slice(0, 12)));
+  const blocked = review(21, 30);
+  assert.equal(blocked.previous, null);
+  assert.match(blocked.warning!, /Preceding history unavailable/);
+  assert.ok(blocked.warning!.includes(base.slice(0, 12)));
+  const exact = revisionWindow(repo, "HEAD~2", base);
+  const pinned = replay(exact.tip, exact.window);
+  assert.equal(pinned.shallowBoundary, undefined);
+  assert.equal(pinned.commits.length, 3);
 });

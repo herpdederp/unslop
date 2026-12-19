@@ -49,22 +49,68 @@ const pullRequest = z.object({
 const rule = labels
   .extend({ author: login.optional(), label: label.optional() })
   .refine((r) => r.author !== undefined || r.label !== undefined);
+// GitHub bot noreply addresses can contain brackets. Treat aliases as exact
+// identifiers, with no regex or substring matching on personal names.
+const coName = z
+  .string()
+  .min(1)
+  .max(256)
+  .regex(/^[^<>\x00-\x1f\x7f\uFFFD]+$/)
+  .refine((s) => s === s.trim())
+  .toLowerCase();
+const coEmail = z
+  .string()
+  .max(254)
+  .regex(/^[^<>@\s\x00-\x1f\x7f\uFFFD]+@[^<>@.\s\x00-\x1f\x7f\uFFFD]+(?:\.[^<>@.\s\x00-\x1f\x7f\uFFFD]+)*$/)
+  .toLowerCase();
+const coAuthor = labels
+  .extend({ name: coName.optional(), email: coEmail.optional() })
+  .refine((r) => r.name !== undefined || r.email !== undefined);
 const records = z.array(landing).optional();
 const pulls = z.array(pullRequest).optional();
 const inputMap = z.strictObject({
   commits: z.array(landing).default([]),
   authors: z.array(labels.extend({ email: address })).default([]),
+  coAuthors: z.array(coAuthor).default([]),
   ci: records,
   github: z.strictObject({ pullRequests: pulls, rules: z.array(rule) }).optional(),
   markers: z.array(marker).max(16).optional(),
 });
-const feedsInput = z.strictObject({ github: pulls, ci: records });
+const feedsInput = z.strictObject({ github: pulls, ci: records, knownAgents: z.boolean().optional() });
+
+// GitHub CLI app names, public PR logins and credited bot addresses are
+// separate evidence. Never use the display name or the Git author as a hint.
+const agents = [
+  {
+    id: "Factory-Droid",
+    logins: ["app/factory-droid", "factory-droid[bot]"],
+    email: "138933559+factory-droid[bot]@users.noreply.github.com",
+  },
+  {
+    id: "Devin",
+    logins: ["app/devin-ai-integration", "devin-ai-integration[bot]"],
+    email: "158243242+devin-ai-integration[bot]@users.noreply.github.com",
+  },
+  {
+    id: "Jules",
+    logins: ["app/google-labs-jules", "google-labs-jules[bot]"],
+    email: "161369871+google-labs-jules[bot]@users.noreply.github.com",
+  },
+  {
+    id: "Copilot",
+    logins: ["app/copilot-swe-agent", "copilot-swe-agent[bot]", "copilot"],
+    email: "198982749+copilot@users.noreply.github.com",
+  },
+];
 type Labels = z.infer<typeof labels>;
+type CoAuthorRule = Labels & { fallback?: boolean };
+type PrMatch = Attribution & { knownPublisher?: string };
 export type AttributionMap = {
   commits: ReadonlyMap<string, Labels>;
   authors: ReadonlyMap<string, Labels>;
+  coAuthors: ReadonlyMap<string, CoAuthorRule>;
   ci: ReadonlyMap<string, Labels>;
-  github: ReadonlyMap<string, Attribution>;
+  github: ReadonlyMap<string, PrMatch>;
   markers?: string[];
 };
 export type Attribution = {
@@ -76,6 +122,8 @@ export type Attribution = {
     | "author"
     | "conflict"
     | "unknown"
+    | "co-author"
+    | "shared"
     | "ci"
     | "github-author"
     | "github-label"
@@ -85,7 +133,18 @@ export type Attribution = {
   pr?: number;
   markers?: string[];
   disputed?: boolean;
+  contributors?: Contributor[];
+  coAuthors?: { trailers: number; unmatched: number; ambiguous: number };
+  supporting?: Contributor[];
 };
+type Contributor = Pick<Attribution, "id" | "source" | "version" | "task" | "scope">;
+
+export function confidence(a: Attribution) {
+  if (a.id === null) return "unassigned";
+  if (a.disputed) return "disputed";
+  if (a.source === "record" || a.source === "ci") return "direct";
+  return a.source === "trailer" ? "self-reported" : "inferred";
+}
 
 function assigned(entry: Labels, source: Attribution["source"]): Attribution {
   const result: Attribution = { id: entry.factory, version: entry.version ?? null, source };
@@ -121,12 +180,12 @@ function matchPullRequest(pr: z.infer<typeof pullRequest>, rules: z.infer<typeof
 
 export function parseAttribution(
   input: unknown,
-  feeds: { github?: unknown; ci?: unknown } = {},
+  feeds: { github?: unknown; ci?: unknown; knownAgents?: boolean } = {},
 ): AttributionMap {
   const parsed = inputMap.safeParse(input);
   const external = feedsInput.safeParse(feeds);
   requireThat(parsed.success && external.success, "invalid-attribution-map");
-  const { commits, authors, github, markers } = parsed.data;
+  const { commits, authors, coAuthors, github, markers } = parsed.data;
   requireThat(
     !(github?.pullRequests && external.data.github) && !(parsed.data.ci && external.data.ci),
     "duplicate-attribution",
@@ -136,23 +195,46 @@ export function parseAttribution(
   requireThat(!github || prs, "invalid-attribution-map");
   const byCommit = new Map(commits.map(({ commit, ...entry }) => [commit, entry]));
   const byAuthor = new Map(authors.map(({ email, ...entry }) => [email, entry]));
+  const byCoAuthor = new Map<string, CoAuthorRule>(
+    coAuthors.map(({ name, email, ...entry }) => [JSON.stringify([name, email]), entry]),
+  );
   const byCI = new Map(ci.map(({ commit, ...entry }) => [commit, entry]));
-  const byMerge = new Map<string, Attribution>();
+  const byMerge = new Map<string, PrMatch>();
   if (prs) {
     requireThat(distinct(prs.map((p) => p.number)), "duplicate-attribution");
     for (const pr of prs) {
       requireThat(!byMerge.has(pr.mergeCommit.oid), "duplicate-attribution");
-      byMerge.set(pr.mergeCommit.oid, matchPullRequest(pr, github?.rules ?? []));
+      const match: PrMatch = matchPullRequest(pr, github?.rules ?? []);
+      if (external.data.knownAgents && match.source === "unknown" && pr.author) {
+        const login = pr.author.login;
+        match.knownPublisher = agents.find((agent) => agent.logins.includes(login))?.id;
+      }
+      byMerge.set(pr.mergeCommit.oid, match);
     }
   }
   requireThat(
     byCommit.size === commits.length &&
       byAuthor.size === authors.length &&
+      byCoAuthor.size === coAuthors.length &&
       byCI.size === ci.length &&
       (!markers || distinct(markers.map((s) => s.toLowerCase()))),
     "duplicate-attribution",
   );
-  return { commits: byCommit, authors: byAuthor, ci: byCI, github: byMerge, markers };
+  if (external.data.knownAgents) {
+    for (const agent of agents) {
+      const key = JSON.stringify([undefined, agent.email]);
+      if (!byCoAuthor.has(key))
+        byCoAuthor.set(key, { factory: agent.id + "-credit", scope: "workflow", fallback: true });
+    }
+  }
+  return {
+    commits: byCommit,
+    authors: byAuthor,
+    coAuthors: byCoAuthor,
+    ci: byCI,
+    github: byMerge,
+    markers,
+  };
 }
 
 // Git supplies only the two requested keys from its parsed trailer block.
@@ -191,11 +273,86 @@ function contradicts(chosen: Attribution, other?: Attribution) {
   );
 }
 
+function coAuthorHints(map: AttributionMap, raw: string) {
+  const unique = new Map<string, Contributor>();
+  const credits = new Set<Contributor>();
+  const stats = { trailers: 0, unmatched: 0, ambiguous: 0 };
+  for (const line of raw.split("\n")) {
+    if (!line) continue;
+    stats.trailers++;
+    const parsed = /^([^<>]+?)\s*<([^<>]+)>$/.exec(line.trim());
+    const name = coName.safeParse(parsed?.[1]?.trim() ?? line.trim()).data;
+    const email = coEmail.safeParse(parsed?.[2]).data;
+    // A broken address must not fall back to a name match.
+    if (!name || (parsed && !email)) {
+      stats.unmatched++;
+      continue;
+    }
+    const matches = new Map<string, Contributor>();
+    for (const key of [
+      [name, email],
+      [name, undefined],
+      [undefined, email],
+    ]) {
+      const rule = map.coAuthors.get(JSON.stringify(key));
+      // An explicit name or composite alias takes precedence over the final
+      // email-only lookup when that lookup is a built-in fallback.
+      if (!rule || (rule.fallback && matches.size)) continue;
+      const hint = assigned({ ...rule, scope: rule.scope ?? "factory" }, "co-author");
+      if (rule.fallback) credits.add(hint);
+      matches.set(JSON.stringify(hint), hint);
+    }
+    if (matches.size === 0) stats.unmatched++;
+    else if (matches.size > 1) stats.ambiguous++;
+    else for (const [key, hint] of matches) unique.set(key, hint);
+  }
+  const contributors = [...unique].sort(([a], [b]) => a.localeCompare(b)).map(([, v]) => v);
+  return { contributors, stats, credits };
+}
+
+function includeCoAuthors(
+  chosen: Attribution,
+  map: AttributionMap,
+  raw: string,
+  builtinPublisher: boolean,
+): Attribution {
+  const { contributors, stats, credits } = coAuthorHints(map, raw);
+  const context = { contributors, coAuthors: stats };
+  // A bot credit can coexist with an unrelated workflow or other assignment.
+  // Only caller-supplied aliases can dispute or override an existing group.
+  const explicit = contributors.filter((item) => !credits.has(item));
+  const producers = explicit.filter((item) => item.scope === "factory");
+  const scoped = explicit.filter((item) => item.scope === (chosen.scope ?? "factory"));
+  // Keep direct records, explicit claims and contradictions intact. A PR
+  // publisher is a different role and can coexist with a mapped producer.
+  const fallback =
+    chosen.source === "unknown" ||
+    (builtinPublisher && (explicit.length || stats.ambiguous)) ||
+    (producers.length &&
+      chosen.scope &&
+      chosen.scope !== "factory" &&
+      chosen.source !== "record" &&
+      chosen.source !== "ci");
+  if (!fallback) {
+    const disagreement = scoped.length && scoped.every((hint) => contradicts(chosen, hint));
+    if (chosen.id !== null && (disagreement || stats.ambiguous)) chosen.disputed = true;
+    return { ...chosen, ...context };
+  }
+  const hints = producers.length ? producers : explicit.length ? explicit : contributors;
+  const supporting = chosen.id ? [chosen] : undefined;
+  const detail = { ...context, ...(supporting && { supporting }) };
+  if (stats.ambiguous || new Set(hints.map((c) => c.id)).size !== hints.length)
+    return { id: null, version: null, source: "conflict", ...detail };
+  if (hints.length > 1) return { id: null, version: null, source: "shared", ...detail };
+  return { ...(hints[0] ?? chosen), ...detail };
+}
+
 export function attribute(
   map: AttributionMap,
   commit: string,
   email: string,
   trailers: string,
+  coAuthors = "",
 ): Attribution {
   const record = map.commits.get(commit);
   const ci = map.ci.get(commit);
@@ -213,8 +370,20 @@ export function attribute(
     result = { ...pr };
   } else {
     const hint = map.authors.get(email.toLowerCase());
-    result = hint ? assigned(hint, "author") : { id: null, version: null, source: "unknown" };
+    if (hint) result = assigned(hint, "author");
+    else if (pr?.knownPublisher)
+      result = assigned({ factory: pr.knownPublisher + "-publisher", scope: "publisher" }, "github-author");
+    else result = { id: null, version: null, source: "unknown" };
   }
   if (pr) result.pr = pr.pr;
+  if (map.coAuthors.size && coAuthors) {
+    result = includeCoAuthors(
+      result,
+      map,
+      coAuthors,
+      result.source === "github-author" && !!pr?.knownPublisher,
+    );
+    if (pr) result.pr = pr.pr;
+  }
   return result;
 }

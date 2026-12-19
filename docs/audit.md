@@ -2,6 +2,8 @@
 
 Use `unslop audit` to answer “What changed in the last two days, which evidence rules fired, and which signals were still visible at the end?” It runs the [standalone evidence rules](evidence.md) on local Git history. No product build, service, policy or hook installation is needed. For uncommitted edits use [the working-tree check](evidence.md).
 
+For a [weekly review](weekly-review.md), add `--review`. The [standalone CLI](cli-install.md) can generate and score [review worksheets](evaluation.md) from saved reports.
+
 ## Run an audit
 
 From the Unslop checkout, use Node 24.14 or newer in the 24.x line and a recent Git with `--no-lazy-fetch` and `--since-as-filter`. Install and build Unslop once.
@@ -19,6 +21,7 @@ node dist/src/audit-cli.js --repo /work/project --from 2026-12-11 --to 2026-12-1
 node dist/src/audit-cli.js --repo /work/project --head main --since 48h --to 2026-12-13T00:00:00Z --json > history.json
 node dist/src/audit-cli.js --repo /work/project --since 2d --protect 'pipeline/**' --protect '**/{prompts,scenarios}/**'
 node dist/src/audit-cli.js --repo /work/project --since 2d --html --github OWNER/REPO > history.html
+node dist/src/audit-cli.js --repo /work/project --after "$LAST_HEAD" --head "$CURRENT_HEAD" --review --top 10 --json > week.json
 ~~~
 
 The package binary `unslop audit` and `npm run --silent line -- audit` take the same arguments. Use `--help` for a short reference.
@@ -27,27 +30,38 @@ The package binary `unslop audit` and `npm run --silent line -- audit` take the 
 | --- | --- |
 | `--repo DIR` | A local checkout, linked worktree, or bare Git repository. Defaults to the current directory. |
 | `--head REV` | Walk the first-parent ancestry of this local revision, defaulting to `HEAD`. Use a full commit SHA for a repeatable run. |
-| `--since 2d` | A rolling duration ending at `--to` or now. Defaults to 48 hours. Accepts positive whole hours, days or weeks such as `12h`, `2d`, `1w`. |
+| `--after SHA` | Exclude the full previous SHA and include the resolved head on the same first-parent chain. Replaces all date flags. Missing history or an incompatible base stops the audit. |
+| `--review` | Rank distinct commits with open blockers, show contextual changes separately and compare with the preceding period under the same rules. Defaults to seven days. |
+| `--top N` | With `--review`, show up to N ranked commits. Accepts 1 to 100, default 10. |
+| `--net-loss-only` | With `--review`, rank only complete commits with a net decrease in tests before applying `--top`. This can omit weakened assertions. The full audit and contextual review remain available. |
+| `--previous-after SHA` | With `--review --after`, pin the exclusive base of the previous period. By default it has the same number of commits as the current one. |
+| `--profile FILE` | Apply a caller-supplied [JSON profile](evidence.md#shared-profiles) outside the target and record the effective settings digest. |
+| `--since 2d` | A rolling duration ending at `--to` or now. Defaults to 48 hours outside review mode. Accepts positive whole hours, days or weeks such as `12h`, `2d`, `1w`. |
 | `--from DATE` | An explicit start instead of `--since`. |
 | `--to DATE` | An explicit end. A calendar date includes that entire UTC day. Timestamps require `Z` or an offset such as `-08:00`. |
 | `--protect GLOB` | Repeat for extra [protected paths](evidence.md#unattended-pipelines). Supply quoted repository-relative globs from the caller. The same list applies to each commit and every later recheck in this audit, regardless of historical repository settings. |
 | `--factories` | Enable [factory comparisons](factories.md) and a scan for sustained changes. Reads `Factory` and optional `Factory-Version` Git trailers from first-parent landings. |
-| `--factory-map FILE` | Supply [mapping rules](factories.md) for landed SHAs, emails, GitHub authors or PR labels. Optionally monitor Git trailer keys. Enables `--factories`. |
+| `--known-agents` | Enable [built-in mappings](factories.md#recognize-known-agents) for Factory Droid, Devin, Google Jules and GitHub Copilot. Reads co-author credits locally and matches publishers if given merged PR data. Enables `--factories`. |
+| `--factory-map FILE` | Supply [mapping rules](factories.md) for landed SHAs, co-author aliases, emails, GitHub authors or PR labels. Optionally monitor Git trailer keys. Enables `--factories`. |
 | `--github-prs FILE` | Read an array of merged PRs. Join by exact merge SHA. A PR match alone leaves the group unknown. Enables `--factories`. |
 | `--ci-records FILE` | Read an array of CI records keyed by final landing SHA. Enables `--factories`. |
-| `--attribution-only` | Check attribution coverage without scanning file contents. Text or JSON only. Cannot be combined with `--fail-on-open`, `--protect` or `--html`. A successful run says nothing about the safety of the changes. |
+| `--outcomes FILE` | Compare signals at landing with [independent outcomes](outcomes.md) linked by SHA. Enables `--factories`. |
+| `--git-outcomes` | Look for explicit rollback and repair references up to `--head`, including after `--to`. Can be combined with reviewed records. Enables `--factories`. |
+| `--github-outcomes FILE` | Find provisional repair, regression and rollback links in [exported merged PRs and issues](github-export.md). Reads local JSON. Enables `--factories`. |
+| `--follow-up-days N` | Set the observation period per landing for either outcome option. Defaults to 30 days. |
+| `--attribution-only` | Check attribution coverage without scanning file contents. Text or JSON only. Incompatible with review, outcomes, `--fail-on-open`, `--protect`, `--profile` and `--html`. A successful run says nothing about the safety of the changes. |
 | `--compare-from DATE` | Start the recent period here instead of at the midpoint. Enables `--factories`. The drift scan still uses the whole audit window. |
 | `--all` | Full text including informational and resolved findings. The default shows totals and up to ten recent outstanding blockers. |
 | `--json` | One JSON object with the resolved head, UTC bounds, summary, and commits in first-parent order, oldest first. |
 | `--html` | A self-contained report with the newest commits first. Open it in a browser, select a time interval, filter the results and expand a commit to inspect its findings. |
-| `--github OWNER/REPO` | Optional with HTML. Adds links to commits and original file lines on GitHub. The audit needs no network access. Opening a link contacts GitHub. |
+| `--github OWNER/REPO` | Optional with HTML or review mode. Adds links to commits and original file lines on GitHub. The audit needs no network access. Opening a link contacts GitHub. |
 | `--fail-on-open` | Exit 1 if any blocking finding remains outstanding. Without this flag a completed audit exits 0. Invalid inputs or a failed read exit 2. |
 
 Choose one of `--all`, `--json` or `--html`. The audit does not apply working-tree declarations, change a repository, or control merges.
 
 ## Read the results
 
-Git committer time selects commits, with both bounds inclusive at Git's one-second precision. Dates supplied as `--from` and `--to` include whole UTC days. For adjacent windows choose non-overlapping bounds. The displayed author is Git's author name. A merge is compared with its first parent once. Commits on the merged branch are not counted separately. A real root commit is compared with an empty tree. Worktree changes, untracked files and index changes are excluded.
+For time windows, Git committer time selects commits, with both bounds inclusive at Git's one-second precision. Dates supplied as `--from` and `--to` include whole UTC days. For adjacent windows choose non-overlapping bounds. For SHA ranges the displayed dates describe the selected commits. The displayed author is Git's author name. A merge is compared with its first parent once. Commits on the merged branch are not counted separately. A real root commit is compared with an empty tree. Worktree changes, untracked files and index changes are excluded.
 
 The report counts changed paths per commit, so a path edited three times contributes three to the total. Each commit is counted once in one of three groups. A commit can have at least one blocking finding, have only informational findings, or have no findings on the paths inspected. **A blocking finding means the local evidence rule would ask for a fix or explanation.** It does not establish a defect, an author's intent, or a failed CI check.
 

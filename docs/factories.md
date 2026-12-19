@@ -14,7 +14,30 @@ node dist/src/audit-cli.js --repo /work/project --from 2026-10-01 --to 2026-11-3
 
 The first command compares the earlier and later halves of eight weeks. The second compares October with November. The baseline ends just before `--compare-from`. A date starts at midnight UTC. Timestamps need a zone or offset. Use a point inside the window, after its start. This changes the fixed periods for counts, coverage and matched rates. The shift scans still use the whole history in the window.
 
-Use plain text for a quick read, `--all` to include every metric and finding, or `--html` to explore the data. Supplying a map, PR export, CI records or a split enables `--factories`. Ordinary audits omit factory data.
+Use plain text for a quick read, `--all` to include every metric and finding, or `--html` to explore the data. Supplying a map, PR export, CI records, a split or `--known-agents` enables `--factories`. Ordinary audits omit factory data.
+
+## Recognize known agents
+
+The [regression benchmark](factory-benchmark.md) shows which signals the two sources captured in six public histories and how to reproduce the checks.
+
+Use `--known-agents` to check for agent credits in the final `Co-authored-by` trailer block. Add [exported merged PRs](#bring-github-and-ci-data) to check which app published each change. Both checks run offline. The flag is optional and requires no map file.
+
+~~~sh
+node dist/src/audit-cli.js --repo /work/project --since 8w --known-agents --attribution-only
+node dist/src/audit-cli.js --repo /work/project --since 8w --known-agents \
+  --github-prs /private/prs.json --html > agents.html
+~~~
+
+| Group prefix | PR author logins | Co-author address |
+| --- | --- | --- |
+| `Factory-Droid` | `app/factory-droid`, `factory-droid[bot]` | `138933559+factory-droid[bot]@users.noreply.github.com` |
+| `Devin` | `app/devin-ai-integration`, `devin-ai-integration[bot]` | `158243242+devin-ai-integration[bot]@users.noreply.github.com` |
+| `Jules` | `app/google-labs-jules`, `google-labs-jules[bot]` | `161369871+google-labs-jules[bot]@users.noreply.github.com` |
+| `Copilot` | `app/copilot-swe-agent`, `Copilot`, `copilot-swe-agent[bot]` | `198982749+Copilot@users.noreply.github.com` |
+
+Matches are exact and case-insensitive. A PR match such as `Devin-publisher` has publisher scope. An email match such as `Devin-credit` has workflow scope. Both are inferred and excluded from producer comparisons. The flag ignores display names, commit subjects and Git author emails. A credit can be self-reported and a publisher can submit work for other contributors. Neither establishes who produced every line or which model ran.
+
+When both match, the publisher is the primary group and the credit remains in `factory.contributors`. Count each landing once. Several different credits alone produce a shared landing. Explicit PR rules and Git author mappings take precedence over built-in publisher guesses. Caller aliases override the built-in match for the same co-author. Keep custom IDs distinct from the built-in IDs to avoid mixing scopes. The usual duplicate, conflict and direct-record checks still apply. Pin the same flag and Unslop version across runs.
 
 ## Attribute a landing
 
@@ -59,12 +82,50 @@ Both arrays are optional. Each entry requires `factory` and its lookup key. Opti
 | `record` | An explicit landing SHA wins, including an omitted version. |
 | `ci` | A CI record for the exact final SHA wins over trailers and PR hints. |
 | `trailer` | A valid Git trailer supplies a self-reported factory and optional version. |
-| `github-author`, `github-label`, `github-author-label` | Caller rules identify a group using the matched PR's author, a label or both. |
+| `github-author`, `github-label`, `github-author-label` | Caller rules identify a group using the matched PR's author, a label or both. Built-in publisher matches use `github-author`. |
 | `author` | An explicit, case-insensitive Git author email mapping supplies the fallback inference. It applies throughout the selected history. |
+| `co-author` | One mapped contributor supplies a fallback assignment. An identified producer can coexist with a publisher or workflow. |
+| `shared` | Several contributors matched. Each remains visible and the landing has no single assigned group. |
 | `conflict` | Invalid or contradictory claims without a direct record stay unassigned. |
 | `unknown` | No identity was available. The audit never guesses from names, coding style or commit subjects. |
 
 A direct record that contradicts another claim is marked `disputed` and still counts. Claims about a publisher and a generating factory can both be true. Unslop compares contradictory identities at the same scope and never fills an omitted version from a weaker source. A malformed trailer or an ambiguous PR rule match without a direct record prevents fallback to an author guess.
+
+### Map co-authors
+
+Add a `coAuthors` array to the caller's `--factory-map` file to recognize agents and bots in repeated `Co-authored-by` trailers. Use a stable identifier for each tool and a separate identifier for any shared publishing account.
+
+~~~json
+{
+  "coAuthors": [
+    { "name": "Example Assistant", "factory": "assistant" },
+    { "email": "builder[bot]@example.invalid", "factory": "build-agent" },
+    {
+      "name": "Example App",
+      "email": "delivery@example.invalid",
+      "factory": "delivery",
+      "scope": "publisher"
+    }
+  ],
+  "markers": ["Co-authored-by"]
+}
+~~~
+
+Git supplies only the matching values from the final trailer block, and only when aliases are configured. A marker alone tracks key presence. Each alias requires a name, an email, or both. Matching is exact and case-insensitive. A rule with both fields requires both matches. A name can contain spaces. Use a complete address for email matches. Repeated lookup keys fail validation. Keep the map private. Reports include the mapped IDs and counts and omit raw co-author names and addresses. A commit's subject and Git author can still include personal data.
+
+Repeated mentions of one assignment count once in `factory.contributors`. Its `coAuthors` counts show the number of trailers, unmatched values and ambiguous matches. Different rules assigning the same trailer to incompatible identities produce a conflict. Distinct mapped producers produce a shared landing unless a stronger source identifies the primary group. Each contributor's total includes that commit once, so contributor totals can overlap. Repository and primary group totals count it only once.
+
+Direct records, explicit factory claims, existing factory mappings and unresolved conflicts retain precedence. A conflicting co-author hint can mark an existing assignment disputed. An inferred publisher or workflow alone can accompany a mapped producer in `factory.supporting`. A direct record keeps its declared scope. To monitor an account that submits other agents' changes, explicitly set its scope to `publisher`.
+
+Every attributed audit includes `factoryConfidence` per landing. The labels describe the source of the assignment. They are independent of the confidence in individual code findings.
+
+| Confidence | Meaning |
+| --- | --- |
+| `direct` | An explicit SHA or CI record identifies the group. |
+| `self-reported` | The commit claims the factory identity in a trailer. |
+| `inferred` | A caller rule or enabled built-in mapping matched a GitHub, author or co-author alias. |
+| `disputed` | The chosen identity is retained alongside conflicting evidence. |
+| `unassigned` | Unknown, ambiguous or shared work has no single group. |
 
 ## Bring GitHub and CI data
 
@@ -132,6 +193,8 @@ Either feed can be embedded instead, under `github.pullRequests` or top-level `c
 
 The overall monitor uses every first-parent landing, including empty, partial and unknown commits. Each group's monitor uses its own assigned landings. Both show counts for the fixed periods, up to eight timeline bins and a separate shift scan. Counts overlap. An empty period has no rate. A matched PR may still have no known publisher or factory.
 
+The `assignment` summary reports both the unknown share and the full unassigned share, which also includes conflicts and shared work. Both use all landings as the denominator and are null for an empty history. Inspect the confidence, source, mapped co-author and ambiguous alias counts over time before interpreting rates. In HTML, select a co-author to inspect all associated commits, including shared ones. Use `--attribution-only --all` for the per-landing text view.
+
 To detect missing metadata, list up to 16 Git trailer names in `markers`. Use unique case-insensitive names of up to 64 ASCII letters, digits or hyphens, starting with a letter. Marker tracking reads only keys from Git's final trailer block. A repeated marker counts once. Presence is independent of identity. For example, monitor `Factory` and `Factory-Version` within a group identified by CI, so losing a trailer does not remove the group itself.
 
 Coverage uses the sustained shift test below with one population per monitor and no work-mix adjustment. A change can reflect missing exports, a new publishing route or changing volume. Investigate these warnings before interpreting the quality comparison.
@@ -151,14 +214,24 @@ The narrower counts exclude a conditional finding only when syntax identifies a 
 
 For the fixed split, `adjustment` compares both periods using the same weights for shared types of work. It requires five eligible commits per shared group per period, at least 30 comparable landings and 70% coverage on each side. The matched rates and delta are null if the comparison fails. Raw rates use all eligible landings. The difference between the two estimates can reflect both work mix and the exclusion of unmatched work. The fixed comparison is descriptive and does not test persistence.
 
+### Compare agents on similar work
+
+The `peers` result compares each eligible factory to the remaining producers pooled together. A commit enters at most one side of a given comparison. Publisher and workflow groups, disputed assignments and work with several mapped producers are excluded. The ordinary rates by primary group remain available. Attribution never changes the review ranking.
+
+Matches require the same period, attribution source, package or set of areas, task label, file types and change size measured in paths. Missing tasks match other missing tasks. Use recurring task labels when available. The same sample and coverage minimums apply as in the fixed comparison. Each common group receives weight proportional to its smaller sample. The difference is the matched factory rate minus its matched peer rate. Check the comparable and total counts on both sides. An insufficient or incomparable sample yields null rates. Each factory can have a different mix of comparable work, so differences cannot establish a ranking of agents.
+
 The audit sees only first-parent landings. It cannot measure discarded attempts, merge success, labor cost or escaped defects from these data alone. Comparisons across factories are descriptive. A factory handling difficult migrations may legitimately produce more signals than one editing documentation.
+
+## Validate signals against later events
+
+Add [independent outcomes](outcomes.md) to compare flagged and unflagged changes against later reports, fixes, rollbacks and incidents. Each assigned group gets its own outcome comparisons and timeline across versions. Select the original work with `--from` and `--to`, and allow enough later history to observe each landing for the entire follow-up period. The scope of an identity still applies. Outcomes for a shared publisher cannot identify which underlying agent produced a change.
 
 ## How the shift scan works
 
 The scan uses each factory's entire eligible history in the selected window, across known and unknown versions. It checks all metrics independently of the table's selected metric and dates. It reports at most one sustained shift per metric and factory.
 
 - Order landings by Git committer time. Try distinct time boundaries nearest the nine deciles of landing count. Never divide landings with identical timestamps. Require at least 30 observations on each side and a split of the later sample into two chronological parts, each holding at least a third of that sample.
-- Group by attribution source, supplied task class, repository area, file types and number of changed paths (1, 2–5 or 6+). Area uses the top folder, the package under `packages`, `apps` or `services`, or a shared category for root or multiple areas. File types distinguish JS/TS source, tests, documentation and other files. These are coarse controls for work mix. They cannot measure task difficulty.
+- Group by attribution source, supplied task class, repository area, file types and number of changed paths (1, 2–5 or 6+). Area uses the top folder, the package under `packages`, `apps` or `services`, or the repository root. Changes spanning several areas retain their sorted set of areas. File types distinguish JS/TS source, tests, documentation and other files. These are coarse controls for work mix. They cannot measure task difficulty.
 - Keep groups with at least five landings on each side and two in each later part. Require 30 comparable landings per side, at least ten per later part and 70% coverage of the earlier sample and each later part. Use the same group weights throughout, proportional to the smaller count in each matched group.
 - Require an absolute change of at least five percentage points and more than the uncertainty bound below. Choose the strongest change relative to its bound. Both later parts must independently retain the direction, at least five points and at least half the overall change relative to the earlier rate.
 

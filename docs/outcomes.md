@@ -1,0 +1,138 @@
+# Check signals against later outcomes
+
+See the [30-day validation study](outcome-validation.md) for a worked comparison across new repositories, including the limits of automatic discovery. The [matched follow-up](matched-outcomes.md) compares PRs within repositories by change size and test scope.
+
+Use the [history audit](audit.md) to ask whether a change carrying a given signal was more likely to have a documented defect within a fixed number of days. The audit freezes the signal at the original landing, even if a later edit clears it. A disappearing signal alone tells us nothing about whether the change caused a defect.
+
+## Choose a cohort and follow-up period
+
+From a built Unslop checkout, select the original landings with `--from` and `--to`. Pin `--head` to a later commit on the same first-parent chain. For this October example, use a revision from December 1 or later so even the last October landing has 30 days of Git history.
+
+~~~sh
+node dist/src/audit-cli.js --repo /work/project --head "$OBSERVATION_SHA" \
+  --from 2026-10-01 --to 2026-10-31 --follow-up-days 30 \
+  --git-outcomes --github-prs /private/prs.json --json > outcomes.json
+~~~
+
+Use `--outcomes FILE` for independent records. It can run alone or alongside Git or GitHub discovery. Add [factory mappings](factories.md) to see the same comparisons within each assigned group.
+
+~~~sh
+node dist/src/audit-cli.js --repo /work/project --head "$OBSERVATION_SHA" \
+  --from 2026-10-01 --to 2026-10-31 --follow-up-days 30 \
+  --factory-map /private/rules.json --github-prs /private/prs.json \
+  --git-outcomes --outcomes /private/review.json --all
+~~~
+
+- `--follow-up-days` accepts 1 to 9999 whole days and defaults to 30. Each day is 24 hours from the landing's Git committer time. This measures time since landing. Confirm deployment independently before attributing a production incident.
+- Git observation ends at the committer time of the pinned head. Each JSON feed ends at its `through` timestamp. With multiple sources the earliest cutoff applies. Use whole UTC seconds for reproducibility.
+- An event must be strictly later than its landing and at or before both the follow-up deadline and the observation cutoff. The original landing window can close well before those deadlines.
+- Only fully scanned, nonempty landings with the entire follow-up period enter the comparisons. Even a known early incident on a pending landing waits until the deadline. This avoids comparing older work with recent work that has had less time to fail.
+
+All outcome sources enable factory analysis. They cannot be combined with `--attribution-only`. Outcomes are advisory and do not change the ordinary audit's blocking findings or exit policy.
+
+## Find leads in GitHub PRs and issues
+
+Use the [optional exporter](github-export.md) to capture a public repository's merged PRs and issues. Only this separate step contacts GitHub. Pin local history through the observation period. Keep the export with the audit inputs because descriptions can change.
+
+~~~sh
+node scripts/export-outcomes.mjs --repo owner/project --branch main \
+  --from 2026-10-01 --through 2026-12-01T23:59:59Z --out .work/snapshot
+node dist/src/audit-cli.js --repo /work/project --head "$OBSERVATION_SHA" \
+  --from 2026-10-01 --to 2026-10-31 --follow-up-days 30 \
+  --github-prs .work/snapshot/github-prs.json --known-agents \
+  --github-outcomes .work/snapshot/github-outcomes.json --all
+~~~
+
+`--github-prs` supplies publisher attribution. `--github-outcomes` can run independently and resolves PR numbers by exact merge SHA. Its JSON object contains `repository` (owner/name), `through`, `pullRequests` and `issues`. Supply `branch` and `from` to identify the selected branch and ensure observation starts by the earliest landing. Each record needs a number, title and event timestamp. Include the body and `lastEditedAt` when available. PRs use `mergedAt`, `mergeCommit.oid` and optionally `baseRefName`. Issues use `createdAt`. An explicit `--github` for HTML or review must agree with the snapshot.
+
+A later PR must land on the pinned first-parent chain. An issue can name a prior PR or commit directly. Local PR numbers, same-repository links and full SHAs can identify targets. Explicit causal language such as “Regression from PR #123” can yield a probable report. A merged “Reverts owner/project#123” is a provisional rollback. “Follow-up to #123” can suggest rework. A bare “Fixes #123”, closing an issue or touching a shared file is insufficient. The detector skips speculative and quoted text conservatively, so genuine reports can be missed. If a supplied edit timestamp is later than the observation cutoff or the landing's deadline, the text is excluded. Edits within the window may still shift the apparent time of a claim.
+
+Markdown PR links and nearby inline identifiers are supported. Explicit timing or change descriptions accompanied by a concrete failure can produce possible links. They do not enter defect rates.
+
+The audit also lists chains from a mature PR to an issue mentioning it, then to a later merged PR containing an explicit closing directive. Inspect `outcomes.github.issueTrails`, use `--all` or expand the links in HTML. Both later steps must fall within follow-up. The closing PR must be on the pinned first-parent chain. Multiple PRs can be mentioned by one issue. This list is separate from event counts. A supplied review for the target and issue or closing PR removes the chain from the list.
+
+Review the original evidence before confirming a link. GitHub discovery alone never confirms defects. JSON exposes stable source IDs such as `github:owner/project#456` and omits the GitHub bodies. A Git discovery and its corresponding merged PR share a key for the same target and event kind. A reviewed event can confirm or dismiss either alias. Duplicating both aliases in the reviewed feed is an error. An export with no issues can mean the project tracks bugs elsewhere.
+
+## Supply independent evidence
+
+Keep the input outside the audited checkout. A reviewer should link events to the **original landing SHA** using a reproducer, bisect, incident analysis or other evidence independent of Unslop. Check flagged and unflagged changes under the same criteria. Reviewing only alerts will bias the result.
+
+The following JSON uses fictitious commits. The first landing caused a confirmed incident followed by a corrective fix. The second has a reviewed negative assessment through the end of observation.
+
+~~~json
+{
+  "through": "2026-12-01T00:00:00Z",
+  "events": [
+    {
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "at": "2026-11-02T08:05:00Z",
+      "kind": "incident",
+      "confidence": "confirmed",
+      "source": "incident-482"
+    },
+    {
+      "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "at": "2026-11-03T14:00:00Z",
+      "kind": "fix",
+      "confidence": "confirmed",
+      "source": "git:cccccccccccccccccccccccccccccccccccccccc"
+    }
+  ],
+  "noDefect": [
+    {
+      "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "through": "2026-12-01T00:00:00Z",
+      "source": "review-904"
+    }
+  ]
+}
+~~~
+
+`through` and `events` are required. Use timestamps with `Z` or an explicit UTC offset and full lowercase 40-character Git SHAs. Use a stable, nonempty source identifier of at most 512 characters. Reports can include these identifiers. Keep credentials, customer information and private incident details out of them.
+
+Use `confirmed` for an established event of the stated kind, `probable` for a credible link awaiting confirmation and `possible` for a review lead. A supplied event replaces a discovered link with the same combination of commit, kind and source. Use `dismissed` with the same fields, including the event timestamp, to remove that link. Duplicate event keys within a feed are invalid.
+
+Use `kind: "regression"` for a bug report linked to the landing, even if there is no corrective fix or production incident. Set `at` to the time of the report. A report alone may be provisional. Confirm it only when the evidence establishes that the landing caused the bug.
+
+The optional `noDefect` array is for explicit negative assessments only. Each commit can appear once. Its assessment must span the full follow-up period to count and cannot extend beyond the feed cutoff. A qualifying negative assessment conflicts with any confirmed regression, fix or incident in the period. Missing reports leave the landing's defect status unknown.
+
+## What Git can establish
+
+`--git-outcomes` scans later first-parent commit messages locally, including those after `--to`. It considers full SHA references and local PR numbers mapped to exact landing SHAs through the [PR export](factories.md#bring-github-and-ci-data). A PR does not need a factory assignment to serve as a link.
+
+- An explicit statement such as `This reverts commit <full SHA>.` identifies a rollback. A PR-only rollback is provisional. Even a confirmed rollback may reflect a product decision.
+- A repair commit that explicitly attributes a regression to an earlier landing can yield a probable fix. Weaker wording can produce a possible fix or possible rework. Ordinary mentions, a shared path or a generic `Fixes #123` issue closure are insufficient.
+- Git discovery alone never confirms a defect or production incident. It can miss squashed, indirect or undocumented links. Inspect the later commit named by `git:<later SHA>` before promoting or dismissing a candidate.
+
+## Read the results
+
+Text shows the comparison for any blocking signal. Use `--all` for all metrics and linked events, or inspect `outcomes` in JSON. Start with `through`, `excluded` and `records`. Check unmatched, out-of-window and dismissed events separately from pending, partially scanned or empty landings.
+
+Each mature landing counts at most once per outcome, even if it caused several incidents. Categories can overlap.
+
+| Comparison | Landings counted as positive |
+| --- | --- |
+| `defect` | Confirmed regression report, corrective fix or production incident |
+| `reported` | Confirmed or probable regression report, corrective fix or production incident |
+| `regression` | Confirmed regression report |
+| `fix` | Confirmed corrective fix |
+| `incident` | Confirmed production incident |
+| `revert` | Confirmed rollback |
+| `rework` | Confirmed corrective rework |
+
+Possible links remain visible for review and do not enter positive counts. `medianDaysToDefect` measures time to the first confirmed regression report, fix or incident among mature landings with one. It can include reporting and repair delays.
+
+In each baseline, recent or timeline interval, `total` and `counts` cover all mature landings and their outcomes. `flagged` and `flaggedCounts` cover the subset with at least one blocking signal. For example, divide `flaggedCounts.defect` by `flagged` when positive to get the documented defect rate among flagged landings in that interval.
+
+Find `overall.comparisons.defect` and select the `blocked` metric to compare landings with any blocker against those without one. Each other metric has its own flagged and unflagged populations. A landing without that particular signal can still have other findings.
+
+Use `outcomes.overall.weakening.defect` for three mutually exclusive groups. The same breakdown is available for every outcome and each attributed group. `weakening` requires a **blocking** test deletion, disabled or focused test, runtime skip, parameter-row removal, assertion removal, matcher widening or literal assertion. Mixed landings count here once. `otherBlocking` has a blocker but no blocking weakening. `noBlocking` has no blockers and may include informational findings. Each `vsNoBlocking` comparison starts with the same unflagged population and matches comparable work separately, so the matched controls may differ. Always check whether the test change and the later repair are related. A malformed test can itself cause apparent assertion losses.
+
+1. **Check coverage.** `assessed` counts mature landings with a confirmed defect or a qualifying explicit negative assessment. When `complete` is false, rates measure documented events among all mature landings. Silence cannot establish that the others were defect-free. Precision and recall are available only for the defect comparison with complete assessments and defined denominators.
+2. **Read the raw comparison.** Each rate is the positive count divided by the group's total. `delta` is flagged rate minus unflagged rate. `relativeRisk` divides the flagged rate by the unflagged rate. A ratio of 2 means the observed rate was twice as high among flagged landings. Undefined results are null. The approximate 95% log risk-ratio interval requires at least five positives and five other observations on each side. It assumes independent landings and does not correct for many comparisons or missing evidence.
+3. **Compare similar work.** `adjusted` matches flagged and unflagged landings by assigned identity, attribution source, task, repository area, file types and path count. Each shared group needs five observations on each side. Weights are proportional to the smaller group count. Each side needs at least 30 comparable landings and 70% coverage. Otherwise the adjusted estimates are null. Check how much work was excluded before interpreting differences.
+4. **Inspect changes over time.** The overall population includes unassigned landings. `groups` contains separate summaries for assigned identities with mature work. The baseline, recent period and timeline use original landing times. The [sustained shift scan](factories.md#how-the-shift-scan-works) checks documented outcome rates independently of the comparison split, across versions, including unknown versions. A change in reporting or deployment practices can also cause a shift.
+
+The shift scan requires an absolute change of at least five percentage points and a conservative uncertainty threshold. A rise from 0.2% to 0.8% would escape it. For rare outcomes, inspect the actual event counts and the fixed-period `adjustment.rates` estimates for comparable work before and after `--compare-from`. These are descriptive. No alert does not establish that the rate stayed constant.
+
+Pin the audit revision, cohort bounds, follow-up period, detector, maps and outcome feed. Choose a primary outcome and signal before inspecting results. If the analysis guides rule changes, evaluate them on a separate later cohort with complete follow-up. An association does not establish that a signal caused a defect or that a publisher changed its internal process.

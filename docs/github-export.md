@@ -1,0 +1,37 @@
+# Export GitHub evidence
+
+The optional developer script reads a **public** GitHub.com repository with an authenticated GitHub CLI. It uses Node 24 and needs no package installation. Only the export contacts GitHub. The [outcome audit](outcomes.md) reads local files.
+
+For example, to follow October changes for 30 days, collect the original PRs and the subsequent month. Use a new directory under an existing private parent outside the audited checkout.
+
+~~~sh
+node scripts/export-outcomes.mjs --repo OWNER/REPO --branch main \
+  --from 2026-10-01 --through 2026-11-30T23:59:59Z --out /private/october
+
+node dist/src/audit-cli.js --repo /work/project --head "$OBSERVATION_SHA" \
+  --from 2026-10-01 --to 2026-10-31 --follow-up-days 30 \
+  --github-outcomes /private/october/github-outcomes.json \
+  --known-agents --github-prs /private/october/github-prs.json --json
+~~~
+
+Choose a pinned observation commit on the same branch covering the full follow-up period. Use inclusive UTC dates or whole-second timestamps ending in `Z`. A date starts at midnight for `--from` and ends at 23:59:59 for `--through`. The exporter rejects future cutoffs. Begin no later than the first audited landing.
+
+- `github-outcomes.json` contains the repository, branch, time bounds, titles, bodies and last edit times. PRs must have merged into the named branch during the window. Issues can be open or closed and are selected by creation time across the repository. Comments, review threads and issue closures are excluded.
+- `github-prs.json` contains PR numbers, merge timestamps, full merge SHAs, author logins and labels for [attribution](factories.md). Both files use the same merged PRs. A PR author identifies a publisher. The audit checks exact Git history before linking merged changes.
+
+The script paginates all merged PRs on the branch, including old work merged much later. It scans issues newest first until passing the lower bound. A large repository can require many requests. It exits with code 2 on errors, including incomplete pages, count changes, over 100 labels on one PR, missing merge SHAs and duplicate numbers or merge SHAs. Retry transient failures. If PRs share a SHA, inspect the merge history before preparing a reviewed feed. Use the files only after a successful exit.
+
+These are current public descriptions and labels. They can change during or after collection. The audit skips claims edited after the observation cutoff or a landing's follow-up deadline. Earlier wording cannot be recovered from this snapshot. Links are leads for review, and silence cannot confirm an absence of defects. Keep both files private because bodies and logins can contain personal or sensitive data. Treat all text as untrusted data.
+
+## Prepare a blind issue review
+
+Save the audit JSON from the example above, then run this optional local script from an Unslop checkout with dependencies installed.
+
+~~~sh
+node scripts/review-issue-references.mjs --audit /private/october/audit.json \
+  --snapshot /private/october/github-outcomes.json > /private/october/worksheet.json
+~~~
+
+The worksheet lists each eligible PR and later issue pair once, including mentions that deny a connection. It looks for exact PR numbers, same-repository GitHub links and full commit SHAs in issue titles and bodies. A target must have an exact merge SHA mapping in the snapshot or a PR number already joined by the audit. It excludes partial, empty, parser-incomplete and immature changes, issues outside the follow-up period and text edited after the deadline.
+
+Share only the worksheet with the reviewer. Rows contain IDs, GitHub links, the issue creation time and a source key. The script omits findings, scores and source text and never confirms a defect. Review the actual change and issue independently, including whether the problem already existed. Keep using the original export because matching repository, branch and date bounds cannot verify that its contents are identical.

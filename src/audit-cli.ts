@@ -3,26 +3,38 @@ import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { LineError, requireThat } from "./core.js";
 import { countsText } from "./analysis/counts.js";
-import { auditInstant, auditWindow, history, iso } from "./audit/history.js";
+import { auditInstant, auditWindow, history, iso, revisionWindow } from "./audit/history.js";
+import { weeklyReview, reviewText } from "./audit/review.js";
+import { loadProfile } from "./evidence/profile.js";
 import { coverageReport, type CoverageReport } from "./audit/coverage.js";
-import { parseAttribution } from "./audit/attribution.js";
+import { confidence, parseAttribution } from "./audit/attribution.js";
 import type { FactoryReport } from "./audit/factories.js";
 import { audit, type AuditReport } from "./audit/report.js";
 import { htmlReport } from "./audit/html.js";
+import { outcomeOptions, type OutcomeReport } from "./audit/outcomes.js";
 
 const usage = [
   "unslop audit [--repo DIR] [--head REV] [--since 2d | --from DATE] [--to DATE]",
+  "             [--after SHA] [--profile FILE] [--review [--top 10] [--net-loss-only] [--previous-after SHA]]",
+  "Use --after for an exclusive first-parent base instead of dates. --review defaults to 7d.",
+  "--net-loss-only ranks only complete commits with a net decrease in tests.",
+  "Review compares the preceding time span or commit count. --previous-after pins its base.",
   "             [--protect GLOB ...] [--json | --html [--github OWNER/REPO] | --all]",
-  "             [--factories] [--factory-map FILE] [--compare-from DATE] [--fail-on-open]",
+  "             [--factories] [--known-agents] [--factory-map FILE] [--compare-from DATE] [--fail-on-open]",
   "             [--github-prs FILE] [--ci-records FILE] [--attribution-only]",
+  "             [--outcomes FILE] [--git-outcomes] [--github-outcomes FILE] [--follow-up-days 30]",
   "Reads committed first-parent history only. Defaults to HEAD and the last 48 hours.",
   "Use a positive number of hours, days or weeks, such as 24h, 2d or 1w.",
   "Dates include the whole UTC day. Timestamps require Z or a UTC offset.",
   "Repeat --protect to flag changes to additional repository-relative paths throughout the window.",
   "Use --factories to compare attributed landings and look for sustained shifts, with or without versions.",
+  "--known-agents recognizes Droid, Devin, Jules and Copilot co-author credits and PR publishers offline.",
   "--factory-map reads a caller-supplied JSON map. --compare-from starts the recent period (default midpoint).",
   "Use --github-prs and --ci-records for JSON arrays keyed by the exact merge or landing SHA.",
   "These options enable --factories. Shifts are advisory. --attribution-only skips content checks (text or JSON).",
+  "Use --outcomes for an independent event feed or --git-outcomes for explicit later Git references.",
+  "--github-outcomes reads a local snapshot of merged PRs and issues for provisional review links.",
+  "Set --to to end the landing cohort. Pin --head through the end of follow-up for Git and GitHub.",
   "Use --all for every finding in text, --json for data or --html for a standalone report.",
   "By default a completed report exits 0. --fail-on-open exits 1 on outstanding blockers.",
 ].join("\n");
@@ -59,16 +71,26 @@ function monitoring(report: CoverageReport, all: boolean) {
 }
 
 function factoryText(report: FactoryReport, all: boolean) {
-  const { coverage: c, groups, split, metrics, byPeriod } = report;
+  const { coverage: c, assignment, groups, split, metrics, byPeriod } = report;
   const lines = [
     "",
     "Factory comparisons · advisory",
     `${c.attributed}/${c.total} attributed · ${c.eligible} eligible · ${c.unknown} unknown · ${c.conflict} conflicting · ${c.disputed} disputed records`,
+    `Unassigned ${rate(assignment.unassigned, c.total)} · unknown ${rate(c.unknown, c.total)} · ${assignment.shared} shared`,
     `${c.partial} partially scanned · ${c.empty} without content changes · rules ${report.ruleset.slice(0, 12)}`,
     "Raw rates per eligible landing. Recent period starts " + split,
     `Eligible landings · baseline ${byPeriod.baseline.eligible}/${byPeriod.baseline.total} · recent ${byPeriod.recent.eligible}/${byPeriod.recent.total}`,
   ];
   lines.push(...monitoring(report, all));
+  if (assignment.contributors.length) {
+    lines.push("Mapped co-authors · earlier → recent commits · counts can overlap");
+    for (const item of assignment.contributors)
+      lines.push(`  ${item.id} · ${item.scope} · ${item.baseline} → ${item.recent}`);
+  }
+  if (groups.some((g) => g.peers))
+    lines.push(
+      "Peer rates compare each factory with other producers on matched work by period, source, package, task, file types and changed path count.",
+    );
   const status = {
     insufficient: "Insufficient history for a shift check.",
     incomparable: "Too little comparable work for a shift check.",
@@ -82,6 +104,11 @@ function factoryText(report: FactoryReport, all: boolean) {
       .join(", ");
     const adj = group.adjustment;
     lines.push("", id + " · " + provenance + " · " + group.scope);
+    const peers = group.peers;
+    if (peers)
+      lines.push(
+        `  Peer comparison · ${peers.status} · matched ${peers.factory.comparable}/${peers.factory.total} here and ${peers.peers.comparable}/${peers.peers.total} elsewhere`,
+      );
     lines.push(
       adj.status === "adjusted"
         ? `  Matched work · ${adj.baseline.comparable}/${adj.baseline.total} earlier and ${adj.recent.comparable}/${adj.recent.total} recent across ${adj.strata} groups`
@@ -91,12 +118,16 @@ function factoryText(report: FactoryReport, all: boolean) {
       const a = baseline.counts[metric.id]!,
         b = recent.counts[metric.id]!;
       const matched = adj.rates[metric.id]!;
-      if (all || metric.id === "blocked" || a || b)
+      const relative = peers?.rates[metric.id];
+      if (all || metric.id === "blocked" || a || b || relative?.peers)
         lines.push(
           `  ${metric.label}   ${rate(a, baseline.eligible)} → ${rate(b, recent.eligible)}` +
             (matched.delta === null
               ? ""
-              : ` · matched ${pct(matched.baseline!)} → ${pct(matched.recent!)}`),
+              : ` · matched ${pct(matched.baseline!)} → ${pct(matched.recent!)}`) +
+            (relative && relative.delta !== null
+              ? ` · factory ${pct(relative.factory!)} vs peers ${pct(relative.peers!)}`
+              : ""),
         );
     }
     for (const v of versions)
@@ -115,6 +146,78 @@ function factoryText(report: FactoryReport, all: boolean) {
   return lines;
 }
 
+function outcomeText(report: OutcomeReport, all: boolean) {
+  const { days, through, overall, excluded, metrics } = report;
+  const lines = [
+    "",
+    "Independent outcomes · " + days + " days after landing · through " + through,
+    `${overall.total} mature · ${excluded.pending} pending · ${excluded.partial} partial · ${excluded.empty} empty`,
+    ...(report.github
+      ? [
+          "GitHub · " + report.github.repository + " · review candidate links before confirming defects.",
+          ...(report.github.issueTrails.length
+            ? [
+                report.github.issueTrails.length + " PR → issue → closing PR chains for review only.",
+                ...(all
+                  ? report.github.issueTrails.map(
+                      (t) => "  PR #" + t.pr + " → issue #" + t.issue + " → closing PR #" + t.closingPR,
+                    )
+                  : []),
+              ]
+            : []),
+        ]
+      : []),
+    overall.complete
+      ? "All mature landings have explicit defect assessments."
+      : "Incomplete outcome coverage. Counts measure documented outcomes. Missing reports cannot establish absence of defects.",
+    "Signal at landing · flagged vs unflagged · relative risk (RR)",
+    "Baseline → recent from " +
+      report.split +
+      ". The shift scan can miss changes below 5 percentage points.",
+  ];
+  const ratio = (x: number | null) => (x === null ? "n/a" : x.toFixed(2));
+  for (const group of [{ ...overall, id: "All landings", scope: "" }, ...report.groups]) {
+    lines.push("", group.scope ? group.id + " · " + group.scope : group.id);
+    if (group.medianDaysToDefect !== null)
+      lines.push("  Median time to first documented defect · " + ratio(group.medianDaysToDefect) + " days");
+    for (const e of report.endpoints) {
+      const trend = group.adjustment.rates[e.id]!;
+      const percent = (v: number | null) => (v === null ? "n/a" : (100 * v).toFixed(2) + "%");
+      lines.push(
+        `  ${e.label} · ${group.baseline.counts[e.id]! + group.recent.counts[e.id]!}/${group.total}` +
+          ` · ${percent(trend.rawBaseline)} → ${percent(trend.rawRecent)}` +
+          ` · similar work ${percent(trend.baseline)} → ${percent(trend.recent)}`,
+      );
+      for (const p of group.comparisons[e.id]!) {
+        if (!all && p.metric !== "blocked") continue;
+        const label = metrics.find((m) => m.id === p.metric)!.label;
+        const interval = p.interval95
+          ? " (95% " + ratio(p.interval95.low) + "–" + ratio(p.interval95.high) + ")"
+          : "";
+        lines.push(
+          `    ${label} · ${rate(p.flagged.positive, p.flagged.total)} vs ${rate(p.unflagged.positive, p.unflagged.total)} · RR ${ratio(p.relativeRisk)}${interval} · matched RR ${ratio(p.adjusted.relativeRisk)}` +
+            (p.complete ? ` · precision ${ratio(p.precision)} · recall ${ratio(p.recall)}` : ""),
+        );
+      }
+      if (all || e.id === "defect" || e.id === "reported") {
+        const w = group.weakening[e.id]!;
+        const show = (side: typeof w.weakening) => rate(side.positive, side.total);
+        lines.push(
+          `    Test weakening ${show(w.weakening)} · other blockers only ${show(w.otherBlocking)} · no blockers ${show(w.noBlocking)}`,
+        );
+      }
+    }
+    for (const d of group.drift.shifts)
+      lines.push(
+        `  Documented ${d.metric} shift · ${d.at} · ${pct(d.baselineRate)} → ${pct(d.recentRate)}`,
+      );
+  }
+  if (all)
+    for (const r of report.records)
+      for (const e of r.events)
+        lines.push(`  ${r.commit} · ${r.status} · ${e.kind} · ${e.confidence} · ${e.at} · ${e.source}`);
+  return lines;
+}
 const shallowNote = (boundary: string) =>
   `Shallow clone. History ends at ${boundary.slice(0, 12)}. A landing behind it with a committer time in this period would be missing.`;
 
@@ -143,6 +246,9 @@ function readable(report: AuditReport, all: boolean) {
       s.all.unknown +
       " unknown",
   ];
+  lines.push("Profile " + report.profileDigest + " · Rules " + report.ruleset);
+  if (report.after) lines.push("Exclusive base " + report.after + " → inclusive head " + report.head);
+  if (report.review) lines.push(...reviewText(report.review));
   if (s.skipped) lines.push("Partial coverage. See --json or --html for omitted paths.");
   if (report.shallowBoundary) lines.push(shallowNote(report.shallowBoundary));
   const net = report.endpoints;
@@ -157,6 +263,7 @@ function readable(report: AuditReport, all: boolean) {
     if (all) for (const p of net.packages) lines.push("  " + p.name + " · " + countsText(p));
   }
   if (report.factories) lines.push(...factoryText(report.factories, all));
+  if (report.outcomes) lines.push(...outcomeText(report.outcomes, all));
   if (s.all.introduced) lines.push("", "Rule                                 Found     Open   Resolved");
   for (const [kind, t] of Object.entries(s.byKind))
     lines.push(
@@ -171,14 +278,25 @@ function readable(report: AuditReport, all: boolean) {
       : c.findings
           .filter((f) => f.status === "outstanding" && f.severity === "blocking")
           .slice(0, Math.max(0, 10 - shown));
-    if (!all && !findings.length) continue;
+    if (!all && (report.review || !findings.length)) continue;
     const f = c.factory;
-    // A factory can be named "unknown" or "conflict". Neither a name nor a version holds a colon.
-    const group = f && (f.id ?? "unassigned: " + f.source);
-    const label = f ? "  [" + group + (f.version ? " " + f.version : "") + "]" : "";
+    const label = f
+      ? "  [" + (f.id ?? "unassigned: " + f.source) + (f.version ? " " + f.version : "") + "]"
+      : "";
+    const details = f
+      ? " · " +
+        [
+          f.scope ?? (f.id ? "factory" : undefined),
+          f.source,
+          c.factoryConfidence,
+          f.contributors?.map((x) => x.id).join(", "),
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      : "";
     lines.push(
       "",
-      c.commit.slice(0, 12) + "  " + c.committedAt + "  " + c.author + label + "  " + c.subject,
+      c.commit.slice(0, 12) + "  " + c.committedAt + "  " + c.author + label + "  " + c.subject + details,
     );
     const counts = c.counts;
     if (counts.files.length) {
@@ -228,7 +346,8 @@ function readable(report: AuditReport, all: boolean) {
       shown++;
     }
   }
-  if (shown < s.all.introduced)
+  if (report.review && !all) lines.push("Use --all, --html or --json to inspect every underlying finding.");
+  else if (shown < s.all.introduced)
     lines.push(
       "",
       "Showing " + shown + " recent outstanding blockers. Use --all, --html or --json for the full report.",
@@ -247,15 +366,26 @@ export function auditMain(args: string[]) {
       options: {
         repo: string,
         head: string,
+        profile: string,
+        after: string,
+        "previous-after": string,
+        review: flag,
+        "net-loss-only": flag,
+        top: string,
         since: string,
         from: string,
         to: string,
         protect: { ...string, multiple: true },
         factories: flag,
+        "known-agents": flag,
         "factory-map": string,
         "github-prs": string,
         "ci-records": string,
         "attribution-only": flag,
+        outcomes: string,
+        "git-outcomes": flag,
+        "github-outcomes": string,
+        "follow-up-days": string,
         "compare-from": string,
         json: flag,
         html: flag,
@@ -269,13 +399,31 @@ export function auditMain(args: string[]) {
     requireThat([v.json, v.html, v.all].filter(Boolean).length <= 1, "choose-one-audit-format");
     requireThat(
       v.github === undefined ||
-        (v.html &&
+        ((v.html || v.review) &&
           /^[a-z0-9][a-z0-9-]*\/[a-z0-9_.-]+$/i.test(v.github) &&
           !v.github.endsWith("/.") &&
           !v.github.endsWith("/..")),
       "use-github-owner-repo-with-html",
     );
-    const window = auditWindow(v);
+    requireThat(!v["net-loss-only"] || v.review, "net-loss-only-needs-review");
+    requireThat(
+      v.top === undefined || (v.review && /^(?:[1-9]\d?|100)$/.test(v.top)),
+      "use-top-1-to-100-with-review",
+    );
+    requireThat(
+      v["previous-after"] === undefined || (v.review && v.after !== undefined),
+      "previous-after-needs-review-and-after",
+    );
+    requireThat(
+      v.after === undefined || [v.since, v.from, v.to].every((x) => x === undefined),
+      "choose-after-or-time-window",
+    );
+    const repo = resolve(v.repo ?? ".");
+    const range = v.after === undefined ? undefined : revisionWindow(repo, v.head ?? "HEAD", v.after);
+    const window =
+      range?.window ??
+      auditWindow({ ...v, since: v.since ?? (v.review && v.from === undefined ? "7d" : undefined) });
+    const head = range?.tip ?? v.head ?? "HEAD";
     const map = v["factory-map"];
     const split = v["compare-from"] === undefined ? undefined : auditInstant(v["compare-from"]);
     requireThat(
@@ -284,14 +432,33 @@ export function auditMain(args: string[]) {
     );
     const input = (path?: string): unknown =>
       path === undefined ? undefined : JSON.parse(readFileSync(path, "utf8"));
-    const repo = resolve(v.repo ?? "."),
-      head = v.head ?? "HEAD";
     const attribution = parseAttribution(map === undefined ? {} : input(map), {
       github: input(v["github-prs"]),
       ci: input(v["ci-records"]),
+      knownAgents: v["known-agents"],
     });
+    const outcomes =
+      v.outcomes !== undefined ||
+      v["git-outcomes"] ||
+      v["github-outcomes"] !== undefined ||
+      v["follow-up-days"] !== undefined
+        ? outcomeOptions(
+            v["follow-up-days"],
+            !!v["git-outcomes"],
+            input(v.outcomes),
+            input(v["github-outcomes"]),
+          )
+        : undefined;
+    requireThat(
+      !v.github || !outcomes?.github || outcomes.github.repository.toLowerCase() === v.github.toLowerCase(),
+      "github-outcome-repository-mismatch",
+    );
+    const github = v.github ?? outcomes?.github?.repository;
     if (v["attribution-only"]) {
-      requireThat(!v.html && !v["fail-on-open"] && !v.protect, "attribution-only-skips-evidence");
+      requireThat(
+        !v.html && !v["fail-on-open"] && !v.protect && v.profile === undefined && !v.review && !outcomes,
+        "attribution-only-skips-evidence",
+      );
       const { tip, rows, shallowBoundary } = history(repo, head, window, attribution, "attribution");
       const report = coverageReport(
         rows,
@@ -301,12 +468,18 @@ export function auditMain(args: string[]) {
       );
       const result = {
         attributionOnly: true,
+        after: v.after,
         head: tip,
         ...(shallowBoundary && { shallowBoundary }),
         from: iso(window.from),
         to: iso(window.to),
         ...report,
-        landings: rows.map(({ commit, committedAt, factory }) => ({ commit, committedAt, factory })),
+        landings: rows.map(({ commit, committedAt, factory }) => ({
+          commit,
+          committedAt,
+          factory,
+          factoryConfidence: confidence(factory!),
+        })),
       };
       console.log(
         v.json
@@ -315,21 +488,54 @@ export function auditMain(args: string[]) {
               "Attribution only · no content checks · " + tip,
               ...(shallowBoundary ? [shallowNote(shallowBoundary)] : []),
               ...monitoring(report, true),
+              ...report.assignment.contributors.map(
+                (c) => `Mapped co-author ${c.id} · ${c.scope} · ${c.baseline} → ${c.recent} landings`,
+              ),
+              ...(v.all
+                ? result.landings.map(({ commit, factory: f, factoryConfidence }) =>
+                    [
+                      commit.slice(0, 12),
+                      f?.id ?? f?.source,
+                      f?.id && (f.scope ?? "factory"),
+                      f?.source,
+                      factoryConfidence,
+                      f?.contributors?.map((c) => c.id).join(", "),
+                    ]
+                      .filter(Boolean)
+                      .join(" · "),
+                  )
+                : []),
             ].join("\n"),
       );
       return;
     }
     const factories =
+      outcomes ||
       v.factories ||
+      v["known-agents"] ||
       map !== undefined ||
       split !== undefined ||
       v["github-prs"] !== undefined ||
       v["ci-records"] !== undefined
-        ? { attribution, split }
+        ? { attribution, split, outcomes }
         : undefined;
-    const report = audit(repo, head, window, v.protect, factories);
+    const { protect } = loadProfile(repo, v.profile, v.protect);
+    const report: AuditReport = audit(repo, head, window, protect, factories);
+    if (v.review)
+      report.review = weeklyReview(
+        report,
+        repo,
+        window,
+        {
+          top: Number(v.top ?? 10),
+          github,
+          previousAfter: v["previous-after"],
+          netLossOnly: v["net-loss-only"],
+        },
+        (tip, range) => audit(repo, tip, range, protect),
+      );
     console.log(
-      v.json ? JSON.stringify(report) : v.html ? htmlReport(report, v.github) : readable(report, !!v.all),
+      v.json ? JSON.stringify(report) : v.html ? htmlReport(report, github) : readable(report, !!v.all),
     );
     if (v["fail-on-open"] && report.summary.blocking.outstanding) process.exitCode = 1;
   } catch (error) {

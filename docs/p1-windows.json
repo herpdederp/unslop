@@ -1,0 +1,26 @@
+[
+  {
+    "repo": "solidjs/solid",
+    "previousAfter": "44f26d601913234064db134c304d85d75bd6006e",
+    "after": "089b2ee0eef810d32656357baf3b21e04377a3d0",
+    "head": "d01c7bb981a48aa85c783285820693f3a545c61d",
+    "from": "2026-12-12T08:44:41Z",
+    "to": "2026-12-18T20:11:38Z"
+  },
+  {
+    "repo": "web-infra-dev/rstest",
+    "previousAfter": "f86decb20ce95118b52656c1eabb21eae497b447",
+    "after": "0b88fe0daad3d8d625f1c3882d31a6b141edb19b",
+    "head": "cb48155a473eb93863970ba609f1beeb2ddf9433",
+    "from": "2026-12-15T10:57:02Z",
+    "to": "2026-12-18T14:09:26Z"
+  },
+  {
+    "repo": "openclaw/openclaw",
+    "previousAfter": "a8956fb0e5241d8124ebe370c60afcfe4dc9cec9",
+    "after": "4778a05057fff863645dd655a4f66745430a37d3",
+    "head": "2f90f0eeb0d882e2a92202c2f2a31f3ac7368e4b",
+    "from": "2026-12-19T01:20:16Z",
+    "to": "2026-12-19T03:08:28Z"
+  }
+]

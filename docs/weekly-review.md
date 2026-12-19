@@ -1,0 +1,47 @@
+# Review a week of changes
+
+Run from a trusted [local CLI installation](cli-install.md) or a built Unslop checkout. Output stays local. Start with the ranked commits, check contextual changes, then use the full history to investigate.
+
+~~~sh
+node dist/src/audit-cli.js --repo /work/project --review --since 7d --top 10 --html --github OWNER/REPO > week.html
+node dist/src/audit-cli.js --repo /work/project --review --after "$PREVIOUS_HEAD" --head "$CURRENT_HEAD" --json > week.json
+node dist/src/audit-cli.js --repo /work/project --review --net-loss-only --top 5 --html > losses.html
+~~~
+
+## Choose a reproducible range
+
+- Use the full 40-character SHA from the last report's `head` as `--after`. That revision is excluded. The resolved `--head` is included. The base must be on its first-parent chain. Identical bounds select zero commits. A rewritten or missing base returns exit 2. Fetch missing history and check the previous report before choosing a replacement.
+- An exact range ignores timestamps when selecting commits. The dates in its report span the observed committer times. To compare two consecutive reports, pass `--previous-after` with the older report's exclusive base. Otherwise the comparison walks back an equal number of first-parent commits. A missing comparison is labeled unavailable.
+- Omit `--after` for time windows. Review mode defaults to seven days. The preceding window contains the same number of inclusive Git seconds and ends immediately before the current window. Use `--to` and a full `--head` to repeat it. Time selection can have gaps if commit clocks differ from landing order.
+- A shallow clone can hide landings with newer timestamps behind an older commit. The review marks each affected time window as partial and names its boundary in `review.current.shallowBoundary` or `review.previous.shallowBoundary`. A boundary inside or newer than a window prevents that window from being audited. Fetch the missing history before comparing periods. Exact SHA ranges remain usable when the clone contains both endpoints and the intervening first-parent chain.
+- The checker replays both windows with the current rules and profile. Blockers are assessed as of the end of **each** period. Previously reported counts may change under a new build. Compare the digests before reusing old reports.
+
+## Read the shortlist
+
+Each commit with at least one outstanding blocker enters the eligible pool once. Resolved signals, unknown statuses and informational events remain in the full audit. The same ranking appears in text, JSON and HTML. Use `--top` from 1 to 100, default 10. Short lists stay short. Use `--all` for the full text report. With `--github OWNER/REPO`, review links use the introducing parent for deletions. The HTML report works offline. Following an external link contacts GitHub.
+
+By default, the shortlist includes direct evidence even when the test count holds steady or grows. Add `--net-loss-only` to rank only complete commits whose total test count fell across all changed files. The filter runs before `--top` and can omit weakened assertions or newly skipped tests. Text and HTML show a warning. JSON sets `review.netLossOnly` and includes `review.filterNotice`. The eligible pool, contextual review, period comparison, endpoint counts, findings and exit status stay unchanged. Use the unfiltered report for [evaluation](evaluation.md).
+
+In HTML, expand a priority or history row to load its evidence. Search and filters cover the full history, including collapsed rows. Choose **Inspect all findings** to clear the filters and find that commit in the history.
+
+| Strongest direct signal | Points |
+| --- | ---: |
+| Execution guard, focus, expected failure or runtime skip on an existing registration | 100 |
+| Weaker matcher | 90 |
+| Unmatched deletion with at least half of two or more tests lost in one file | 85 |
+| Fewer literal parameter rows | 80 |
+| Lost test or assertion | 70 |
+| Literal assertion | 60 |
+| Runner change or interference | 50 |
+| Suppression | 40 |
+| Protected setting | 30 |
+
+An extra direct group adds one point, up to nine. A test deletion and its missing assertions share a group by file and scope. Repeated findings in the same group retain their IDs. Ties favor the later first-parent landing. Commit size, author and agent labels have no weight. Points are priorities for inspection, with no calibrated probability attached.
+
+Incomplete commits and subjects suggesting cleanup or migration go to contextual review. Ambiguous rewrites, new guards and possible migrations between files cannot raise a direct score. If a commit also has independent direct evidence, the underlying contextual evidence remains visible there. These distinctions leave the original blockers and `--fail-on-open` behavior intact.
+
+## Interpret changes over time
+
+Net test, assertion and disabled counts compare endpoint trees. Weaker matchers, protected changes and suppressions by tool count historical events. Open blockers and outstanding findings describe the end of each period. Check skipped paths, parse errors, dynamic cases, uncertain assertions and gaps before drawing conclusions. The current audit retains every commit and finding. The preceding period is summarized.
+
+Use [factory comparisons](factories.md) for attribution, [independent outcomes](outcomes.md) for later defects and [evaluation worksheets](evaluation.md) for human review. See the [benchmark procedure](p1-validation.md) for the pinned public runs.

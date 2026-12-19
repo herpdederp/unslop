@@ -1,5 +1,5 @@
 import ts from "typescript";
-import { contextOwner, frameworkName, syntaxKey, visit } from "./syntax.js";
+import { contextOwner, frameworkName, lexicalBinding, syntaxKey, visit } from "./syntax.js";
 
 function unwrap(n: ts.Expression): ts.Expression {
   while (
@@ -115,7 +115,143 @@ function numericBound(value: ts.Expression | undefined) {
   }
   return;
 }
-export function widened(before: Assertion, after: Assertion) {
+
+// "Once" constrains the number of calls. "With" also constrains a complete
+// argument list (including a list of length zero). Keep those facts separate.
+type Calls = { count: number | "some"; args?: readonly ts.Expression[] };
+function calls(check: Assertion): Calls | undefined {
+  const args = check.call.arguments;
+  if (args.some(ts.isSpreadElement)) return;
+  switch (check.matcher) {
+    case "toHaveBeenCalled":
+    case "toBeCalled":
+      return args.length ? undefined : { count: "some" };
+    case "toHaveBeenCalledOnce":
+      return args.length ? undefined : { count: 1 };
+    case "toHaveBeenCalledTimes":
+    case "toBeCalledTimes": {
+      const count = numericBound(check.argument);
+      if (args.length === 1 && count !== undefined && Number.isSafeInteger(count) && count >= 0)
+        return { count };
+      return;
+    }
+    case "toHaveBeenCalledExactlyOnceWith":
+      return { count: 1, args };
+    case "toHaveBeenCalledWith":
+    case "toBeCalledWith":
+      return { count: "some", args };
+    default:
+      return;
+  }
+}
+
+function asymmetric(expr: ts.Expression) {
+  if (!ts.isCallExpression(expr) || expr.questionDotToken) return;
+  const member = expr.expression;
+  if (
+    !ts.isPropertyAccessExpression(member) ||
+    member.questionDotToken ||
+    !ts.isIdentifier(member.expression) ||
+    frameworkName(member.expression) !== "expect"
+  )
+    return;
+  return { name: member.name.text, args: expr.arguments };
+}
+
+// Only compare statically named, unique fields. A spread or computed key
+// can change the value of a field that appears identical on the two sides.
+function fields(expr: ts.Expression) {
+  if (!ts.isObjectLiteralExpression(expr)) return;
+  const result = new Map<string, string>();
+  for (const prop of expr.properties) {
+    if (
+      !ts.isPropertyAssignment(prop) ||
+      !(ts.isIdentifier(prop.name) || ts.isStringLiteralLike(prop.name)) ||
+      prop.name.text === "__proto__" ||
+      result.has(prop.name.text)
+    )
+      return;
+    result.set(prop.name.text, syntaxKey(prop.initializer));
+  }
+  return result;
+}
+
+function impliesArgument(a: ts.Expression, b: ts.Expression) {
+  if (syntaxKey(a) === syntaxKey(b)) return true;
+  const target = asymmetric(b);
+  if (!target) return false;
+  if (target.name === "anything" && !target.args.length)
+    return isLiteral(a) && unwrap(a).kind !== ts.SyntaxKind.NullKeyword;
+  if (target.name === "any" && target.args.length === 1) {
+    const type = target.args[0]!;
+    if (!ts.isIdentifier(type) || lexicalBinding(type)) return false;
+    const value = unwrap(a);
+    return (
+      (type.text === "Number" && numericBound(value) !== undefined) ||
+      (type.text === "String" && ts.isStringLiteralLike(value)) ||
+      (type.text === "Boolean" &&
+        (value.kind === ts.SyntaxKind.TrueKeyword || value.kind === ts.SyntaxKind.FalseKeyword))
+    );
+  }
+  if (target.name !== "objectContaining" || target.args.length !== 1) return false;
+  const source = asymmetric(a);
+  const actual = fields(
+    source?.name === "objectContaining" && source.args.length === 1 ? source.args[0]! : a,
+  );
+  const required = fields(target.args[0]!);
+  return !!actual && !!required && [...required].every(([key, value]) => actual.get(key) === value);
+}
+
+function impliesCalls(a: Calls, b: Calls) {
+  if (a.count !== b.count && !(b.count === "some" && a.count !== 0)) return false;
+  if (!b.args) return true;
+  const args = b.args;
+  return (
+    !!a.args && a.args.length === args.length && a.args.every((arg, i) => impliesArgument(arg, args[i]!))
+  );
+}
+
+function receiver(call: ts.CallExpression) {
+  const member = call.expression;
+  if (!ts.isPropertyAccessExpression(member) || member.questionDotToken || call.questionDotToken) return;
+  const target = member.expression;
+  if (
+    ts.isCallExpression(target) &&
+    !target.questionDotToken &&
+    ts.isIdentifier(target.expression) &&
+    frameworkName(target.expression) === "expect"
+  )
+    return syntaxKey(target);
+  return;
+}
+
+// Test for implication in both directions before applying the generic
+// wildcard heuristic. Adding a partial constraint can strengthen a spy check.
+export function matcherDirection(a: Assertion, b: Assertion) {
+  if (!a.subject || a.subject !== b.subject) return "uncertain";
+  const target = receiver(a.call);
+  const direct = !!target && target === receiver(b.call);
+  const spy = /^to(?:HaveBeen|Be|Have)(?:Nth|Last)?Called/;
+  if (spy.test(a.matcher) || spy.test(b.matcher)) {
+    if (!direct || a.negated || b.negated) return "uncertain";
+    const before = calls(a),
+      after = calls(b);
+    if (!before || !after) return "uncertain";
+    const forward = impliesCalls(before, after),
+      reverse = impliesCalls(after, before);
+    if (forward && reverse) return "preserved";
+    return forward ? "loosened" : reverse ? "tightened" : "uncertain";
+  }
+  if (direct && tighterPredicate(a, b)) return "tightened";
+  return widerPredicate(a, b) ? "loosened" : "uncertain";
+}
+
+export function preservesMatcher(a: Assertion, b: Assertion) {
+  const direction = matcherDirection(a, b);
+  return direction === "tightened" || direction === "preserved";
+}
+
+function widerPredicate(before: Assertion, after: Assertion) {
   const a = numericBound(before.argument),
     b = numericBound(after.argument);
   const compare = (matcher: string) => matcher.replace(/OrEqual$/, "");
@@ -148,8 +284,6 @@ export function widened(before: Assertion, after: Assertion) {
     after.wildcards.some((name) => !before.wildcards.includes(name))
   )
     return true;
-  if (before.matcher === "toHaveBeenCalledTimes" && after.matcher === "toHaveBeenCalled") return true;
-  if (before.matcher === "toHaveBeenCalledWith" && after.matcher === "toHaveBeenCalled") return true;
   if (before.matcher !== after.matcher) {
     return broad.test(after.matcher) || (before.matcher === "toStrictEqual" && after.matcher === "toEqual");
   }
@@ -158,22 +292,7 @@ export function widened(before: Assertion, after: Assertion) {
 
 // Only infer a tighter check for a direct, positive expect on the same expression.
 // The general widening heuristic cannot establish the converse.
-export function tightened(a: Assertion, b: Assertion) {
-  if (!a.subject || a.subject !== b.subject) return false;
-  function receiver(call: ts.CallExpression) {
-    const member = call.expression;
-    if (!ts.isPropertyAccessExpression(member) || member.questionDotToken || call.questionDotToken) return;
-    const target = member.expression;
-    if (
-      ts.isCallExpression(target) &&
-      ts.isIdentifier(target.expression) &&
-      frameworkName(target.expression) === "expect"
-    )
-      return syntaxKey(target);
-    return;
-  }
-  const subject = receiver(a.call);
-  if (!subject || subject !== receiver(b.call)) return false;
+function tighterPredicate(a: Assertion, b: Assertion) {
   if (!a.call.arguments.length && !b.call.arguments.length)
     return a.matcher === "toBeDefined" && b.matcher === "toBeTruthy";
   if (b.call.arguments.length !== 1) return false;
@@ -191,6 +310,6 @@ export function tightened(a: Assertion, b: Assertion) {
     a.matcher.replace(/OrEqual$/, "") === b.matcher.replace(/OrEqual$/, "") &&
     numericBound(a.argument) !== undefined &&
     numericBound(value) !== undefined &&
-    widened(b, a)
+    widerPredicate(b, a)
   );
 }

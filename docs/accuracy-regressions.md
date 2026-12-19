@@ -1,0 +1,109 @@
+# Fix test-move detection and review accuracy
+
+**Status** — The detector, ranking and benchmark changes are implemented. Both commands below run the original controls and all 14 previously failing acceptance cases. Keep the weekly report advisory pending independent validation.
+
+## Run the regression suite
+
+Run both commands from the Unslop checkout on [supported Node 24](cli-install.md).
+
+~~~sh
+npm test
+npm run test:accuracy
+~~~
+
+The first command runs the full suite. The second runs just the three focused test files. All cases live in ordinary `.test.ts` files so failures also break the default test run.
+
+The first complete run of the synthetic suite passed all nine controls. Fourteen acceptance cases failed, with seven covering moves and confidence, five covering matcher direction and two covering review priorities. One of those two specifies a new filter. These are targeted examples, so the pass rate cannot estimate real-world accuracy.
+
+All examples use synthetic source and disposable Git repositories. [The split fixture](../test/split-hooks.ts) scans uncommitted changes, commits those same changes, then compares the resulting audit with the working-tree scan. It checks finding identities, confidence, severity, assertion classifications and net counts.
+
+| Area | Behavior protected | Recovery checks |
+| --- | --- | --- |
+| [Shared setup](../test/split-hooks.test.ts) | An inline split preserves the checks. Dropped hooks, duplicate destinations, dead registrations and unrelated replacements stay visible. | Recognize imported setup, keep a genuine missing assertion and explain uncertain matches. |
+| [Call assertions](../test/call-matchers.test.ts) | A lost count constraint, a widened existing argument constraint or a changed spy still warrants review. | Compare call count and arguments together in both directions. |
+| [Review priorities](../test/review-priorities.test.ts) | Independent blockers remain visible even when the total test count holds steady or grows. | Remove spurious priority markers and filter the shortlist without deleting audit evidence. |
+
+## 1. Restore move detection without hiding changed setup
+
+The original comparison matched unique test bodies across files. P0 added local execution context to the key in [evidence.ts](../src/analysis/evidence.ts). This catches a real loss of setup. It also rejects an unchanged test when its hooks move into a shared module. The original file then appears to lose the test and each of its assertions. The [earlier replay](../test/rename-corpus.test.ts) examines one file per case and cannot exercise this combination.
+
+1. **Find candidates across the entire change.** Keep the existing exact matches first. Index unmatched registrations by runner, body and suite context on each side. Require a unique source and destination. Use a second pass for a unique same-title candidate with a shared execution sequence and a missing check. Never pair by title or net totals alone.
+2. **Compare effective hooks.** [Hook resolution](../src/analysis/hook-setup.ts) and [execution tracking](../src/analysis/execution.ts) resolve relative named imports and aliases against the changed files on the correct side of the diff. Support one unconditional, synchronous call to an installer that registers the hooks. Compare hook type, order, frequency, registering scope, callback body and referenced bindings. A file hook still applies if a nested suite changes its title. Resolve imported names to module and export so a different function named `reset` cannot pass. Parse the files as data. Never execute the target or its configuration.
+3. **Handle incomplete evidence explicitly.** A missing module, an unresolved re-export, a cycle or a side-effect import with uncertain execution leaves the match unproven. Give both the test and its associated assertions contextual confidence, keep the blockers visible and explain what could not be checked. Explicitly dropped teardown, skipped tests and unreachable calls must still surface. Avoid a blanket exemption for setup helpers or test directories.
+4. **Count each occurrence once.** For verified moves, preserve the source and destination and credit surviving checks once. For a mixed edit, report only the genuinely unmatched checks at their original parent lines. A helper that contained only verified hooks and was fully inlined should not create a synthetic file-level test deletion. Keep the fallback for unknown test files.
+5. **Protect ordering.** A retitle with extra checks can preserve the original sequence. A check moved across a state-changing operation needs review. Never use an unordered set of assertion strings to infer equivalence.
+
+## 2. Correct call-matcher direction
+
+The wildcard shortcut in [assertions.ts](../src/analysis/assertions.ts) predates P0. Adding a partial argument check to a count-only expectation can make the new check stricter. Compute the relationship once and use it for both matching and classification in [evidence.ts](../src/analysis/evidence.ts).
+
+| Same spy, positive expectation | Classification |
+| --- | --- |
+| Exactly one call → exactly one call with a matching argument | Tightened |
+| Exactly one call with a matching argument → exactly one call | Loosened |
+| Two calls → exactly one call with a matching argument | Uncertain |
+| Exact object argument → a partial check that accepts more object shapes, with the same call count | Loosened |
+
+Normalize `toHaveBeenCalledOnce()` and `toHaveBeenCalledTimes(1)` to the same count. Compare argument constraints only when the count and subject make that comparison meaningful. Handle negation, dynamic counts and incomparable changes conservatively. A new check on a different spy cannot discharge the original one.
+
+## 3. Make review priorities reflect the evidence
+
+- Compute the legacy **Review first** marker in [counts.ts](../src/analysis/counts.ts) after cross-file matches are reconciled. A verified split should leave no concentrated loss. Preserve genuine losses even when other files gained tests.
+- Keep uncertain migrations in contextual review. Group a deleted test and its lost checks once for ranking. Keep separate evidence such as an existing test newly marked skipped eligible for the default list.
+- Use `--review --net-loss-only` to select complete commits with strictly negative net test counts before applying `--top`. [The CLI](../src/audit-cli.ts) and [shortlist](../src/audit/review.ts) preserve every commit, finding, endpoint and total. Text, JSON and HTML disclose that the filter may omit weakened assertions. The evaluation protocol requires an unfiltered list.
+
+## 4. Control cost and verify accuracy
+
+- The [size check](../test/split-hooks.test.ts) quadruples the number of moved tests. It verifies every move ID in the offline report, allows at most fivefold growth in compact JSON and caps HTML overhead at 64 KiB for this plain fixture. These are synthetic regression limits. They do not measure real-world latency.
+- The [pinned benchmark](../scripts/benchmark-review.mjs) separates scanning, preceding-period replay, ranking, outcomes, sampling, rendering, compact bytes and peak memory. It alternates build order on identical inputs and reports medians. Setup and relative import resolution are cached separately for each side of a change. The checker indexes candidate groups and the offline page renders collapsed details on demand.
+- Keep the [clean-install checks](cli-install.md#verified-matrix) for both registries and supported Node versions. Diagnose hosted-service failures independently of scanner results.
+- Before expanding the rules, run the existing [Solid and Rstest replays](p0-validation.md) and [three-project benchmark](p1-validation.md). Review disagreements in both directions, including changes that lost their last blocker. Sample unflagged commits too. Compare per-rule precision, recall and false positives, then evaluate the shortlist with the [frozen review protocol](evaluation.md). Reserve fresh history for the final decision. Lower alert counts alone cannot establish improved accuracy.
+
+## Recovery validation
+
+The focused command passed all 33 tests. The suite includes the original nine controls, the 14 cases that failed on the pre-fix build and ten additional checks. One extra regression came from reviewing the first Solid replay. Changing a suite title had incorrectly invalidated hooks registered at file scope. A separate check still detects a hook moving from the file into a suite. All 437 tests in the full run and all 11 seeded policy replays passed. The separate 126-case rename corpus still recognized 11 of the 103 reviewed preserved tests.
+
+### Pinned 80-commit comparisons
+
+Both builds read the same first-parent history and produced identical endpoint inventories. Neither history had a skipped or incomplete commit.
+
+| Project | Findings before → after | Blocking findings before → after | Commits with blockers before → after |
+| --- | ---: | ---: | ---: |
+| Solid | 1,371 → 1,377 | 90 → 90 | 28 → 28 |
+| Rstest | 445 → 445 | 80 → 80 | 20 → 20 |
+
+The only changed landing was [Solid e666371](https://github.com/solidjs/solid/commit/e666371cc255035693fdcaf223452b617fe85098). A helper moved to a different import and changed which store it reads. Six files gained informational setup notices and 76 assertions shifted from preserved to uncertain. The checks still exist. No commit gained its first blocker or lost its last blocker. Four sampled changes with no findings added coverage while retaining the old checks.
+
+### Three-project benchmark
+
+The [pinned windows](p1-windows.json) use 40 current commits and the preceding 40 per project. The three unfiltered top-ten lists were unchanged, and the same commits had blockers at landing and at period end. The only current-period difference was the Solid setup change above. The optional net-loss filter retained one ranked commit in Solid, none in Rstest and one in OpenClaw. Each embedded report kept all 40 current commits.
+
+Each pair below compares the pre-fix build with the recovery build. Times and peak worker memory are medians of two passes in alternating order on Node 24.19.0 for Windows. Tests and other replays were running concurrently, so the timings do not establish a speed change. Worker memory excludes Git child processes. The candidate used more peak memory on all three samples, especially OpenClaw. Profile the largest window on an idle machine before drawing a performance conclusion.
+
+| Project | Current scan, seconds | Prior replay, seconds | Worker peak, KiB | Compact JSON, bytes | Offline HTML, bytes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Solid | 15.11 → 23.60 | 14.03 → 18.12 | 634,208 → 683,574 | 711,423 → 722,145 | 768,145 → 780,515 |
+| Rstest | 27.56 → 14.57 | 15.79 → 6.48 | 471,528 → 475,320 | 448,436 → 453,635 | 500,802 → 507,648 |
+| OpenClaw | 26.10 → 25.95 | 35.04 → 30.02 | 828,710 → 1,002,442 | 1,332,409 → 1,337,608 | 1,384,629 → 1,391,475 |
+
+### Installation and repeatability
+
+The [clean-install matrix](cli-install.md#verified-matrix) passed on Node 24.14.0 and 24.19.0 with npm 11.17.0. Each runtime installed the full project from public npm and a loopback mirror. The smaller CLI installed from public npm and the mirror with one full-project dependency deliberately missing. The two CLI archives were byte-identical at 122,837 bytes, SHA-256 `e24135bc778f9f8c26f4e92fb031f8ba27b713e4993cbeb54f8bc9231b1c8f92`. These checks cover the simulated registry failure. A particular private registry's authentication and network policy need separate verification.
+
+To repeat the timing comparison, keep the compiled pre-fix build in a separate directory. Run from the candidate checkout with a new output directory and the local clones in plan order.
+
+~~~sh
+node scripts/benchmark-review.mjs \
+  --baseline .work/accuracy-baseline/dist --candidate dist \
+  --plan docs/p1-windows.json --targets docs/p1-targets.json \
+  --repo /work/solid --repo /work/rstest --repo /work/openclaw \
+  --repeats 2 --output reports/accuracy-replay
+~~~
+
+The script freezes the inputs, reverses run order on the second pass and requires identical results across passes for each build. See `manifest.json` for stage medians and the per-project `*.changes.json` files for finding, classification and ranking changes.
+
+### Limits of the comparison
+
+The [earlier Solid pilot](p1-validation.md#blind-worksheet-pilot) used model reviewers. Replaying the original worksheets against their original report reproduced the score. The recovery build selected the same ranked commits in the same order and the same flagged commits for each of the eleven rules. Of the 37 changes both reviewers considered preserved or cleanup, 14 still had a flag. Runner findings accounted for 11 of those changes. Four had assertion removals, three had test deletions, one had a suppression and one had runner interference. The groups overlap.
+
+The reviewers agreed on no positive cases and disagreed on three changes. This leaves recall unmeasured and the precision and false-positive estimates inconclusive under the frozen protocol. A fresh, independently timed review is still required. The original labels remain bound to their own study. Reserved history was left untouched.

@@ -4,7 +4,7 @@ import { git, gitBlobId, gitTreeId, readBlobs } from "../source.js";
 import type { Change } from "../analysis/evidence.js";
 import { attribute, type Attribution, type AttributionMap } from "./attribution.js";
 
-export type Window = { from: number; to: number };
+export type Window = { from: number; to: number; after?: string };
 
 // Git committer times have second precision. A date without a time denotes a UTC calendar day.
 export function auditInstant(input: string, end = false) {
@@ -49,6 +49,105 @@ export type Omission = { path: string; reason: "not-regular" | "oversize" | "bin
 export const iso = (timestamp: number) => new Date(timestamp * 1000).toISOString();
 const offline = ["--no-lazy-fetch", "-c", "core.fsmonitor=false"];
 
+function resolveHead(repo: string, head: string) {
+  requireThat(head && !head.startsWith("-") && !/[\0\r\n]/.test(head), "invalid-audit-head");
+  return gitSha.parse(
+    git(repo, [...offline, "rev-parse", "--verify", "--end-of-options", head + "^{commit}"])
+      .toString()
+      .trim(),
+  );
+}
+
+// rev-list reads the commit object's timestamp without decoding its headers
+// according to the message encoding or the repository's log settings.
+export function commitTime(repo: string, tip: string) {
+  requireThat(tip && !tip.startsWith("-") && !/[\0\r\n]/.test(tip), "invalid-audit-head");
+  const [time] = git(repo, [...offline, "rev-list", "--timestamp", "--max-count=1", tip, "--"])
+    .toString()
+    .split(" ");
+  requireThat(
+    time && /^\d+$/.test(time) && Number.isSafeInteger(Number(time)),
+    "invalid-audit-commit-time",
+  );
+  return Number(time);
+}
+
+// Git's approximate date parser can misread a bare @N near the epoch or
+// after 2099. An explicit offset requests a raw timestamp at each bound.
+export function timeBounds(from: number, to: number) {
+  return ["--since-as-filter=@" + from + " +0000", "--until=@" + to + " +0000"];
+}
+
+// A declared encoding can change a decoded committer line even when both
+// times are in range. Check all such landings in a single batch.
+export function verifyEncodedTimes(repo: string, encoded: Map<string, number>) {
+  if (!encoded.size) return;
+  const times = git(
+    repo,
+    [...offline, "rev-list", "--timestamp", "--no-walk", "--stdin"],
+    Buffer.from([...encoded.keys()].join("\n") + "\n"),
+  );
+  for (const line of times.toString().trim().split("\n")) {
+    const [time, commit] = line.split(" ");
+    requireThat(commit && encoded.get(commit) === Number(time), "unsupported-commit-encoding");
+    encoded.delete(commit);
+  }
+  requireThat(!encoded.size, "unsupported-commit-encoding");
+}
+
+// Date bounds are for presentation and attribution bins only. Never use
+// timestamps to select an exact range, even with out-of-order commit clocks.
+export function revisionWindow(repo: string, head: string, after: string) {
+  requireThat(gitSha.safeParse(after).success, "after-requires-full-commit-sha");
+  const tip = resolveHead(repo, head);
+  if (tip === after) {
+    const time = commitTime(repo, tip);
+    return { tip, window: { from: time, to: time, after } };
+  }
+  const problem = "previous-head-not-on-first-parent-chain-check-rewrite-or-fetch-history";
+  let log: string;
+  try {
+    log = git(repo, [
+      ...offline,
+      "rev-list",
+      "--timestamp",
+      "--parents",
+      "--first-parent",
+      after + ".." + tip,
+      "--",
+    ])
+      .toString()
+      .trim();
+  } catch {
+    requireThat(false, problem);
+  }
+  let from = Infinity,
+    to = 0;
+  const records = log.split("\n");
+  requireThat(records.at(-1)?.split(" ")[2] === after, problem);
+  for (const row of records) {
+    const time = Number(row.split(" ")[0]);
+    requireThat(Number.isSafeInteger(time) && time >= 0, "invalid-audit-commit-time");
+    from = Math.min(from, time);
+    to = Math.max(to, time);
+  }
+  return { tip, window: { from, to, after } };
+}
+
+export function precedingBase(repo: string, head: string, length: number) {
+  const rev = git(repo, [
+    ...offline,
+    "rev-list",
+    "--first-parent",
+    "--skip=" + length,
+    "--max-count=1",
+    head,
+    "--",
+  ])
+    .toString()
+    .trim();
+  return rev ? gitSha.parse(rev) : undefined;
+}
 // Regular files compare by blob alone. A link can share a blob with a regular
 // file, so keep the entry type for objects we never read as file contents.
 function entryId(mode: string, object: string) {
@@ -82,19 +181,25 @@ function revisions(repo: string, raw: Buffer, window: Window, attribution?: Attr
     const parent = parents[0] ? gitSha.parse(parents[0]) : null;
     const time = fields[i++]!,
       encoding = fields[i++]!;
-    // Git chose this landing by the time in its commit object. It fills these
-    // fields after converting the whole commit, header lines included, from
-    // the encoding the commit declares. One that is not a superset of ASCII
-    // leaves no committer line, and a crafted one can decode to another.
     requireThat(
-      /^\d+$/.test(time) && Number(time) >= window.from && Number(time) <= window.to,
+      /^\d+$/.test(time) &&
+        Number.isSafeInteger(Number(time)) &&
+        (window.after || (Number(time) >= window.from && Number(time) <= window.to)),
       encoding ? "unsupported-commit-encoding" : "invalid-audit-commit-time",
     );
     if (encoding) encoded.set(commit, Number(time));
     const committedAt = iso(Number(time));
     const author = fields[i++]!,
       subject = fields[i++]!;
-    const factory = attribution && attribute(attribution, commit, fields[i++]!, fields[i++]!);
+    const factory =
+      attribution &&
+      attribute(
+        attribution,
+        commit,
+        fields[i++]!,
+        fields[i++]!,
+        attribution.coAuthors.size ? fields[i++]! : "",
+      );
     // Git returns only the requested keys. A publication ID or other trailer
     // value is neither an identity nor something to copy into a report.
     if (factory && attribution?.markers?.length) {
@@ -105,21 +210,7 @@ function revisions(repo: string, raw: Buffer, window: Window, attribution?: Attr
     i = next;
     rows.push({ commit, parent, committedAt, author, subject, files, ...(factory && { factory }) });
   }
-  // A decoded time can be wrong and still fall inside the window. Ask Git
-  // for the original object times in one batch, only for declared encodings.
-  if (encoded.size) {
-    const times = git(
-      repo,
-      [...offline, "rev-list", "--timestamp", "--no-walk", "--stdin"],
-      Buffer.from([...encoded.keys()].join("\n") + "\n"),
-    );
-    for (const line of times.toString().trim().split("\n")) {
-      const [time, commit] = line.split(" ");
-      requireThat(commit && encoded.get(commit) === Number(time), "unsupported-commit-encoding");
-      encoded.delete(commit);
-    }
-    requireThat(!encoded.size, "unsupported-commit-encoding");
-  }
+  verifyEncodedTimes(repo, encoded);
   return rows;
 }
 
@@ -130,30 +221,21 @@ export function history(
   attribution?: AttributionMap,
   mode: "changes" | "attribution" = "changes",
 ) {
-  requireThat(head && !head.startsWith("-") && !/[\0\r\n]/.test(head), "invalid-audit-head");
   const run = (...args: string[]) => git(repo, [...offline, ...args]);
-  const tip = gitSha.parse(
-    run("rev-parse", "--verify", "--end-of-options", head + "^{commit}")
-      .toString()
-      .trim(),
-  );
+  const tip = resolveHead(repo, head);
+  if (window.after !== undefined)
+    requireThat(gitSha.safeParse(window.after).success, "after-requires-full-commit-sha");
   let shallowBoundary: string | undefined;
-  if (run("rev-parse", "--is-shallow-repository").toString().trim() === "true") {
-    // rev-list prints the committer time that the window filter compares. It
-    // reads the commit object itself, so a declared encoding, a signature or a
-    // log setting can neither change the answer nor start a verifier.
+  if (!window.after && run("rev-parse", "--is-shallow-repository").toString().trim() === "true") {
     const [time, end] = run("rev-list", "--first-parent", "--max-parents=0", "--timestamp", tip, "--")
       .toString()
       .trim()
       .split(" ");
     const boundary = gitSha.parse(end);
     const header = run("cat-file", "commit", boundary).toString().split("\n\n", 1)[0]!;
-    // A root ends the history. A commit whose parents are missing ends only this clone of it.
     if (/^parent /m.test(header)) {
-      // An unreadable time compares false and counts as inside the window.
       requireThat(Number(time) < window.from, "shallow-audit-window-fetch-more-history");
-      // Committer times can run backwards, so a landing behind an older
-      // boundary can still belong to the window. Report where sight ends.
+      // A landing behind an older boundary can have a newer clock.
       shallowBoundary = boundary;
     }
   }
@@ -170,6 +252,7 @@ export function history(
     ? "%x00" +
       (attribution.authors.size ? "%ae" : "") +
       "%x00%(trailers:key=Factory,key=Factory-Version,only,unfold)" +
+      (attribution.coAuthors.size ? "%x00%(trailers:key=Co-authored-by,only,unfold,valueonly)" : "") +
       (keys ? "%x00%(trailers:" + keys + ",only,keyonly)" : "")
     : "";
   const rows = revisions(
@@ -196,16 +279,17 @@ export function history(
       "--no-show-signature",
       format + extra,
       "-z",
-      // An offset makes each bound a raw timestamp. Git's approximate parser
-      // misreads a bare @N below 100000000 and from the year 2100 on.
-      "--since-as-filter=@" + window.from + " +0000",
-      "--until=@" + window.to + " +0000",
-      tip,
+      ...(window.after ? [window.after + ".." + tip] : [...timeBounds(window.from, window.to), tip]),
       "--",
     ),
     window,
     attribution,
   );
+  if (window.after && tip !== window.after)
+    requireThat(
+      rows[0]?.parent === window.after && rows.at(-1)?.commit === tip,
+      "previous-head-not-on-first-parent-chain-check-rewrite-or-fetch-history",
+    );
   return { tip, rows, shallowBoundary };
 }
 
