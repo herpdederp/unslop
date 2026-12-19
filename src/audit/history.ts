@@ -106,16 +106,18 @@ export function history(
       .toString()
       .trim(),
   );
-  // Decode both the shallow boundary and the selected landings independently of Git's i18n settings.
-  const logArgs = ["log", "--first-parent", "--encoding=UTF-8"];
   if (run("rev-parse", "--is-shallow-repository").toString().trim() === "true") {
-    const [root, time] = run(...logArgs, "--max-parents=0", "--format=%H %ct", tip, "--")
+    // rev-list prints the committer time that the window filter compares. It
+    // reads the commit object itself, so a declared encoding, a signature or a
+    // log setting can neither change the answer nor start a verifier.
+    const [time, end] = run("rev-list", "--first-parent", "--max-parents=0", "--timestamp", tip, "--")
       .toString()
       .trim()
       .split(" ");
-    requireThat(time && /^\d+$/.test(time), "invalid-audit-shallow-boundary");
-    if (Number(time) >= window.from) {
-      const header = run("cat-file", "commit", gitSha.parse(root)).toString().split("\n\n", 1)[0]!;
+    const boundary = gitSha.parse(end);
+    // An unreadable time compares false and counts as inside the window.
+    if (!(Number(time) < window.from)) {
+      const header = run("cat-file", "commit", boundary).toString().split("\n\n", 1)[0]!;
       requireThat(!/^parent /m.test(header), "shallow-audit-window-fetch-more-history");
     }
   }
@@ -139,7 +141,10 @@ export function history(
       // Git skips lines that start with the comment character, so a repository's
       // own choice could hide a trailer or accept a block that contains prose.
       ...(attribution ? ["-c", "trailer.separators=:", "-c", "core.commentChar=#"] : []),
-      ...logArgs,
+      "log",
+      "--first-parent",
+      // Decode the landings as UTF-8 whatever Git's i18n settings say.
+      "--encoding=UTF-8",
       ...(mode === "changes" ? ["--diff-merges=first-parent", "--root", "--raw"] : ["--no-patch"]),
       "--reverse",
       "--no-ext-diff",

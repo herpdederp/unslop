@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { parseAttribution } from "../src/audit/attribution.js";
@@ -9,25 +9,39 @@ import { git, temporary } from "../src/source.js";
 const day = 86400;
 const at = (time: string) => Date.parse(time) / 1000;
 
+type Landing = { committer?: string; zone?: string; encoding?: string; subject?: string };
+
 // One first-parent landing per committer time, oldest first.
-function repository(t: TestContext, times: number[]) {
+function repository(t: TestContext, times: number[], landing: (i: number) => Landing = () => ({})) {
   const temp = temporary("audit-history");
   t.after(() => temp.close());
   const repo = temp.path;
   git(repo, ["init", "--quiet", "--initial-branch=main"]);
   const data = (text: string) => "data " + Buffer.byteLength(text) + "\n" + text + "\n";
-  const commands = times.map(
-    (time, i) =>
-      "commit refs/heads/main\ncommitter Integration <bot@example.invalid> " +
+  const commands = times.map((time, i) => {
+    const { committer = "Integration", zone = "+0000", encoding, subject = "change " + i } = landing(i);
+    return (
+      "commit refs/heads/main\ncommitter " +
+      committer +
+      " <bot@example.invalid> " +
       time +
-      " +0000\n" +
-      data("change " + i) +
+      " " +
+      zone +
+      "\n" +
+      (encoding ? "encoding " + encoding + "\n" : "") +
+      data(subject) +
       "M 100644 inline lib.js\n" +
       data("run(" + i + ");") +
-      "\n",
-  );
+      "\n"
+    );
+  });
   git(repo, ["fast-import", "--quiet"], Buffer.from(commands.join("") + "done\n"));
   return repo;
+}
+
+// Cut the history below the commit before the tip, as a clone of depth two does.
+function shallow(repo: string) {
+  writeFileSync(join(repo, ".git", "shallow"), git(repo, ["rev-parse", "HEAD~1"]));
 }
 
 test("windows bounded near the epoch or after 2099 select landings by exact committer second", (t) => {
@@ -53,11 +67,61 @@ test("windows bounded near the epoch or after 2099 select landings by exact comm
 
 test("a repository's log encoding cannot hide a shallow boundary inside the audit window", (t) => {
   const repo = repository(t, [day, day + 1, day + 2]);
-  writeFileSync(join(repo, ".git", "shallow"), git(repo, ["rev-parse", "HEAD~1"]));
+  shallow(repo);
   git(repo, ["config", "i18n.logOutputEncoding", "UTF-16"]);
   const window = { from: day + 1, to: day + 2 };
   const refused = /shallow-audit-window-fetch-more-history/;
   assert.throws(() => history(repo, "HEAD", window), refused);
   assert.throws(() => history(repo, "HEAD", window, parseAttribution({}), "attribution"), refused);
   assert.equal(history(repo, "HEAD", { from: day + 2, to: day + 2 }).rows.length, 1);
+});
+
+test("a signed shallow boundary is read without running the repository's signature verifier", (t) => {
+  const repo = repository(t, [day, day + 1, day + 2]);
+  // fast-import cannot write a signature header, so rewrite the last two commits.
+  const raw = (rev: string) => git(repo, ["cat-file", "commit", rev]).toString();
+  const write = (commit: string) =>
+    git(repo, ["hash-object", "-t", "commit", "-w", "--stdin"], Buffer.from(commit)).toString().trim();
+  const signature =
+    "gpgsig -----BEGIN PGP SIGNATURE-----\n \n iQEzBAABCAAdFiEE\n -----END PGP SIGNATURE-----\n";
+  const unsigned = git(repo, ["rev-parse", "HEAD~1"]).toString().trim();
+  const signed = write(raw(unsigned).replace("\n\n", "\n" + signature + "\n"));
+  git(repo, ["update-ref", "refs/heads/main", write(raw("HEAD").replace(unsigned, signed))]);
+  shallow(repo);
+  // A verifier writes its findings to standard error, and Git copies them into the log.
+  const verifier = join(repo, "verify.sh");
+  const script = '#!/bin/sh\n: > "$0.ran"\necho "gpg: no valid OpenPGP data found." >&2\nexit 1\n';
+  writeFileSync(verifier, script, { mode: 0o755 });
+  git(repo, ["config", "gpg.program", verifier.replaceAll("\\", "/")]);
+  git(repo, ["config", "log.showSignature", "true"]);
+  assert.equal(history(repo, "HEAD", { from: day + 2, to: day + 2 }).rows.length, 1);
+  assert.throws(
+    () => history(repo, "HEAD", { from: day + 1, to: day + 2 }),
+    /shallow-audit-window-fetch-more-history/,
+  );
+  assert.equal(existsSync(verifier + ".ran"), false);
+});
+
+test("the encoding a shallow boundary declares cannot change the time the audit compares", (t) => {
+  // Git converts a commit from the encoding it declares before it formats a log line. Read as
+  // UTF-7, this name ends the committer line and starts another with an earlier time. A plus
+  // sign opens an encoded run, so the zones here are written with a minus.
+  const utf7 = (text: string) =>
+    "+" + Buffer.from(text, "utf16le").swap16().toString("base64").replace(/=+$/, "") + "-";
+  const earlier = "Z" + utf7("\ncommitter Y <y@example.invalid> 5 -0100\n");
+  // As UTF-16 a commit of even length becomes unrelated characters, and one of odd length is
+  // left alone. These two differ by one byte.
+  for (const boundary of [
+    { encoding: "UTF-7", committer: earlier, zone: "-0100" },
+    { encoding: "UTF-16", subject: "a" },
+    { encoding: "UTF-16", subject: "ab" },
+  ]) {
+    const repo = repository(t, [day, day + 1, day + 2], (i) => (i === 1 ? boundary : {}));
+    shallow(repo);
+    assert.throws(
+      () => history(repo, "HEAD", { from: day + 1, to: day + 2 }),
+      /shallow-audit-window-fetch-more-history/,
+    );
+    assert.equal(history(repo, "HEAD", { from: day + 2, to: day + 2 }).rows.length, 1);
+  }
 });
