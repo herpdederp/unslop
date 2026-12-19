@@ -3,9 +3,11 @@ import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
+import { runInNewContext } from "node:vm";
 import { parseAttribution } from "../src/audit/attribution.js";
 import { compareFactories, workCategory } from "../src/audit/factories.js";
 import { iso } from "../src/audit/history.js";
+import { htmlReport } from "../src/audit/html.js";
 import { audit, type AuditReport } from "../src/audit/report.js";
 import { git, temporary } from "../src/source.js";
 
@@ -103,7 +105,7 @@ test("work categories, task labels and provenance constrain comparisons without 
 
 // An actual Git history. The producer never mentions a version. No change
 // reuses a path, so findings represent independent landing events here.
-function repository(t: TestContext) {
+function repository(t: TestContext, trailer: (i: number) => string = () => "Factory: pilot\n") {
   const temp = temporary("factories");
   t.after(() => temp.close());
   const repo = temp.path;
@@ -115,7 +117,7 @@ function repository(t: TestContext) {
       "commit refs/heads/main\ncommitter Worker <private@example.invalid> " +
       (from + i) +
       " +0000\n" +
-      data("Edit " + i + "\n\nFactory: pilot\n") +
+      data("Edit " + i + "\n\n" + trailer(i)) +
       "M 100644 inline src/file-" +
       i +
       ".ts\n" +
@@ -217,4 +219,58 @@ test("CLI maps squashed landings, reports both periods in text, JSON and HTML an
   const invalid = run("--factory-map", file);
   assert.equal(invalid.status, 2);
   assert.doesNotMatch(invalid.stderr, /private@example|bad tag/);
+});
+
+// The DOM members that the report's script uses, so it can run without a browser.
+class Stub {
+  textContent = "";
+  children: Stub[] = [];
+  style = {};
+  selectedIndex = 0;
+  oninput?: () => void;
+  constructor(
+    readonly id = "",
+    public value = "",
+  ) {}
+  get selectedOptions() {
+    return this.children;
+  }
+  append(...nodes: Stub[]) {
+    this.children.push(...nodes);
+  }
+  prepend(...nodes: Stub[]) {
+    this.children.unshift(...nodes);
+  }
+  replaceChildren(...nodes: Stub[]) {
+    this.children = nodes;
+  }
+  setAttribute() {}
+  addEventListener() {}
+}
+
+// Choose an option value in the report's Group filter and count the commits it lists.
+function groupFilter(html: string) {
+  const [, data, script] = /id="report">(.*?)<\/script>\s*<script>(.*)<\/script>/s.exec(html) ?? [];
+  // A browser preselects the first signal. The other filters start on an empty value.
+  const nodes = new Map([["factoryMetric", new Stub("factoryMetric", "blocked")]]);
+  const document = {
+    getElementById: (id: string) => nodes.get(id) ?? nodes.set(id, new Stub(id)).get(id),
+    createElement: () => new Stub(),
+  };
+  document.getElementById("report")!.textContent = data!;
+  runInNewContext(script!, { document });
+  return (value: string) => {
+    const select = nodes.get("factory")!;
+    select.value = value;
+    select.oninput!();
+    return Number(/(\d+) commits/.exec(nodes.get("count")!.textContent)?.[1]);
+  };
+}
+
+test("the HTML group filter keeps a factory named null apart from unassigned commits", (t) => {
+  const repo = repository(t, (i) => (i < 10 ? "Factory: null\n" : ""));
+  const listed = groupFilter(htmlReport(audit(repo, "HEAD", window, [], { attribution })));
+  assert.equal(listed("id:null"), 10);
+  assert.equal(listed("none"), 150);
+  assert.equal(listed(""), 160);
 });
