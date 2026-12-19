@@ -94,6 +94,10 @@ function comparable(rows: Sample[], cut: number, half: number) {
   return { before, after, overlap, common, total, scale: squares / total ** 2 };
 }
 
+// A difference of two rates carries rounding error. Without slack an exact
+// tie can land below a threshold that the method states as inclusive.
+const slack = 1e-9;
+
 // One factory per call. The two-sided weighted Hoeffding bound assumes
 // independent binary observations and unchanged expected rates within strata.
 // It covers this audit's factories, metrics and cuts, not repeated audits.
@@ -133,13 +137,13 @@ export function detectDrift(samples: Sample[], metrics: string[], factories: num
       const recentRate = recent / total;
       const delta = recentRate - baselineRate;
       const effect = Math.abs(delta);
-      if (effect < 0.05 || effect <= bound) continue;
+      if (effect < 0.05 - slack || effect <= bound) continue;
       const prior = strongest.get(metric)?.shift;
       if (prior && Math.abs(prior.delta) / prior.bound >= effect / bound) continue;
       // Test persistence at the strongest cut only. Trying weaker cuts after a
       // failed check could move a short spike across the midpoint.
       const sustained = [early, late].every(
-        (hits) => Math.sign(delta) * (hits / total - baselineRate) >= Math.max(0.05, effect / 2),
+        (hits) => Math.sign(delta) * (hits / total - baselineRate) >= Math.max(0.05, effect / 2) - slack,
       );
       strongest.set(metric, {
         sustained,

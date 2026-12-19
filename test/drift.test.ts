@@ -119,3 +119,18 @@ test("a statistically detectable four-point difference stays below the practical
   const rows = sequence(20000, (i) => (i >= 10000 && i % 25 === 0 ? ["x"] : []));
   assert.equal(detectDrift(rows, ["x"], 1).status, "no-shift");
 });
+
+test("exact ties meet the inclusive size and persistence thresholds despite rounding", () => {
+  // 3 of 30 earlier. A first later part of 5 of 15 holds exactly half the overall rise.
+  const parts = (early: number, late: number) =>
+    sequence(60, (i) => (i < 3 || (i >= 30 && i < 30 + early) || i >= 60 - late ? ["x"] : []));
+  assert.equal(detectDrift(parts(5, 12), ["x"], 1).status, "shift");
+  assert.equal(detectDrift(parts(4, 13), ["x"], 1).status, "no-shift");
+  // Five points exactly, from 10% to 15% and from 5% to 10%.
+  for (const hits of [2, 1]) {
+    const rows = sequence(20000, (i) => (i % 20 < (i < 10000 ? hits : hits + 1) ? ["x"] : []));
+    const result = detectDrift(rows, ["x"], 1);
+    assert.equal(result.status, "shift");
+    assert.equal(result.shifts[0]?.at, stamp(10000));
+  }
+});
