@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { covers } from "../src/core.js";
 import { audit } from "../src/audit/report.js";
-import { protectGlobs } from "../src/evidence/check.js";
+import { protectedEntry, protectGlobs } from "../src/evidence/check.js";
 import { scan } from "../src/evidence/scan.js";
 import { builtinProtected } from "../src/policy.js";
-import { git, temporary } from "../src/source.js";
+import { git, gitBlobId, temporary } from "../src/source.js";
 
 const protect = ["pipeline/**", "**/{prompts,scenarios}/**", ".factory/**"];
 const hidden = [
@@ -34,7 +34,10 @@ function worktree(t: TestContext, files: Record<string, string>) {
 }
 
 const start = Date.parse("2026-07-01T00:00:00Z") / 1000;
-type Files = Record<string, string | null | { link: string } | { executable: string }>;
+type Files = Record<
+  string,
+  string | null | { link: string } | { executable: string } | { submodule: string }
+>;
 // One commit a second on main, so a window of seconds selects exact landings.
 function landed(t: TestContext, sequence: Files[]) {
   const tmp = temporary("protect-audit");
@@ -54,6 +57,7 @@ function landed(t: TestContext, sequence: Files[]) {
       if (text === null) record += "D " + name + "\n";
       else if (typeof text === "string") record += "M 100644 inline " + name + "\n" + data(text);
       else if ("link" in text) record += "M 120000 inline " + name + "\n" + data(text.link);
+      else if ("submodule" in text) record += "M 160000 " + text.submodule + " " + name + "\n";
       else record += "M 100755 inline " + name + "\n" + data(text.executable);
     }
     return record + "\n";
@@ -76,6 +80,28 @@ test("protected patterns cover hidden names and compare letter case on every pla
     assert.ok(!covers(path, [glob]), path);
 });
 
+test("a built-in name is protected in any letter case, a caller's pattern only as written", (t) => {
+  const names = [
+    "Vitest.config.ts",
+    "packages/app/TSConfig.json",
+    ".ESLintrc.json",
+    "docs/claude.md",
+    ".GitHub/workflows/ci.yml",
+    "Biome.json",
+    "PNPM-Workspace.yaml",
+  ];
+  for (const path of names) assert.ok(protectedEntry(path, []), path);
+  assert.ok(!protectedEntry("Pipeline/steps.yml", ["pipeline/**"]));
+  assert.ok(!protectedEntry("vitest.settings.ts", []));
+  // Windows and macOS hand these files to a tool that asks for the usual name.
+  const { repo, base, put } = worktree(t, { "README.md": "one\n" });
+  for (const path of [...names, "Pipeline/steps.yml"]) put(path, "{}\n");
+  const { report } = scan({ repo, base, protect: ["pipeline/**"] });
+  const flagged = report.findings.filter((f) => f.kind === "protected").map((f) => f.path);
+  assert.deepEqual(flagged, [...names].sort());
+  assert.equal(report.blocking, names.length);
+});
+
 test("a caller's pattern blocks edits to hidden files beneath it", (t) => {
   const { repo, base, put } = worktree(t, Object.fromEntries(hidden.slice(0, 4).map((p) => [p, "one\n"])));
   for (const path of hidden) put(path, "two\n");
@@ -96,10 +122,21 @@ test("a malformed pattern is rejected instead of protecting nothing", (t) => {
     "pipeline/",
     " pipeline/**",
     "pipeline/** ",
-    "pipeline//steps.yml",
+    "\u2018pipeline/**\u2019",
+    "\u201Cpipeline/**\u201D",
+    "!pipeline/**",
+    "{./pipeline,ci}/**",
+    "{pipeline/,ci}",
+    "{,}",
   ])
     assert.ok(!protectGlobs.safeParse([glob]).success, glob);
-  assert.ok(protectGlobs.safeParse([...protect, "it's/a b.yml", "*.{yml,yaml}"]).success);
+  const accepted = ["it's/a b.yml", "*.{yml,yaml}", "pipeline//**", "{pipeline/,ci}/**", "app/[[]id[]]/**"];
+  assert.ok(protectGlobs.safeParse([...protect, ...accepted]).success);
+  // Repeated slashes match as one. Brackets form a set unless each is bracketed.
+  for (const glob of ["pipeline//**", "{pipeline/,ci}/**"])
+    assert.ok(covers("pipeline/steps.yml", [glob]), glob);
+  assert.ok(covers("app/[id]/page.tsx", ["app/[[]id[]]/**"]));
+  assert.ok(!covers("app/[id]/page.tsx", ["app/[id]/**"]));
   // cmd.exe and npm scripts on Windows hand single quotes to the program.
   const { repo, base, put } = worktree(t, { "pipeline/steps.yml": "one\n" });
   put("pipeline/steps.yml", "two\n");
@@ -228,4 +265,103 @@ test("deleting a protected binary resolves its addition and opens a deletion fin
     [["resolved"], ["outstanding"]],
   );
   assert.equal(commits[0]!.findings[0]!.resolvedBy, commits[1]!.commit);
+});
+
+test("a link or submodule at a protected directory gets the protected finding", (t) => {
+  const pin = (digit: string) => ({ submodule: digit.repeat(40) });
+  const repo = landed(t, [
+    { "notes/a.md": "one" },
+    {
+      pipeline: pin("1"),
+      vendor: pin("2"),
+      ".claude": { link: "tools/agent" },
+      "docs/latest": { link: "v2" },
+    },
+    { pipeline: pin("3"), vendor: pin("4") },
+    { pipeline: pin("1") },
+  ]);
+  const { commits, summary } = audit(repo, "HEAD", { from: start + 1, to: start + 3 }, ["pipeline/**"]);
+  assert.deepEqual(
+    commits.map((c) => c.skipped.map((s) => s.path + " " + s.reason)),
+    [
+      [".claude", "docs/latest", "pipeline", "vendor"].map((path) => path + " not-regular"),
+      ["pipeline not-regular", "vendor not-regular"],
+      ["pipeline not-regular"],
+    ],
+  );
+  const found = commits.map((c) =>
+    c.findings.map((f) =>
+      [f.path, f.kind, f.status + (f.resolvedBy ? " by " + f.resolvedBy : "")].join(" "),
+    ),
+  );
+  assert.deepEqual(found, [
+    [".claude protected outstanding", "pipeline protected outstanding"],
+    ["pipeline protected resolved by " + commits[2]!.commit],
+    ["pipeline protected outstanding"],
+  ]);
+  assert.equal(summary.blocking.outstanding, 3);
+});
+
+test("a manifest with a byte-order mark is read, not skipped", (t) => {
+  const marked = (scripts: object) =>
+    "\uFEFF" + JSON.stringify({ scripts, dependencies: { leftpad: "1" } });
+  const repo = landed(t, [
+    { "package.json": JSON.stringify({ scripts: { test: "vitest run" } }) },
+    { "package.json": marked({ test: "true" }) },
+    { "package.json": marked({ test: "vitest run" }) },
+  ]);
+  const { commits } = audit(repo, "HEAD", { from: start + 1, to: start + 2 });
+  assert.deepEqual(
+    commits.map((c) => c.skipped),
+    [[], []],
+  );
+  assert.deepEqual(
+    commits.map((c) => c.findings.map((f) => [f.kind, f.severity, f.status].join(" "))),
+    [
+      ["protected blocking resolved", "new-dependency info outstanding"],
+      ["protected blocking outstanding"],
+    ],
+  );
+  const { repo: tree, base, put } = worktree(t, { "package.json": '{"scripts":{"test":"vitest run"}}' });
+  put("package.json", marked({ test: "true" }));
+  const { report } = scan({ repo: tree, base });
+  assert.deepEqual(
+    report.findings.map((f) => f.kind),
+    ["protected", "new-dependency"],
+  );
+  assert.equal(report.blocking, 1);
+});
+
+test("a restore through a link ignores line endings on a protected path", (t) => {
+  const steps = "pipeline/steps.yml";
+  const repo = landed(t, [{ [steps]: "A\r\n" }, { [steps]: { link: "A" } }, { [steps]: "A\n" }]);
+  const { commits } = audit(repo, "HEAD", { from: start + 1, to: start + 2 }, protect);
+  assert.deepEqual(
+    commits.map((c) => c.findings.map((f) => f.status)),
+    [["resolved"], ["outstanding"]],
+  );
+  assert.equal(commits[0]!.findings[0]!.resolvedBy, commits[1]!.commit);
+});
+
+test("a type change needs no blob outside protected paths and tolerates a missing one inside", (t) => {
+  const steps = "pipeline/steps.yml";
+  const texts = ["kept elsewhere\n", "A\r\n"];
+  const repo = landed(t, [
+    { "notes/large.txt": texts[0]!, [steps]: texts[1]! },
+    { "notes/large.txt": { link: "elsewhere" }, [steps]: { link: "A" } },
+  ]);
+  // A partial clone can lack the blobs that a type change replaced.
+  for (const text of texts) {
+    const id = gitBlobId(text);
+    rmSync(join(repo, ".git", "objects", id.slice(0, 2), id.slice(2)));
+  }
+  const { commits } = audit(repo, "HEAD", { from: start + 1, to: start + 1 }, protect);
+  assert.deepEqual(
+    commits[0]!.skipped.map((s) => s.path + " " + s.reason),
+    ["notes/large.txt not-regular", steps + " not-regular"],
+  );
+  assert.deepEqual(
+    commits[0]!.findings.map((f) => [f.path, f.kind, f.status].join(" ")),
+    [steps + " protected outstanding"],
+  );
 });

@@ -161,6 +161,30 @@ test("T5.lockfile · dependency removal respects a protected lockfile in a hidde
   assert.equal(blocked.trace.reason, "not-allowed");
   assert.equal(blocked.after, undefined);
 });
+test("T5.hidden · the guards against a trim cover hidden paths and built-in names in any case", () => {
+  const unused = (path: string, body = "export const a = 1;\n") => {
+    const b = input({ "src/index.ts": "export {};", [path]: body });
+    b.normal!.files.push(path);
+    return b;
+  };
+  const file = (path: string): Selection => ({
+    id: "t",
+    kind: "D2",
+    purpose: "Remove unused file",
+    targets: [{ path, kind: "file" }],
+  });
+  assert.ok(select(unused("lib/.gen/a.ts"), file("lib/.gen/a.ts")).trace.proposed);
+  for (const path of ["scripts/run.ts", "scripts/.hidden/run.ts", "tools/Scripts/.cache/run.ts"])
+    assert.equal(select(unused(path), file(path)).trace.reason, "protected-file", path);
+  const generated = "lib/.gen/generated/a.ts";
+  const excluded = unused(generated);
+  excluded.policy.risk.inventory.exclusions = { "**/generated/**": "Generated client" };
+  assert.equal(select(excluded, file(generated)).trace.reason, "excluded");
+  const typed = unused(generated, "type Gone = string;\nexport const a = 1;\n");
+  typed.policy.risk.inventory.exclusions = { "**/generated/*.ts": "Generated client" };
+  const type = discover(typed).find((p) => p.kind === "D1" && p.targets[0]!.path === generated)!;
+  assert.equal(select(typed, type).trace.reason, "annotated-exception");
+});
 test("T5.discovery · exact local and value import edits keep runtime effects and module scope", () => {
   const path = "src/index.ts";
   const body =

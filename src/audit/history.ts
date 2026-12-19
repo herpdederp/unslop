@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { gitSha, requireThat } from "../core.js";
+import { gitSha, parseManifest, requireThat } from "../core.js";
 import { git, gitBlobId, gitTreeId, readBlobs } from "../source.js";
 import type { Change } from "../analysis/evidence.js";
 import { attribute, type Attribution, type AttributionMap } from "./attribution.js";
@@ -183,20 +183,35 @@ const maxBatch = 24 * 1024 * 1024;
 function invalidManifest(text?: string) {
   if (text === undefined) return false;
   try {
-    const value: unknown = JSON.parse(text);
+    const value: unknown = parseManifest(text);
     return !value || typeof value !== "object" || Array.isArray(value);
   } catch {
     return true;
   }
 }
-// Read only the regular sides of a type change, never link targets or gitlinks.
-const ids = (file: FileDelta) =>
-  file.before === file.after
-    ? []
-    : [file.before, file.after].filter((id): id is string => id !== undefined && !nonRegular(id));
+// A type change is never compared as text. Read its regular side only where
+// the caller follows the path by identity, so that CRLF alone is no difference.
+// Never read link targets or gitlinks.
+type Followed = (path: string) => boolean;
+function ids(file: FileDelta, followed: Followed) {
+  if (file.before === file.after || (file.unsupported && !followed(file.path))) return [];
+  return [file.before, file.after].filter((id): id is string => id !== undefined && !nonRegular(id));
+}
 
-function sizes(repo: string, rows: Revision[]) {
-  const all = [...new Set(rows.flatMap((r) => r.files.flatMap(ids)))];
+function sizes(repo: string, rows: Revision[], followed: Followed) {
+  // Only a blob that is compared as text has to be present. An identity falls
+  // back to the raw object ID when a partial clone lacks the blob.
+  const wanted = new Set<string>(),
+    required = new Set<string>();
+  for (const row of rows) {
+    for (const file of row.files) {
+      for (const id of ids(file, followed)) {
+        wanted.add(id);
+        if (!file.unsupported) required.add(id);
+      }
+    }
+  }
+  const all = [...wanted];
   const result = new Map<string, number>();
   if (!all.length) return result;
   const info = git(repo, [...offline, "cat-file", "--batch-check"], Buffer.from(all.join("\n") + "\n"))
@@ -206,6 +221,7 @@ function sizes(repo: string, rows: Revision[]) {
   requireThat(info.length === all.length, "incomplete-audit-objects");
   for (const [i, line] of info.entries()) {
     const [id, type, length] = line.split(" ");
+    if (id && id === all[i] && type === "missing" && !required.has(id)) continue;
     requireThat(
       id && id === all[i] && type === "blob" && Number.isSafeInteger(Number(length)),
       "missing-audit-blob",
@@ -217,8 +233,8 @@ function sizes(repo: string, rows: Revision[]) {
 
 // Read only changed blobs and keep the number of child processes independent
 // of the number of files. Split at commit boundaries so moves stay together.
-export function* landings(repo: string, rows: Revision[]) {
-  const size = sizes(repo, rows);
+export function* landings(repo: string, rows: Revision[], followed: Followed = () => false) {
+  const size = sizes(repo, rows, followed);
   let start = 0;
   while (start < rows.length) {
     let end = start,
@@ -226,9 +242,9 @@ export function* landings(repo: string, rows: Revision[]) {
     const batch = new Set<string>();
     while (end < rows.length && bytes < maxBatch) {
       for (const file of rows[end++]!.files) {
-        for (const id of ids(file)) {
-          const length = size.get(id)!;
-          if (length <= maxBlob && !batch.has(id)) {
+        for (const id of ids(file, followed)) {
+          const length = size.get(id);
+          if (length !== undefined && length <= maxBlob && !batch.has(id)) {
             batch.add(id);
             bytes += length;
           }
@@ -270,7 +286,7 @@ export function* landings(repo: string, rows: Revision[]) {
           skipped.push({ path, reason: "not-regular" });
           continue;
         }
-        if (ids(f).some((id) => size.get(id)! > maxBlob)) {
+        if (ids(f, followed).some((id) => size.get(id)! > maxBlob)) {
           skipped.push({ path, reason: "oversize" });
           continue;
         }

@@ -1,6 +1,6 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual, verify } from "node:crypto";
 import { posix } from "node:path";
-import { minimatch } from "minimatch";
+import { braceExpand, minimatch } from "minimatch";
 import { z } from "zod";
 
 export const DAY = 86_400_000;
@@ -120,8 +120,19 @@ const exact = {
   windowsPathsNoEscape: true,
   optimizationLevel: 2,
 } as const;
-export function covers(path: string, patterns: string[]) {
-  return patterns.some((pattern) => minimatch(path, pattern, exact));
+const anyCase = { ...exact, nocase: true } as const;
+// A caller's pattern compares letter case exactly. Pass `fold` for a built-in
+// list of tool names, which Windows and macOS serve in any letter case.
+export function covers(path: string, patterns: string[], fold = false) {
+  const options = fold ? anyCase : exact;
+  return patterns.some((pattern) => minimatch(path, pattern, options));
+}
+// The alternatives that the matcher tries for one pattern with braces.
+export const alternatives = (pattern: string) => braceExpand(pattern, exact);
+// npm, pnpm and Yarn read a manifest that starts with a byte-order mark, so a
+// strict parse would call it unreadable while its scripts still run.
+export function parseManifest(text: string) {
+  return JSON.parse(text.replace(/^\uFEFF/, ""));
 }
 export function draw(key: string, domain: string) {
   return Number.parseInt(mac(key, domain).slice(0, 13), 16) / 2 ** 52;

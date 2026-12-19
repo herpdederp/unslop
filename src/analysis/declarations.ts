@@ -1,5 +1,5 @@
 import ts from "typescript";
-import { digest, unique } from "../core.js";
+import { digest, parseManifest, unique } from "../core.js";
 import { exportNames, isSource, isTest, parseSource } from "./syntax.js";
 
 // Use the single-file declaration emitter. It never imports product modules or
@@ -47,7 +47,7 @@ export function resolvedExports(file: ts.SourceFile) {
 }
 export function dependencyChanges(a: string, b: string) {
   function versions(text: string) {
-    const doc = JSON.parse(text);
+    const doc = parseManifest(text);
     const entries = new Map<string, string[]>();
     for (const group of [
       "dependencies",

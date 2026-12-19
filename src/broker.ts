@@ -3,7 +3,6 @@ import { join, resolve, sep } from "node:path";
 import { z } from "zod";
 import {
   canonical,
-  covers,
   digest,
   filePath,
   gitSha,
@@ -16,11 +15,11 @@ import {
   type Tree,
 } from "./core.js";
 import { symbolIndex } from "./analysis/syntax.js";
-import type { Routed } from "./analysis/evidence.js";
+import { protectedPath, type Routed } from "./analysis/evidence.js";
 import type { GitHub } from "./github.js";
 import { bytesOf, fetchExact, git, gitTreeId, materialize, readTree, temporary, textOf } from "./source.js";
 import type { Change, SessionRecord, State } from "./line/state.js";
-import { builtinProtected, editRules, type RiskMap, type Policy, type Spec, type Step } from "./policy.js";
+import { editRules, type RiskMap, type Policy, type Spec, type Step } from "./policy.js";
 
 export type Inputs = {
   base: string;
@@ -73,7 +72,7 @@ export function retryInputs(
       continue;
     }
     if (
-      covers(path, [...builtinProtected, ...protectedPaths]) ||
+      protectedPath(path, { protected: protectedPaths }) ||
       /(?:^|\/)(?:memory|notes|instructions|plan|handoff)(?:\.[^/]+)?$/i.test(path)
     ) {
       feedback.push("Use the approved version of " + path + ".");

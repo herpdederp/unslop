@@ -1,4 +1,4 @@
-import { checkEvidence, protectGlobs, type Report } from "../evidence/check.js";
+import { checkEvidence, protectedEntry, protectGlobs, type Report } from "../evidence/check.js";
 import { balance, type FileEvidence } from "../analysis/counts.js";
 import { isSource } from "../analysis/syntax.js";
 import type { AttributionMap } from "./attribution.js";
@@ -164,7 +164,8 @@ export function audit(
   // Only retain the original text for open signals on paths touched again.
   const pending = new Map<string, Baseline[]>();
   const commits = [];
-  for (const { entries, changes, ...row } of landings(repo, rows)) {
+  const followed = (path: string) => protectedEntry(path, protect, true);
+  for (const { entries, changes, ...row } of landings(repo, rows, followed)) {
     const { commit } = row;
     const findings: AuditFinding[] = [];
     const opened = new Map<string, Open[]>();
@@ -211,11 +212,13 @@ export function audit(
     // A protected pattern reads only the path, so it still applies to a change
     // whose content was skipped. Give both sides a stand-in that parses
     // anywhere and keep only that rule's answer. Any review note would
-    // describe the stand-in, so leave it out.
-    const unread = row.skipped.map(({ path }) => ({
+    // describe the stand-in, so leave it out. A link or submodule can replace
+    // a whole directory, so it also answers for a pattern rooted at its path.
+    const unread = row.skipped.map(({ path, reason }) => ({
       path,
       before: "{}",
       after: JSON.stringify({ skipped: commit }),
+      directory: reason === "not-regular",
     }));
     const guarded = new Map<string, Open>();
     for (const item of checkEvidence(unread, [], false, protect).findings) {
