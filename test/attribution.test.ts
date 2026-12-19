@@ -7,7 +7,7 @@ import { git, temporary } from "../src/source.js";
 const window = { from: 1_800_000_000, to: 1_800_000_100 };
 const author = { email: "bot@example.invalid", factory: "nightly", version: "r2", task: "batch-9" };
 
-function repository(t: TestContext, bodies: string[]) {
+function repository(t: TestContext, bodies: string[], emails: string[] = []) {
   const temp = temporary("attribution");
   t.after(() => temp.close());
   const repo = temp.path;
@@ -17,7 +17,7 @@ function repository(t: TestContext, bodies: string[]) {
     const date = window.from + i + " +0000\n";
     return (
       "commit refs/heads/main\n" +
-      "author Bot <Bot@Example.invalid> " +
+      `author Bot <${emails[i] ?? "Bot@Example.invalid"}> ` +
       date +
       "committer Integrator <merge@example.invalid> " +
       date +
@@ -39,6 +39,8 @@ test("attribution rejects invalid fields and ambiguous caller mappings", () => {
     { commits: [entry, { ...entry, factory: "other" }] },
     { authors: [author, { ...author, email: author.email.toUpperCase() }] },
     { authors: [{ ...author, email: "bot" }] },
+    { authors: [{ ...author, email: "<bot@example.invalid>" }] },
+    { authors: [{ ...author, email: "the bot@example.invalid" }] },
     { commits: [{ ...entry, commit: "abc123" }] },
     { commits: [{ ...entry, trusted: true }] },
     { commits: [{ ...entry, factory: "bad label" }] },
@@ -159,6 +161,22 @@ test("commit records override conflicting claims and trailers take precedence ov
     ],
   );
   assert.doesNotMatch(JSON.stringify(rows), /@|other|bad claim/);
+});
+
+test("author mappings accept the addresses Git records for bot accounts and hosts without a dot", (t) => {
+  const emails = ["49699333+dependabot[bot]@users.noreply.github.com", "ci@buildhost", "root@localhost"];
+  const repo = repository(t, ["", "", "", ""], emails);
+  const authors = emails.map((email, i) => ({ email, factory: "bot-" + i }));
+  const { rows } = history(repo, "HEAD", window, parseAttribution({ authors }));
+  assert.deepEqual(
+    rows.map((r) => r.factory),
+    [
+      { id: "bot-0", version: null, source: "author" },
+      { id: "bot-1", version: null, source: "author" },
+      { id: "bot-2", version: null, source: "author" },
+      { id: null, version: null, source: "unknown" },
+    ],
+  );
 });
 
 const sha = "a".repeat(40);

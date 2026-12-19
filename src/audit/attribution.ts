@@ -22,6 +22,13 @@ const label = z
   .max(256)
   .refine((s) => s.trim() === s && !/[\r\n\0]/.test(s))
   .toLowerCase();
+// Git records an author address as written. Mail syntax rules would reject a
+// bot's "[bot]" local part or a host without a dot.
+const address = z
+  .string()
+  .regex(/^[^\s<>@]+@[^\s<>@]+$/)
+  .max(254)
+  .toLowerCase();
 // Accept extra fields in gh's exported data, but never in the caller's rules.
 // Only the number and the result of matching the rules survive ingestion.
 const pullRequest = z.object({
@@ -40,7 +47,7 @@ const records = z.array(landing).optional();
 const pulls = z.array(pullRequest).optional();
 const inputMap = z.strictObject({
   commits: z.array(landing).default([]),
-  authors: z.array(labels.extend({ email: z.email().max(254).toLowerCase() })).default([]),
+  authors: z.array(labels.extend({ email: address })).default([]),
   ci: records,
   github: z.strictObject({ pullRequests: pulls, rules: z.array(rule) }).optional(),
   markers: z.array(marker).max(16).optional(),
