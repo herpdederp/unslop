@@ -22,13 +22,18 @@ const label = z
   .max(256)
   .refine((s) => s.trim() === s && !/[\r\n\0]/.test(s))
   .toLowerCase();
-// Git records an author address as written. Mail syntax rules would reject a
-// bot's "[bot]" local part or a host without a dot. Reject U+FFFD because
-// distinct invalid UTF-8 byte sequences can decode to the same address.
+// Git records an author address as written and never checks its syntax. A
+// bot has "[bot]" in the local part, git-svn writes "user@host@<uuid>" or
+// "(no author)@<uuid>", and other importers leave out the "@". The key is only
+// compared with %ae. Refuse angle brackets, a NUL, a line break and outer
+// whitespace, which mark a slip in the map, and an unpaired surrogate, which
+// decoded UTF-8 never holds. Refuse U+FFFD too, because distinct invalid UTF-8
+// byte sequences decode to the same address.
 const address = z
   .string()
-  .regex(/^[^\s<>@\uFFFD]+@[^\s<>@\uFFFD]+$/)
+  .min(1)
   .max(254)
+  .refine((s) => s.trim() === s && !/[<>\0\r\n\uFFFD]/.test(s) && s.isWellFormed())
   .toLowerCase();
 // Accept extra fields in gh's exported data, but never in the caller's rules.
 // Only the number and the result of matching the rules survive ingestion.

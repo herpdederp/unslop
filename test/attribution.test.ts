@@ -40,11 +40,19 @@ test("attribution rejects invalid fields and ambiguous caller mappings", () => {
     { authors: {} },
     { commits: [entry, { ...entry, factory: "other" }] },
     { authors: [author, { ...author, email: author.email.toUpperCase() }] },
-    { authors: [{ ...author, email: "bot" }] },
+    { authors: [{ ...author, email: "" }] },
     { authors: [{ ...author, email: "<bot@example.invalid>" }] },
-    { authors: [{ ...author, email: "the bot@example.invalid" }] },
+    { authors: [{ ...author, email: "<bot@example.invalid" }] },
+    { authors: [{ ...author, email: "bot@example.invalid>" }] },
+    { authors: [{ ...author, email: " bot@example.invalid" }] },
+    { authors: [{ ...author, email: "bot@example.invalid\n" }] },
+    { authors: [{ ...author, email: "bot\n@example.invalid" }] },
+    { authors: [{ ...author, email: "bot\r@example.invalid" }] },
+    { authors: [{ ...author, email: "bot\0@example.invalid" }] },
+    { authors: [{ ...author, email: "bot\uD800@example.invalid" }] },
     { authors: [{ ...author, email: "andr\uFFFD@example.invalid" }] },
     { authors: [{ ...author, email: "bot@ex\uFFFDmple.invalid" }] },
+    { authors: [{ ...author, email: "b".repeat(239) + "@example.invalid" }] },
     { commits: [{ ...entry, commit: "abc123" }] },
     { commits: [{ ...entry, trusted: true }] },
     { commits: [{ ...entry, factory: "bad label" }] },
@@ -250,17 +258,24 @@ test("commit records override conflicting claims and trailers take precedence ov
   assert.doesNotMatch(JSON.stringify(rows), /@|other|bad claim/);
 });
 
-test("author mappings accept the addresses Git records for bot accounts and hosts without a dot", (t) => {
-  const emails = ["49699333+dependabot[bot]@users.noreply.github.com", "ci@buildhost", "root@localhost"];
-  const repo = repository(t, ["", "", "", ""], emails);
+test("author mappings accept the addresses Git records, also for bots and imported histories", (t) => {
+  const svn = "6c8d7289-2bf4-0310-a012-ef5d649a1542";
+  const emails = [
+    "49699333+dependabot[bot]@users.noreply.github.com",
+    "ci@buildhost",
+    "jdoe@example.invalid@" + svn,
+    "(no author)@" + svn,
+    "jdoe",
+    "b".repeat(238) + "@example.invalid",
+    "\u{1F916}@example.invalid",
+  ];
+  const repo = repository(t, [...emails.map(() => ""), ""], emails);
   const authors = emails.map((email, i) => ({ email, factory: "bot-" + i }));
   const { rows } = history(repo, "HEAD", window, parseAttribution({ authors }));
   assert.deepEqual(
     rows.map((r) => r.factory),
     [
-      { id: "bot-0", version: null, source: "author" },
-      { id: "bot-1", version: null, source: "author" },
-      { id: "bot-2", version: null, source: "author" },
+      ...emails.map((_, i) => ({ id: "bot-" + i, version: null, source: "author" })),
       { id: null, version: null, source: "unknown" },
     ],
   );
