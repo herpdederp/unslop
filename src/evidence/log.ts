@@ -1,8 +1,9 @@
-import { appendFileSync, lstatSync, readFileSync, realpathSync } from "node:fs";
+import { appendFileSync, lstatSync, readFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { z } from "zod";
 import { digest, gitSha, hash, reason, requireThat } from "../core.js";
 import type { Report } from "./check.js";
+import { realPath } from "./worktree.js";
 
 const finding = z.strictObject({
   event: z.literal("finding"),
@@ -28,7 +29,7 @@ const record = z.discriminatedUnion("event", [finding, verdict]);
 type Observation = z.infer<typeof finding>;
 
 function ledger(file: string, root?: string) {
-  const path = join(realpathSync.native(dirname(resolve(file))), basename(file));
+  const path = join(realPath(dirname(resolve(file))), basename(file));
   if (root) {
     const rel = relative(root, path);
     requireThat(isAbsolute(rel) || rel.startsWith(".." + sep), "keep-log-outside-repo");
