@@ -1,5 +1,5 @@
 import ts from "typescript";
-import { digest, distinct, matches, reason, requireThat, unique } from "../core.js";
+import { covers, digest, distinct, parseManifest, reason, requireThat, unique } from "../core.js";
 import { builtinProtected, type RiskMap, type Spec } from "../policy.js";
 import { assertion, literalSubject, tightened, widened, type Assertion } from "./assertions.js";
 import {
@@ -105,8 +105,9 @@ type Fact = {
   testData?: boolean;
 };
 type Parts = Map<string, Fact[]>;
-type Rules = Pick<RiskMap, "protected" | "snapshots">;
-export type Change = { path: string; before?: string; after?: string };
+type Rules = Pick<RiskMap, "protected" | "snapshots"> & { builtin?: string[] };
+// `directory` marks a link or submodule, which can stand where a directory was.
+export type Change = { path: string; before?: string; after?: string; directory?: boolean };
 const lineOf = (n: ts.Node) => n.getSourceFile().getLineAndCharacterOfPosition(n.getStart()).line + 1;
 
 function discardsError(clause: ts.CatchClause) {
@@ -915,6 +916,20 @@ function pairs(changes: Change[]): Pair[] {
   return files;
 }
 
+// Windows and macOS serve `Vitest.config.ts` to a tool that asks for
+// `vitest.config.ts`, so a built-in name matches in any letter case on every
+// platform. A caller's pattern names its own paths and stays exact. A link or
+// submodule also answers for the directory it can replace.
+export function protectedPath(
+  path: string,
+  map: { protected: string[]; builtin?: string[] },
+  directory = false,
+) {
+  const covered = (name: string) =>
+    covers(name, [...builtinProtected, ...(map.builtin ?? [])], true) || covers(name, map.protected);
+  return covered(path) || (directory && covered(path + "/"));
+}
+
 export function evidenceBatch(changes: Change[], map: Rules) {
   const files = pairs(changes);
   const results = new Map(
@@ -946,7 +961,7 @@ export function evidence(
   const edits: Edit[] = [...pair.notes];
   if (before === after) return { edits, warnings: [] as string[] };
   const file = (kind: string) => edits.push({ kind, path, output: "<file>", before, after });
-  if (matches(path, [...builtinProtected, ...map.protected])) file("protected");
+  if (protectedPath(path, map, pair.directory)) file("protected");
   if (snapshotFile(path, map)) {
     const a = namedSnapshots(before ?? ""),
       b = namedSnapshots(after ?? "");
@@ -960,7 +975,7 @@ export function evidence(
   }
   if (/(^|\/)package\.json$/.test(path)) {
     const selected = (text: string | undefined) => {
-      const obj = JSON.parse(text ?? "{}");
+      const obj = parseManifest(text ?? "{}");
       return [
         "scripts",
         "eslintConfig",

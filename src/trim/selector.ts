@@ -3,6 +3,7 @@ import { posix } from "node:path";
 import { z } from "zod";
 import {
   DAY,
+  covers,
   deletionClasses,
   digest,
   distinct,
@@ -17,7 +18,8 @@ import {
   sameSet,
   type Tree,
 } from "../core.js";
-import { builtinProtected, type Policy, type Spec } from "../policy.js";
+import type { Policy, Spec } from "../policy.js";
+import { protectedPath } from "../analysis/evidence.js";
 import { isSource, isTest, parseSource, typeTargets } from "../analysis/syntax.js";
 import type { ObservedPair } from "../worker/supervisor.js";
 import { exclusion, incoming, inventory, mentions, type Graph } from "./inventory.js";
@@ -221,15 +223,9 @@ function transform(b: Base, p: Selection) {
   for (const t of p.targets) {
     const { path, kind, name } = t,
       body = tree[path]!;
-    requireThat(
-      allowed[p.kind].includes(kind) && !matches(path, [...builtinProtected, ...policy.risk.protected]),
-      "not-allowed",
-    );
+    requireThat(allowed[p.kind].includes(kind), "not-allowed");
     requireThat(!exclusion(map, full, name ? [name, path + "#" + name] : []), "excluded");
-    requireThat(
-      !Object.keys(map.exclusions).some((pattern) => matches(path, [pattern])),
-      "annotated-exception",
-    );
+    requireThat(!covers(path, Object.keys(map.exclusions)), "annotated-exception");
     requireThat(!isTest(path) || kind === "test", "test-needs-cluster");
     if (kind === "file" || kind === "test") {
       requireThat(
@@ -329,6 +325,8 @@ export function select(base: Base, input: Selection) {
   }
   trace.evaluated = true;
   try {
+    // Removing a dependency also rewrites its sibling lockfile when present.
+    requireThat(!touched.some((path) => protectedPath(path, base.policy.risk)), "not-allowed");
     const patch = transform(base, p);
     requireThat(patch.removed <= 400, "size-cap");
     trace.proposed = true;

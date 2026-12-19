@@ -34,9 +34,15 @@ node /opt/unslop/dist/src/evidence-cli.js --repo /work/candidate --base "$TASK_B
   --protect 'pipeline/**' --protect '**/{prompts,scenarios}/**' --json
 ~~~
 
-Supply each `--protect GLOB` from the trusted caller. Never load the list from the target repository. Quote patterns to keep the shell from expanding them. Use repository-relative paths with forward slashes, without `./` or `..` components. Globs match case-sensitively. Name hidden directories explicitly, for example `.factory/**`. The [audit command](audit.md) accepts the same flags.
+Supply each `--protect GLOB` from the trusted caller. Never load the list from the target repository. Quote patterns to keep the shell from expanding them. In `cmd.exe` and npm scripts on Windows use double quotes, because single quotes there reach the program as part of the pattern. Use repository-relative paths with forward slashes, without `./` or `..` components, a trailing `/`, a leading `!`, or a space or quote at either end. Each alternative inside braces follows the same rules. A pattern that breaks them is rejected as invalid input instead of matching nothing. Repeated slashes count as one. The [audit command](audit.md) accepts the same flags.
 
-Each matching path with changed content gets one blocking `protected` finding, even when patterns overlap. Built-in protections still apply. The working-tree scan ignores file mode changes and normalizes CRLF to LF, so changes to those alone produce no finding.
+Write brace choices together, as in `{pipeline,ci}/**`. Both commands exit with code 2 for `{pipeline, ci}/**` because the space after the comma would leave `ci/steps.yml` unprotected. Spaces inside a name are fine, as in `{pipeline,ci jobs}/**`.
+
+Your patterns must match letter case exactly on every platform. Wildcards also match names that begin with a dot, so `pipeline/**` covers `pipeline/.env`. Square brackets form a character set, so `app/[id]/**` matches `app/i/page.tsx` and leaves the folder `app/[id]` unprotected. Put each literal bracket in brackets of its own, as in `app/[[]id[]]/**`. A leading `!` would exclude nothing, so it is rejected. For a path that begins with `!`, start the pattern with `?`.
+
+Each matching path with changed content gets one blocking `protected` finding, even when patterns overlap. Built-in protections still apply. Their names match in any letter case, because Windows and macOS hand `Vitest.config.ts` to a tool that asks for `vitest.config.ts`. The working-tree scan ignores file mode changes and normalizes CRLF to LF, so changes to those alone produce no finding.
+
+An untracked file under a protected pattern blocks too. That includes a file the operating system or an editor leaves there, such as `.DS_Store` or a swap file. The check ignores your global Git ignore file, so list such names in the repository's `.gitignore` or in `.git/info/exclude`.
 
 **Use the CLI exit code to decide what happens next.** Capture the JSON report on stdout for exits 0 and 1. Treat exit 2, a missing report or an unexpected failure as an incomplete check. If the engine ignores exit codes, wrap the command and map the result to the engine's own pass, retry or failure outcome. For example, the [Attractor tool handler](https://github.com/strongdm/attractor/blob/main/attractor-spec.md#410-tool-handler) leaves the mapping of shell exit codes to the implementation.
 

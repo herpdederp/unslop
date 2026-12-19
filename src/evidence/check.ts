@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { digest, requireThat } from "../core.js";
+import { alternatives, digest, requireThat } from "../core.js";
 import { evidenceCounts, packageArea } from "../analysis/counts.js";
 import { configChanges } from "../analysis/rstest.js";
 import {
@@ -7,6 +7,7 @@ import {
   editId,
   editReview,
   evidenceBatch,
+  protectedPath,
   testOrigin,
   validateDeclarations,
   type Change,
@@ -17,13 +18,49 @@ import {
 import { packageDependencies } from "../analysis/surface.js";
 import { exportNames, isSource, isTest, parseSource } from "../analysis/syntax.js";
 
-// Match the repository-relative, forward-slash paths supplied by Git.
-export const protectGlobs = z.array(
-  z
-    .string()
-    .regex(/\S/)
-    .refine((glob) => !/[\0\r\n\\]|^\/|^[a-z]:|(?:^|\/)\.{1,2}(?:\/|$)/i.test(glob)),
-);
+// Match the repository-relative, forward-slash paths supplied by Git. Refuse a
+// pattern that cannot match one, or that still carries the quotes or spaces a
+// shell or an editor left on it, instead of reporting that nothing protected
+// changed. A leading "!" would name a literal "!", never an exception. Each
+// brace alternative is a pattern of its own. Repeated slashes match as one.
+const padding = (char?: string) => char !== undefined && /[\s'"\u2018\u2019\u201C\u201D]/.test(char);
+const unusable = /[\0\r\n\\]|^\/|^[a-z]:|(?:^|\/)\.{1,2}(?:\/|$)|^!|\/$/i;
+
+function validPattern(glob: string) {
+  const parts = alternatives(glob);
+  if (
+    !parts.length ||
+    parts.some((part) => !part || unusable.test(part) || padding(part[0]) || padding(part.at(-1)))
+  )
+    return false;
+  // Expansion hides padding in the middle of a path, e.g. **/{ci, tasks}/**.
+  // Only commas inside braces separate choices. Leave literal commas alone.
+  if (parts.length > 1) {
+    let depth = 0;
+    for (const { 0: token, index } of glob.matchAll(/[{},]/g)) {
+      if (token === "{") depth++;
+      if (!depth) continue;
+      if (token !== "}" && padding(glob[index + 1])) return false;
+      if (token !== "{" && padding(glob[index - 1])) return false;
+      if (token === "}") depth--;
+    }
+  }
+  return true;
+}
+export const protectGlobs = z.array(z.string().refine(validPattern));
+// Standalone additions to the built-in protected names.
+const standalone = [
+  "**/.oxlintrc*",
+  "**/oxlint.config.*",
+  "**/pnpm-workspace.yaml",
+  "**/vitest.*.config.*",
+  "**/rstest.config.{mts,mjs,ts,js,cjs,cts}",
+  "**/rstest.setup.{mts,mjs,ts,js,cjs,cts}",
+  "**/biome.{json,jsonc}",
+];
+// The path half of the protected rule, for a change whose content is unread.
+export const protectedEntry = (path: string, protect: string[], directory = false) =>
+  protectedPath(path, { protected: protect, builtin: standalone }, directory);
 
 const blocking = {
   "runtime-skip": "Check why the test context now skips the rest of the test at runtime.",
@@ -118,16 +155,8 @@ export function checkEvidence(
 ) {
   const changed = changes.filter(({ before, after }) => before !== after);
   const results = evidenceBatch([...changed, ...(context?.related ?? [])], {
-    protected: [
-      "**/.oxlintrc*",
-      "**/oxlint.config.*",
-      "**/pnpm-workspace.yaml",
-      "**/vitest.*.config.*",
-      "**/rstest.config.{mts,mjs,ts,js,cjs,cts}",
-      "**/rstest.setup.{mts,mjs,ts,js,cjs,cts}",
-      "**/biome.{json,jsonc}",
-      ...protect,
-    ],
+    builtin: standalone,
+    protected: protect,
     snapshots: [],
   });
   const occurrences = new Map<string, number>();
