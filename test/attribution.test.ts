@@ -154,6 +154,20 @@ test("repository trailer aliases stop an opt-in audit before Git renames or re-m
   assert.equal(history(repo, "HEAD", window).rows.length, 2);
 });
 
+test("a repository's trailer separators cannot change which lines an opt-in audit reads", (t) => {
+  const repo = repository(t, ["Factory= attractor", "Factory: build\nFactory-Version: 3"]);
+  const read = () => history(repo, "HEAD", window, parseAttribution({})).rows.map((r) => r.factory);
+  const unconfigured = read();
+  assert.deepEqual(unconfigured, [
+    { id: null, version: null, source: "unknown" },
+    { id: "build", version: "3", source: "trailer" },
+  ]);
+  for (const separators of [":=", "="]) {
+    git(repo, ["config", "trailer.separators", separators]);
+    assert.deepEqual(read(), unconfigured);
+  }
+});
+
 test("commit records override conflicting claims and trailers take precedence over author hints", (t) => {
   const repo = repository(t, [
     "Factory: other",
