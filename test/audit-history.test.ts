@@ -228,3 +228,10 @@ test("a landing whose committer line has no readable time stops the audit", (t) 
   assert.throws(() => history(repo, "HEAD", { from: day, to: day + 1 }), /invalid-audit-commit-time/);
   assert.equal(history(repo, "HEAD", { from: day, to: day }).rows.length, 1);
 });
+
+test("a failed Git call is reported under the command's name, not under a leading option", (t) => {
+  const repo = repository(t, [day]);
+  assert.throws(() => history(repo, "missing", { from: day, to: day }), /git-rev-parse-failed/);
+  const options = ["-c", "core.abbrev=40", "--no-lazy-fetch"];
+  assert.throws(() => git(repo, [...options, "cat-file", "-e", "missing"]), /git-cat-file-failed/);
+});
