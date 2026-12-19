@@ -1,20 +1,30 @@
 import ts from "typescript";
 import { digest } from "../core.js";
 import { assertion } from "./assertions.js";
-import { frameworkName, lexicalBinding, syntaxKey, testName, visit } from "./syntax.js";
+import { lexicalBinding, syntaxKey, testName, testScope, visit } from "./syntax.js";
 import { helperBody, helperOwners } from "./test-helpers.js";
+import { hookRegistration, importIdentity, sideEffectImport } from "./hook-setup.js";
 
 // A registration may only be moved through ordinary enabled suites. A call in
 // a conditional, an unused function, or after a return is not a replacement.
 type Scope = ts.SourceFile | ts.Block;
-type Setup = { exit: number; hooks: Map<ts.Expression, string>; key: string };
+type Setup = {
+  exit: number;
+  hooks: Map<ts.Expression, string[]>;
+  key: string;
+  installers: ts.SourceFile[];
+  uncertain: boolean;
+};
 const setups = new WeakMap<Scope, Setup>();
 function setup(scope: Scope) {
   const cached = setups.get(scope);
   if (cached) return cached;
-  const hooks = new Map<ts.Expression, string>();
+  const hooks = new Map<ts.Expression, string[]>();
+  const installers: ts.SourceFile[] = [];
+  let uncertain = false;
   let exit = Infinity;
   for (const step of scope.statements) {
+    if (sideEffectImport(step)) uncertain = true;
     if (ts.isReturnStatement(step) || ts.isThrowStatement(step)) {
       exit = step.pos;
       break;
@@ -22,17 +32,23 @@ function setup(scope: Scope) {
     if (!ts.isExpressionStatement(step)) continue;
     const call = step.expression;
     if (ts.isBinaryExpression(call) && call.operatorToken.kind === ts.SyntaxKind.EqualsToken)
-      hooks.set(call, syntaxKey(call));
+      hooks.set(call, [syntaxKey(call)]);
     if (!ts.isCallExpression(call)) continue;
-    if (
-      !testName(call) &&
-      (ts.isBlock(scope) ||
-        (ts.isIdentifier(call.expression) &&
-          /^(before|after)(Each|All)?$/.test(frameworkName(call.expression))))
-    )
-      hooks.set(call, syntaxKey(call));
+    if (testName(call)) continue;
+    const registration = hookRegistration(call);
+    if (registration) {
+      hooks.set(call, registration.keys);
+      if (registration.installer) installers.push(registration.installer);
+      if (registration.uncertain) uncertain = true;
+    } else if (ts.isBlock(scope)) hooks.set(call, [syntaxKey(call)]);
   }
-  const result = { exit, hooks, key: hooks.size ? digest([...hooks.values()]) : "" };
+  const result = {
+    exit,
+    hooks,
+    key: hooks.size ? digest([...hooks.values()].flat()) : "",
+    installers,
+    uncertain,
+  };
   setups.set(scope, result);
   return result;
 }
@@ -87,6 +103,14 @@ export function enabledRegistration(call: ts.CallExpression, allowGuard = false)
   return !!test && !test.disabled && !test.only && !!enclosing(call, allowGuard)?.enabled;
 }
 
+export function hookContext(call: ts.CallExpression) {
+  const scopes = enclosing(call, true)?.scopes.map(setup) ?? [];
+  return {
+    uncertain: scopes.some((scope) => scope.uncertain),
+    installers: scopes.flatMap((scope) => scope.installers),
+  };
+}
+
 // A stable title can remain inside an indirect registration on both sides.
 // Compare its guards without claiming that either branch actually ran.
 function conditions(call: ts.CallExpression) {
@@ -121,6 +145,11 @@ function inputs(body: ts.Node) {
     if (binding && binding.pos >= body.pos && binding.end <= body.end) return;
     keys.set(n.text, "");
     if (!binding) return;
+    if (ts.isImportSpecifier(binding)) {
+      const ref = importIdentity(n);
+      if (ref) keys.set(n.text, "import:" + JSON.stringify([n.text, ref]));
+      return;
+    }
     const decl = ts.isBindingElement(binding) ? binding.parent.parent : binding;
     if (!ts.isVariableDeclaration(decl) || !decl.initializer) return;
     let key = inputKeys.get(decl);
@@ -133,8 +162,8 @@ function inputs(body: ts.Node) {
   return keys;
 }
 
-function initializers(reads: Map<string, string>) {
-  return [...new Set(reads.values())].filter(Boolean).sort();
+function initializers(reads: Map<string, string>, localsOnly = false) {
+  return [...new Set(reads.values())].filter((v) => v && !(localsOnly && v.startsWith("import:"))).sort();
 }
 
 export function guardKey(expr: ts.Expression) {
@@ -157,9 +186,13 @@ function execution(call: ts.CallExpression) {
   const helper = helperBody(call);
   const hooks = context?.scopes.flatMap((scope) => {
     const { hooks, key } = setup(scope);
-    if (!helper?.hook || !hooks.has(helper.hook)) return key ? [key] : [];
-    const rest = [...hooks].flatMap(([hook, value]) => (hook === helper.hook ? [] : [value]));
-    return rest.length ? [digest(rest)] : [];
+    // Associate the hook with the scope that registered it. A file hook
+    // applies unchanged when a nested suite gets a new title.
+    const scoped = (value: string) =>
+      ts.isSourceFile(scope) ? value : JSON.stringify([testScope(scope), value]);
+    if (!helper?.hook || !hooks.has(helper.hook)) return key ? [scoped(key)] : [];
+    const rest = [...hooks].flatMap(([hook, value]) => (hook === helper.hook ? [] : value));
+    return rest.length ? [scoped(digest(rest))] : [];
   });
   const callback = call.arguments
     .slice(1)
@@ -203,6 +236,7 @@ function execution(call: ts.CallExpression) {
     !context && conditions(call),
     !!callback?.asteriskToken,
     fixture,
+    ts.isIdentifier(runner) && importIdentity(runner),
   ]);
   const shape = JSON.stringify([environment, structure]);
   const key = JSON.stringify([shape, initializers(reads)]);
@@ -217,6 +251,22 @@ export function executionKey(call: ts.CallExpression) {
 
 export function executionShape(call: ts.CallExpression) {
   return execution(call).shape;
+}
+
+// Adding a check can introduce a new import. For a retained registration,
+// compare bindings used on both sides, while keeping setup initializers strict.
+export function changedExecution(a: ts.CallExpression, b: ts.CallExpression) {
+  const old = execution(a),
+    next = execution(b);
+  if (old.key === next.key) return false;
+  if (
+    old.shape !== next.shape ||
+    JSON.stringify(initializers(old.reads, true)) !== JSON.stringify(initializers(next.reads, true))
+  )
+    return true;
+  for (const [name, key] of old.reads)
+    if (next.reads.has(name) && next.reads.get(name) !== key) return true;
+  return false;
 }
 
 // Added assertions may read extra variables. Require every original input to

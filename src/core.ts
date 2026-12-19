@@ -39,7 +39,7 @@ export const filePath = z
           (p) =>
             p !== "" &&
             !/[ .]$/.test(p) &&
-            !/^(?:\.git|\.git~\d|con|prn|aux|nul|com\d|lpt\d)(?:$|\.)/i.test(p),
+            !/^(?:\.git|\.?git~\d+|con|prn|aux|nul|com\d|lpt\d)(?:$|\.)/i.test(p),
         ),
     "unsafe path",
   );

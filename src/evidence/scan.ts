@@ -4,6 +4,7 @@ import { hash, reason } from "../core.js";
 import { checkEvidence, protectGlobs } from "./check.js";
 import { logFindings } from "./log.js";
 import { workingChanges } from "./worktree.js";
+import { relatedChanges } from "./context.js";
 
 export function scan(options: {
   repo: string;
@@ -22,7 +23,24 @@ export function scan(options: {
           .array(z.strictObject({ edit: hash, reason }))
           .parse(JSON.parse(readFileSync(options.declarations, "utf8")));
   const { root, base, changes } = workingChanges(options.repo, options.base, options.file);
-  const report = checkEvidence(changes, declarations, !!options.file?.length, protect);
+  const partial = !!options.file?.length;
+  let report = checkEvidence(changes, declarations, partial, protect);
+  if (
+    partial &&
+    report.findings.some((f) =>
+      [
+        "test-deletion",
+        "assertion-removed",
+        "test-setup-changed",
+        "file-moved",
+        "test-moved",
+        "test-renamed",
+      ].includes(f.kind),
+    )
+  ) {
+    const related = relatedChanges(root, base, changes);
+    if (related.length) report = checkEvidence(changes, declarations, true, protect, { related });
+  }
   const log = options.log ? logFindings(options.log, root, base, report, options.task) : undefined;
   return { root, changes, report: { base, ...report, log } };
 }

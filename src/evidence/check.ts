@@ -151,10 +151,14 @@ export function checkEvidence(
   declarations: Declared[] = [],
   partial = false,
   protect: string[] = [],
-  audit?: { subject: string; skipped: number },
+  context?: { subject?: string; skipped?: number; related?: Change[] },
 ) {
   const changed = changes.filter(({ before, after }) => before !== after);
-  const results = evidenceBatch(changed, { builtin: standalone, protected: protect, snapshots: [] });
+  const results = evidenceBatch([...changed, ...(context?.related ?? [])], {
+    builtin: standalone,
+    protected: protect,
+    snapshots: [],
+  });
   const occurrences = new Map<string, number>();
   const findings = changed.flatMap((change) => {
     const { edits } = results.get(change.path)!;
@@ -210,10 +214,10 @@ export function checkEvidence(
   return {
     files: changed.map((c) => c.path),
     counts: evidenceCounts(
-      [...results.values()].flatMap((r) => (r.counts ? [r.counts] : [])),
-      partial || !!audit?.skipped,
+      changed.flatMap(({ path }) => results.get(path)!.counts ?? []),
+      partial || !!context?.skipped,
       new Set(findings.filter((f) => f.kind === "test-deletion").map((f) => f.path)),
-      audit?.subject,
+      context?.subject,
     ),
     blocking: findings.filter((f) => f.severity === "blocking" && !f.declared).length,
     declared: findings.filter((f) => f.declared).length,
