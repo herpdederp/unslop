@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { attribute, parseAttribution } from "../src/audit/attribution.js";
 import { history } from "../src/audit/history.js";
@@ -7,7 +9,7 @@ import { git, temporary } from "../src/source.js";
 const window = { from: 1_800_000_000, to: 1_800_000_100 };
 const author = { email: "bot@example.invalid", factory: "nightly", version: "r2", task: "batch-9" };
 
-function repository(t: TestContext, bodies: string[]) {
+function repository(t: TestContext, bodies: string[], emails: string[] = []) {
   const temp = temporary("attribution");
   t.after(() => temp.close());
   const repo = temp.path;
@@ -17,7 +19,7 @@ function repository(t: TestContext, bodies: string[]) {
     const date = window.from + i + " +0000\n";
     return (
       "commit refs/heads/main\n" +
-      "author Bot <Bot@Example.invalid> " +
+      `author Bot <${emails[i] ?? "Bot@Example.invalid"}> ` +
       date +
       "committer Integrator <merge@example.invalid> " +
       date +
@@ -38,7 +40,19 @@ test("attribution rejects invalid fields and ambiguous caller mappings", () => {
     { authors: {} },
     { commits: [entry, { ...entry, factory: "other" }] },
     { authors: [author, { ...author, email: author.email.toUpperCase() }] },
-    { authors: [{ ...author, email: "bot" }] },
+    { authors: [{ ...author, email: "" }] },
+    { authors: [{ ...author, email: "<bot@example.invalid>" }] },
+    { authors: [{ ...author, email: "<bot@example.invalid" }] },
+    { authors: [{ ...author, email: "bot@example.invalid>" }] },
+    { authors: [{ ...author, email: " bot@example.invalid" }] },
+    { authors: [{ ...author, email: "bot@example.invalid\n" }] },
+    { authors: [{ ...author, email: "bot\n@example.invalid" }] },
+    { authors: [{ ...author, email: "bot\r@example.invalid" }] },
+    { authors: [{ ...author, email: "bot\0@example.invalid" }] },
+    { authors: [{ ...author, email: "bot\uD800@example.invalid" }] },
+    { authors: [{ ...author, email: "andr\uFFFD@example.invalid" }] },
+    { authors: [{ ...author, email: "bot@ex\uFFFDmple.invalid" }] },
+    { authors: [{ ...author, email: "b".repeat(239) + "@example.invalid" }] },
     { commits: [{ ...entry, commit: "abc123" }] },
     { commits: [{ ...entry, trusted: true }] },
     { commits: [{ ...entry, factory: "bad label" }] },
@@ -128,6 +142,89 @@ test("Git reports configured marker keys once per landing and never exposes mark
   assert.ok(metadata.rows.every((c) => c.files.length === 0 && c.factory?.source === "ci"));
 });
 
+test("repository trailer aliases stop an opt-in audit before Git renames or re-matches its keys", (t) => {
+  const repo = repository(t, ["Factory: other", "Fact: abbreviated"]);
+  const map = parseAttribution({});
+  const claims = () => history(repo, "HEAD", window, map).rows.map((r) => r.factory?.id);
+  const refused = /unsupported-trailer-config/;
+  for (const [name, value] of Object.entries({
+    "trailer.factory-version.key": "Factory-Version",
+    "trailer.factory.key": "Factory",
+    "trailer.factory.where": "end",
+  })) {
+    git(repo, ["config", name, value]);
+    assert.throws(claims, refused);
+    git(repo, ["config", "--unset", name]);
+  }
+  assert.deepEqual(claims(), ["other", null]);
+  writeFileSync(join(repo, "included.cfg"), '[trailer "factory"]\n\tkey = Factory\n');
+  git(repo, ["config", "include.path", "../included.cfg"]);
+  assert.throws(claims, refused);
+  assert.throws(() => history(repo, "HEAD", window, map, "attribution"), refused);
+  assert.equal(history(repo, "HEAD", window).rows.length, 2);
+});
+
+test("a repository's log output encoding cannot change what an audit reads", (t) => {
+  // Dropping the letter that ASCII cannot hold would leave a valid ID.
+  const repo = repository(t, ["Factory: café", "Factory: build"]);
+  const read = () => ({
+    plain: history(repo, "HEAD", window).rows,
+    factories: history(repo, "HEAD", window, parseAttribution({})).rows.map((r) => r.factory),
+  });
+  const unconfigured = read();
+  assert.deepEqual(unconfigured.factories, [
+    { id: null, version: null, source: "conflict" },
+    { id: "build", version: null, source: "trailer" },
+  ]);
+  for (const [name, value] of [
+    ["i18n.logOutputEncoding", "ASCII//IGNORE"],
+    ["i18n.commitEncoding", "ASCII//IGNORE"],
+    ["i18n.logOutputEncoding", "UTF-16"],
+  ] as const) {
+    git(repo, ["config", name, value]);
+    assert.deepEqual(read(), unconfigured);
+    git(repo, ["config", "--unset", name]);
+  }
+});
+
+test("a repository's trailer separators cannot change which lines an opt-in audit reads", (t) => {
+  const repo = repository(t, ["Factory= attractor", "Factory: build\nFactory-Version: 3"]);
+  const read = () => history(repo, "HEAD", window, parseAttribution({})).rows.map((r) => r.factory);
+  const unconfigured = read();
+  assert.deepEqual(unconfigured, [
+    { id: null, version: null, source: "unknown" },
+    { id: "build", version: "3", source: "trailer" },
+  ]);
+  for (const separators of [":=", "="]) {
+    git(repo, ["config", "trailer.separators", separators]);
+    assert.deepEqual(read(), unconfigured);
+  }
+});
+
+test("a repository's comment character cannot change which lines an opt-in audit reads", (t) => {
+  const repo = repository(t, [
+    "Factory: other",
+    "Factory: build\n# note\nFactory-Version: 2",
+    "Factory: build\n; note\nFactory-Version: 3",
+  ]);
+  const read = () => history(repo, "HEAD", window, parseAttribution({})).rows.map((r) => r.factory);
+  const unconfigured = read();
+  assert.deepEqual(unconfigured, [
+    { id: "other", version: null, source: "trailer" },
+    { id: "build", version: "2", source: "trailer" },
+    { id: null, version: null, source: "unknown" },
+  ]);
+  for (const [name, value] of [
+    ["core.commentChar", "F"],
+    ["core.commentString", "Factory"],
+    ["core.commentChar", ";"],
+  ] as const) {
+    git(repo, ["config", name, value]);
+    assert.deepEqual(read(), unconfigured);
+    git(repo, ["config", "--unset", name]);
+  }
+});
+
 test("commit records override conflicting claims and trailers take precedence over author hints", (t) => {
   const repo = repository(t, [
     "Factory: other",
@@ -159,6 +256,29 @@ test("commit records override conflicting claims and trailers take precedence ov
     ],
   );
   assert.doesNotMatch(JSON.stringify(rows), /@|other|bad claim/);
+});
+
+test("author mappings accept the addresses Git records, also for bots and imported histories", (t) => {
+  const svn = "6c8d7289-2bf4-0310-a012-ef5d649a1542";
+  const emails = [
+    "49699333+dependabot[bot]@users.noreply.github.com",
+    "ci@buildhost",
+    "jdoe@example.invalid@" + svn,
+    "(no author)@" + svn,
+    "jdoe",
+    "b".repeat(238) + "@example.invalid",
+    "\u{1F916}@example.invalid",
+  ];
+  const repo = repository(t, [...emails.map(() => ""), ""], emails);
+  const authors = emails.map((email, i) => ({ email, factory: "bot-" + i }));
+  const { rows } = history(repo, "HEAD", window, parseAttribution({ authors }));
+  assert.deepEqual(
+    rows.map((r) => r.factory),
+    [
+      ...emails.map((_, i) => ({ id: "bot-" + i, version: null, source: "author" })),
+      { id: null, version: null, source: "unknown" },
+    ],
+  );
 });
 
 const sha = "a".repeat(40);

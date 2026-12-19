@@ -48,7 +48,10 @@ export function git(cwd: string, args: string[], input?: Buffer, authentication?
   );
   if (result.status !== 0 && !authentication && process.env.UNSLOP_GIT_DEBUG === "1")
     console.error(result.stderr?.toString().slice(-500));
-  requireThat(result.status === 0, "git-" + args[0] + "-failed");
+  // Name the failure after the command. Callers put options such as
+  // --no-lazy-fetch or a -c pair in front of it.
+  const command = args.find((arg, i) => !arg.startsWith("-") && args[i - 1] !== "-c");
+  requireThat(result.status === 0, "git-" + command + "-failed");
   return result.stdout;
 }
 export function temporary(prefix: string) {

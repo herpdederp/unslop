@@ -158,7 +158,7 @@ export function audit(
   factories?: { attribution: AttributionMap; split?: number },
 ) {
   protectGlobs.parse(protect);
-  const { tip, rows } = history(repo, head, window, factories?.attribution);
+  const { tip, rows, shallowBoundary } = history(repo, head, window, factories?.attribution);
   const last = new Map<string, string>();
   for (const row of rows) for (const { path } of row.files) last.set(path, row.commit);
   // Only retain the original text for open signals on paths touched again.
@@ -301,6 +301,7 @@ export function audit(
     from: iso(window.from),
     to: iso(window.to),
     firstParent: true,
+    ...(shallowBoundary && { shallowBoundary }),
     summary: summarize(commits),
     endpoints: endpoints(repo, rows, commits),
     ...(factories && {

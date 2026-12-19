@@ -47,7 +47,7 @@ summary b{font-weight:600}
 .hot{background:#fbe6de;color:#9c341b}.done{background:#d6f0e6;color:#0d5b4a}
 article{padding:12px 18px 14px 34px;border-top:1px solid #e6e9e6}
 article p{margin:4px 0}
-#notice{border-left:3px solid #b46b31;padding:5px 11px;background:#fff4df}
+#notice,#shallow{border-left:3px solid #b46b31;padding:5px 11px;background:#fff4df}
 #footer{margin-top:22px}
 a{color:#076352;text-underline-offset:3px}
 #timeline{background:#fff;border:1px solid #d7ddd6;border-radius:10px;padding:14px 18px}
@@ -75,6 +75,7 @@ ${comparison?.styles ?? ""}
 <p class="muted" id="summary"></p>
 <p class="muted">A blocker is a signal for review. Resolved means the signal disappeared on a later comparison with its original parent. Moves and renames are events. Unknown means a skip or a changed test identity interrupted tracking.</p>
 <p id="notice" hidden></p>
+<p id="shallow" hidden></p>
 <section id="net" hidden>
 <h2>Net change in test evidence</h2>
 <p class="muted" id="bounds"></p>
@@ -131,6 +132,7 @@ const stillOpen=commits.filter(c=>c.findings.some(f=>f.severity==='blocking'&&f.
 el('volume').textContent=num(s.paths)+' changed paths · '+num(s.blocked)+' commits with blockers ('+num(stillOpen)+' still flagged) · '+num(s.informationalOnly)+' with information only · '+num(s.noFindings)+' without findings';
 el('summary').textContent=num(s.all.introduced)+' findings overall · '+num(s.all.outstanding)+' outstanding · '+num(s.all.resolved)+' resolved · '+num(s.all.event)+' events · '+num(s.all.unknown)+' unknown';
 if(s.skipped){el('notice').hidden=false;el('notice').textContent='Partial coverage. '+num(s.skipped)+' paths were skipped. Select Skipped path to inspect them.';}
+if(report.shallowBoundary){el('shallow').hidden=false;el('shallow').textContent='Shallow clone. History ends at '+short(report.shallowBoundary)+'. A landing behind it with a committer time in this period would be missing.';}
 const signed=n=>(n>0?'+':'')+num(n);
 function showCounts(parent,counts){
  const labels={tests:'Tests',assertions:'Assertions',disabled:'Disabled',focused:'Focused',conditional:'Conditional',expectedFailures:'Expected failures',runtimeSkips:'Runtime skips',knownRows:'Known rows',dynamicTables:'Unknown row counts',dynamicTitles:'Dynamic titles'};

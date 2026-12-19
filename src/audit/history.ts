@@ -71,15 +71,27 @@ function deltas(fields: string[], i: number) {
   return { files, next: i };
 }
 
-function revisions(raw: Buffer, attribution?: AttributionMap) {
+function revisions(repo: string, raw: Buffer, window: Window, attribution?: AttributionMap) {
   const fields = raw.toString("utf8").split("\0");
   const rows: Revision[] = [];
+  const encoded = new Map<string, number>();
   let i = 0;
   while (i < fields.length - 1) {
     const commit = gitSha.parse(fields[i++]);
     const parents = fields[i++]!.split(" ");
     const parent = parents[0] ? gitSha.parse(parents[0]) : null;
-    const committedAt = iso(Number(fields[i++]));
+    const time = fields[i++]!,
+      encoding = fields[i++]!;
+    // Git chose this landing by the time in its commit object. It fills these
+    // fields after converting the whole commit, header lines included, from
+    // the encoding the commit declares. One that is not a superset of ASCII
+    // leaves no committer line, and a crafted one can decode to another.
+    requireThat(
+      /^\d+$/.test(time) && Number(time) >= window.from && Number(time) <= window.to,
+      encoding ? "unsupported-commit-encoding" : "invalid-audit-commit-time",
+    );
+    if (encoding) encoded.set(commit, Number(time));
+    const committedAt = iso(Number(time));
     const author = fields[i++]!,
       subject = fields[i++]!;
     const factory = attribution && attribute(attribution, commit, fields[i++]!, fields[i++]!);
@@ -92,6 +104,21 @@ function revisions(raw: Buffer, attribution?: AttributionMap) {
     const { files, next } = deltas(fields, i);
     i = next;
     rows.push({ commit, parent, committedAt, author, subject, files, ...(factory && { factory }) });
+  }
+  // A decoded time can be wrong and still fall inside the window. Ask Git
+  // for the original object times in one batch, only for declared encodings.
+  if (encoded.size) {
+    const times = git(
+      repo,
+      [...offline, "rev-list", "--timestamp", "--no-walk", "--stdin"],
+      Buffer.from([...encoded.keys()].join("\n") + "\n"),
+    );
+    for (const line of times.toString().trim().split("\n")) {
+      const [time, commit] = line.split(" ");
+      requireThat(commit && encoded.get(commit) === Number(time), "unsupported-commit-encoding");
+      encoded.delete(commit);
+    }
+    requireThat(!encoded.size, "unsupported-commit-encoding");
   }
   return rows;
 }
@@ -110,17 +137,34 @@ export function history(
       .toString()
       .trim(),
   );
+  let shallowBoundary: string | undefined;
   if (run("rev-parse", "--is-shallow-repository").toString().trim() === "true") {
-    const [root, time] = run("log", "--first-parent", "--max-parents=0", "--format=%H %ct", tip, "--")
+    // rev-list prints the committer time that the window filter compares. It
+    // reads the commit object itself, so a declared encoding, a signature or a
+    // log setting can neither change the answer nor start a verifier.
+    const [time, end] = run("rev-list", "--first-parent", "--max-parents=0", "--timestamp", tip, "--")
       .toString()
       .trim()
       .split(" ");
-    if (Number(time) >= window.from) {
-      const header = run("cat-file", "commit", gitSha.parse(root)).toString().split("\n\n", 1)[0]!;
-      requireThat(!/^parent /m.test(header), "shallow-audit-window-fetch-more-history");
+    const boundary = gitSha.parse(end);
+    const header = run("cat-file", "commit", boundary).toString().split("\n\n", 1)[0]!;
+    // A root ends the history. A commit whose parents are missing ends only this clone of it.
+    if (/^parent /m.test(header)) {
+      // An unreadable time compares false and counts as inside the window.
+      requireThat(Number(time) < window.from, "shallow-audit-window-fetch-more-history");
+      // Committer times can run backwards, so a landing behind an older
+      // boundary can still belong to the window. Report where sight ends.
+      shallowBoundary = boundary;
     }
   }
-  const format = "--format=%H%x00%P%x00%ct%x00%an%x00%s";
+  // Repository settings under trailer.<alias>.* rename and re-match the keys
+  // Git prints, so clones of the same commits could report different factories.
+  if (attribution)
+    requireThat(
+      !/(^|\0)trailer\.[^\0]*\./.test(run("config", "--list", "--name-only", "-z").toString()),
+      "unsupported-trailer-config",
+    );
+  const format = "--format=%H%x00%P%x00%ct%x00%e%x00%an%x00%s";
   const keys = attribution?.markers?.map((key) => "key=" + key).join(",");
   const extra = attribution
     ? "%x00" +
@@ -129,28 +173,40 @@ export function history(
       (keys ? "%x00%(trailers:" + keys + ",only,keyonly)" : "")
     : "";
   const rows = revisions(
+    repo,
     run(
-      ...(attribution ? ["-c", "trailer.separators=:"] : []),
+      // Git skips lines that start with the comment character, so a repository's
+      // own choice could hide a trailer or accept a block that contains prose.
+      ...(attribution ? ["-c", "trailer.separators=:", "-c", "core.commentChar=#"] : []),
       "log",
       "--first-parent",
+      // Decode the landings as UTF-8 whatever Git's i18n settings say.
+      "--encoding=UTF-8",
       ...(mode === "changes" ? ["--diff-merges=first-parent", "--root", "--raw"] : ["--no-patch"]),
       "--reverse",
       "--no-ext-diff",
       "--no-textconv",
       "--no-renames",
+      // From a subdirectory, diff.relative drops every path outside it and the prefix of the rest.
+      "--no-relative",
+      // An ignore rule in .gitmodules or in the configuration hides a moved submodule pointer.
+      "--ignore-submodules=none",
       "--no-abbrev",
       "--no-notes",
       "--no-show-signature",
       format + extra,
       "-z",
-      "--since-as-filter=@" + window.from,
-      "--until=@" + window.to,
+      // An offset makes each bound a raw timestamp. Git's approximate parser
+      // misreads a bare @N below 100000000 and from the year 2100 on.
+      "--since-as-filter=@" + window.from + " +0000",
+      "--until=@" + window.to + " +0000",
       tip,
       "--",
     ),
+    window,
     attribution,
   );
-  return { tip, rows };
+  return { tip, rows, shallowBoundary };
 }
 
 // Compare the actual bounding trees. A timestamp filter can select two
@@ -166,6 +222,7 @@ export function endpointFiles(repo: string, first: Revision, last: Revision) {
     "--no-renames",
     "--no-ext-diff",
     "--no-textconv",
+    "--ignore-submodules=none",
     "--no-abbrev",
     first.parent ?? gitTreeId({}),
     last.commit,
