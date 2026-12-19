@@ -32,7 +32,10 @@ The package binary `unslop audit` and `npm run --silent line -- audit` take the 
 | `--to DATE` | An explicit end. A calendar date includes that entire UTC day. Timestamps require `Z` or an offset such as `-08:00`. |
 | `--protect GLOB` | Repeat for extra [protected paths](evidence.md#unattended-pipelines). Supply quoted repository-relative globs from the caller. The same list applies to each commit and every later recheck in this audit, regardless of historical repository settings. |
 | `--factories` | Enable [factory comparisons](factories.md) and a scan for sustained changes. Reads `Factory` and optional `Factory-Version` Git trailers from first-parent landings. |
-| `--factory-map FILE` | Supply an explicit JSON file mapping landing SHAs and author emails. Enables `--factories`. |
+| `--factory-map FILE` | Supply [mapping rules](factories.md) for landed SHAs, emails, GitHub authors or PR labels. Optionally monitor Git trailer keys. Enables `--factories`. |
+| `--github-prs FILE` | Read an array of merged PRs. Join by exact merge SHA. A PR match alone leaves the group unknown. Enables `--factories`. |
+| `--ci-records FILE` | Read an array of CI records keyed by final landing SHA. Enables `--factories`. |
+| `--attribution-only` | Check attribution coverage without scanning file contents. Text or JSON only. Cannot be combined with `--fail-on-open`, `--protect` or `--html`. A successful run says nothing about the safety of the changes. |
 | `--compare-from DATE` | Start the recent period here instead of at the midpoint. Enables `--factories`. The drift scan still uses the whole audit window. |
 | `--all` | Full text including informational and resolved findings. The default shows totals and up to ten recent outstanding blockers. |
 | `--json` | One JSON object with the resolved head, UTC bounds, summary, and commits in first-parent order, oldest first. |

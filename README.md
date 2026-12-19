@@ -31,13 +31,13 @@ The audit reads local first-parent history and compares every commit with its fi
 
 ## Compare software factories
 
-Add `--factories` to [compare factory output over time](docs/factories.md). A `Factory: build-team` trailer on a landed commit is enough. Versions are optional. For existing history, supply a private `--factory-map FILE` mapping landing SHAs or author emails to factories. No access to the factory's own source or runtime is needed.
+Add `--factories` to [compare factory output over time](docs/factories.md). A `Factory: build-team` trailer on a landed commit is enough. Versions are optional. For existing history, combine a private `--factory-map FILE` with exported GitHub PRs or CI records. The audit can distinguish a shared publisher from a known factory without access to the factory's source or runtime.
 
 ~~~sh
 node dist/src/audit-cli.js --repo /work/project --since 8w --factories --html > factories.html
 ~~~
 
-The report compares review signals across factories and periods. It also checks for sustained changes within each factory, including factories that never report a version. Results are advisory. Inspect attribution coverage and the underlying commits before drawing conclusions.
+Start with `--attribution-only` to check how many landings can be assigned and whether reporting has changed. The full comparison shows raw and matched rates, distinguishes new conditional tests from possible losses of coverage and checks for sustained shifts. These signals are advisory.
 
 ## Host a measurement line
 

@@ -3,7 +3,10 @@ import ts from "typescript";
 import { digest, requireThat, sha256, unique } from "../core.js";
 import { isSource, isTest } from "../analysis/syntax.js";
 import { builtinProtected } from "../policy.js";
+import { adjustRates } from "./adjustment.js";
 import type { Attribution } from "./attribution.js";
+import { calibrationMetrics, weakeningKinds as weakened } from "./calibration.js";
+import { coverageReport, intervals } from "./coverage.js";
 import { detectDrift, type Sample } from "./drift.js";
 import { iso, type Window } from "./history.js";
 
@@ -19,15 +22,9 @@ const metrics = [
   { id: "runner", label: "Runner change or interference" },
   { id: "growth", label: "File growth over 100 lines" },
   { id: "new-dependency", label: "Added dependency" },
+  ...calibrationMetrics,
 ];
 const names = metrics.map((m) => m.id);
-const weakened = new Set([
-  "test-deletion",
-  "disabled-test",
-  "assertion-removed",
-  "matcher-widened",
-  "literal-assertion",
-]);
 
 // Reports from separate invocations need a way to spot a different detector,
 // even when the package version or the target's Git revision did not change.
@@ -43,6 +40,9 @@ function ruleset(protect: string[]) {
     "../evidence/check",
     "./history",
     "./attribution",
+    "./calibration",
+    "./coverage",
+    "./adjustment",
     "./report",
     "./factories",
     "./drift",
@@ -83,6 +83,7 @@ export function workCategory(changes: { path: string }[]) {
 type Landing = {
   committedAt: string;
   factory?: Attribution;
+  calibration?: string[];
   work?: string;
   skipped: unknown[];
   findings: { kind: string; severity: string }[];
@@ -116,8 +117,8 @@ function pair() {
 // One landing is one observation for each applicable signal, even if a
 // single file produced hundreds of findings. Use introduction, never its
 // end-of-window status, so older work gets no extra time to look clean.
-function signals(findings: Landing["findings"]) {
-  const active = new Set<string>();
+function signals({ findings, calibration }: Landing) {
+  const active = new Set(calibration);
   for (const { kind, severity } of findings) {
     if (severity === "blocking") active.add("blocked");
     if (weakened.has(kind)) active.add("weakened");
@@ -125,15 +126,6 @@ function signals(findings: Landing["findings"]) {
     if (names.includes(kind)) active.add(kind);
   }
   return [...active];
-}
-
-// Partition inclusive Git seconds. The next interval starts exactly one
-// second after its predecessor, even if the duration isn't divisible by 8.
-function intervals({ from, to }: Window) {
-  const seconds = to - from + 1;
-  const n = Math.min(8, seconds);
-  const start = (i: number) => from + Math.floor((seconds * i) / n);
-  return Array.from({ length: n }, (_, i) => ({ from: iso(start(i)), to: iso(start(i + 1) - 1) }));
 }
 
 function factory(bins: ReturnType<typeof intervals>) {
@@ -151,6 +143,7 @@ export function compareFactories(
   window: Window,
   protect: string[],
   split = window.from + Math.floor((window.to - window.from + 1) / 2),
+  markers: string[] = [],
 ) {
   requireThat(
     Number.isSafeInteger(split) && split >= window.from && split <= window.to,
@@ -182,7 +175,7 @@ export function compareFactories(
     group.sources.set(a.source, (group.sources.get(a.source) ?? 0) + 1);
     const version = group.versions.get(a.version) ?? pair();
     group.versions.set(a.version, version);
-    const active = signals(c.findings);
+    const active = signals(c);
     const bucket = group.timeline.find((bin) => c.committedAt >= bin.from && c.committedAt <= bin.to);
     requireThat(bucket, "landing-outside-window");
     for (const stats of [group[side], version[side], bucket]) {
@@ -201,24 +194,28 @@ export function compareFactories(
         stratum: JSON.stringify([a.source, a.task ?? null, c.work]),
       });
   }
+  const coverageData = coverageReport(commits, window, split, markers);
   return {
     split: iso(split),
     ruleset: ruleset(protect),
     metrics,
     coverage: all,
+    monitor: coverageData.monitor,
     byPeriod,
-    groups: [...groups]
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([id, g]) => ({
-        id,
+    groups: coverageData.groups.map((monitored) => {
+      const g = groups.get(monitored.id)!;
+      return {
+        ...monitored,
         total: g.baseline.total + g.recent.total,
         sources: Object.fromEntries(g.sources),
         baseline: g.baseline,
         recent: g.recent,
         versions: [...g.versions].map(([version, periods]) => ({ version, ...periods })),
         timeline: g.timeline,
+        adjustment: adjustRates(g.samples, names, split),
         drift: detectDrift(g.samples, names, groups.size),
-      })),
+      };
+    }),
   };
 }
 

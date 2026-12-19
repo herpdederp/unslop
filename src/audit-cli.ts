@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { LineError, requireThat } from "./core.js";
-import { auditInstant, auditWindow } from "./audit/history.js";
+import { auditInstant, auditWindow, history, iso } from "./audit/history.js";
+import { coverageReport, type CoverageReport } from "./audit/coverage.js";
 import { parseAttribution } from "./audit/attribution.js";
 import type { FactoryReport } from "./audit/factories.js";
 import { audit, type AuditReport } from "./audit/report.js";
@@ -12,16 +13,49 @@ const usage = [
   "unslop audit [--repo DIR] [--head REV] [--since 2d | --from DATE] [--to DATE]",
   "             [--protect GLOB ...] [--json | --html [--github OWNER/REPO] | --all]",
   "             [--factories] [--factory-map FILE] [--compare-from DATE] [--fail-on-open]",
+  "             [--github-prs FILE] [--ci-records FILE] [--attribution-only]",
   "Reads committed first-parent history only. Defaults to HEAD and the last 48 hours.",
   "Use a positive number of hours, days or weeks, such as 24h, 2d or 1w.",
   "Dates include the whole UTC day. Timestamps require Z or a UTC offset.",
   "Repeat --protect to flag changes to additional repository-relative paths throughout the window.",
   "Use --factories to compare attributed landings and look for sustained shifts, with or without versions.",
   "--factory-map reads a caller-supplied JSON map. --compare-from starts the recent period (default midpoint).",
-  "Either option enables --factories. Detected shifts are advisory and never affect exit codes.",
+  "Use --github-prs and --ci-records for JSON arrays keyed by the exact merge or landing SHA.",
+  "These options enable --factories. Shifts are advisory. --attribution-only skips content checks (text or JSON).",
   "Use --all for every finding in text, --json for data or --html for a standalone report.",
   "By default a completed report exits 0. --fail-on-open exits 1 on outstanding blockers.",
 ].join("\n");
+
+const pct = (n: number) => (100 * n).toFixed(1) + "%";
+const rate = (n: number, total: number) => (total ? `${n}/${total} (${pct(n / total)})` : "no data");
+function monitoring(report: CoverageReport, all: boolean) {
+  const lines = ["", "Attribution coverage · all landings · recent from " + report.split];
+  function show(name: string, m: CoverageReport["monitor"], overall = false) {
+    lines.push(name + " · " + m.baseline.total + " → " + m.recent.total + " landings");
+    for (const key of m.metrics) {
+      const a = m.baseline.counts[key]!,
+        b = m.recent.counts[key]!;
+      if (all || key.startsWith("marker:") || (overall && (key === "assigned" || a || b)))
+        lines.push("  " + key + "   " + rate(a, m.baseline.total) + " → " + rate(b, m.recent.total));
+    }
+    for (const d of m.drift.shifts)
+      lines.push(
+        `  Coverage change · ${d.at} · ${d.metric} ${d.direction} · ${pct(d.baselineRate)} → ${pct(d.recentRate)}`,
+      );
+  }
+  show("Repository", report.monitor, true);
+  for (const group of report.groups)
+    if (
+      all ||
+      group.monitor.drift.shifts.length ||
+      group.monitor.metrics.some((k) => k.startsWith("marker:"))
+    )
+      show(group.id + " (" + group.scope + ")", group.monitor);
+  lines.push(
+    "Coverage can change with submission volume or missing labels. Publisher and workflow matches do not identify a generating factory.",
+  );
+  return lines;
+}
 
 function factoryText(report: FactoryReport, all: boolean) {
   const { coverage: c, groups, split, metrics, byPeriod } = report;
@@ -33,8 +67,7 @@ function factoryText(report: FactoryReport, all: boolean) {
     "Raw rates per eligible landing. Recent period starts " + split,
     `Eligible landings · baseline ${byPeriod.baseline.eligible}/${byPeriod.baseline.total} · recent ${byPeriod.recent.eligible}/${byPeriod.recent.total}`,
   ];
-  const pct = (n: number) => (100 * n).toFixed(1) + "%";
-  const rate = (n: number, total: number) => (total ? `${n}/${total} (${pct(n / total)})` : "no data");
+  lines.push(...monitoring(report, all));
   const status = {
     insufficient: "Insufficient history for a shift check.",
     incomparable: "Too little comparable work for a shift check.",
@@ -46,12 +79,24 @@ function factoryText(report: FactoryReport, all: boolean) {
     const provenance = Object.entries(sources)
       .map(([source, n]) => source + " " + n)
       .join(", ");
-    lines.push("", id + " · " + provenance);
+    const adj = group.adjustment;
+    lines.push("", id + " · " + provenance + " · " + group.scope);
+    lines.push(
+      adj.status === "adjusted"
+        ? `  Matched work · ${adj.baseline.comparable}/${adj.baseline.total} earlier and ${adj.recent.comparable}/${adj.recent.total} recent across ${adj.strata} groups`
+        : "  Too little comparable work for adjusted period rates.",
+    );
     for (const metric of metrics) {
       const a = baseline.counts[metric.id]!,
         b = recent.counts[metric.id]!;
+      const matched = adj.rates[metric.id]!;
       if (all || metric.id === "blocked" || a || b)
-        lines.push(`  ${metric.label}   ${rate(a, baseline.eligible)} → ${rate(b, recent.eligible)}`);
+        lines.push(
+          `  ${metric.label}   ${rate(a, baseline.eligible)} → ${rate(b, recent.eligible)}` +
+            (matched.delta === null
+              ? ""
+              : ` · matched ${pct(matched.baseline!)} → ${pct(matched.recent!)}`),
+        );
     }
     for (const v of versions)
       lines.push(
@@ -160,6 +205,9 @@ export function auditMain(args: string[]) {
         protect: { ...string, multiple: true },
         factories: flag,
         "factory-map": string,
+        "github-prs": string,
+        "ci-records": string,
+        "attribution-only": flag,
         "compare-from": string,
         json: flag,
         html: flag,
@@ -186,14 +234,47 @@ export function auditMain(args: string[]) {
       split === undefined || (split > window.from && split <= window.to),
       "invalid-factory-split",
     );
+    const input = (path?: string): unknown =>
+      path === undefined ? undefined : JSON.parse(readFileSync(path, "utf8"));
+    const repo = resolve(v.repo ?? "."),
+      head = v.head ?? "HEAD";
+    const attribution = parseAttribution(map === undefined ? {} : input(map), {
+      github: input(v["github-prs"]),
+      ci: input(v["ci-records"]),
+    });
+    if (v["attribution-only"]) {
+      requireThat(!v.html && !v["fail-on-open"] && !v.protect, "attribution-only-skips-evidence");
+      const { tip, rows } = history(repo, head, window, attribution, "attribution");
+      const report = coverageReport(
+        rows,
+        window,
+        split ?? window.from + Math.floor((window.to - window.from + 1) / 2),
+        attribution.markers,
+      );
+      const result = {
+        attributionOnly: true,
+        head: tip,
+        from: iso(window.from),
+        to: iso(window.to),
+        ...report,
+        landings: rows.map(({ commit, committedAt, factory }) => ({ commit, committedAt, factory })),
+      };
+      console.log(
+        v.json
+          ? JSON.stringify(result)
+          : ["Attribution only · no content checks · " + tip, ...monitoring(report, true)].join("\n"),
+      );
+      return;
+    }
     const factories =
-      v.factories || map !== undefined || split !== undefined
-        ? {
-            attribution: parseAttribution(map === undefined ? {} : JSON.parse(readFileSync(map, "utf8"))),
-            split,
-          }
+      v.factories ||
+      map !== undefined ||
+      split !== undefined ||
+      v["github-prs"] !== undefined ||
+      v["ci-records"] !== undefined
+        ? { attribution, split }
         : undefined;
-    const report = audit(resolve(v.repo ?? "."), v.head ?? "HEAD", window, v.protect, factories);
+    const report = audit(repo, head, window, v.protect, factories);
     console.log(
       v.json ? JSON.stringify(report) : v.html ? htmlReport(report, v.github) : readable(report, !!v.all),
     );

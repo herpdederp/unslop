@@ -1,5 +1,6 @@
 import { checkEvidence, protectGlobs, type Report } from "../evidence/check.js";
 import type { AttributionMap } from "./attribution.js";
+import { calibrate } from "./calibration.js";
 import { compareFactories, workCategory } from "./factories.js";
 import { history, iso, landings, type Window } from "./history.js";
 
@@ -160,7 +161,7 @@ export function audit(
     }
     for (const [path, bases] of transfers) pending.set(path, [...(pending.get(path) ?? []), ...bases]);
     const work = factories && !row.skipped.length && changes.length ? workCategory(changes) : undefined;
-    commits.push({ ...row, findings, ...(work && { work }) });
+    commits.push({ ...row, findings, ...(work && { work, calibration: calibrate(changes, findings) }) });
   }
   return {
     version: 1,
@@ -169,7 +170,9 @@ export function audit(
     to: iso(window.to),
     firstParent: true,
     summary: summarize(commits),
-    ...(factories && { factories: compareFactories(commits, window, protect, factories.split) }),
+    ...(factories && {
+      factories: compareFactories(commits, window, protect, factories.split, factories.attribution.markers),
+    }),
     commits,
   };
 }

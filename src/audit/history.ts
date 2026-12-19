@@ -61,6 +61,12 @@ function revisions(raw: Buffer, attribution?: AttributionMap) {
     const author = fields[i++]!,
       subject = fields[i++]!;
     const factory = attribution && attribute(attribution, commit, fields[i++]!, fields[i++]!);
+    // Git returns only the requested keys. A publication ID or other trailer
+    // value is neither an identity nor something to copy into a report.
+    if (factory && attribution?.markers?.length) {
+      const present = new Set(fields[i++]!.toLowerCase().split("\n"));
+      factory.markers = attribution.markers.filter((key) => present.has(key.toLowerCase()));
+    }
     const files: FileDelta[] = [];
     while (fields[i]?.trimStart().startsWith(":")) {
       const match = /^:(\d{6}) (\d{6}) ([0-9a-f]{40}) ([0-9a-f]{40}) [AMDT]$/.exec(
@@ -84,7 +90,13 @@ function revisions(raw: Buffer, attribution?: AttributionMap) {
   return rows;
 }
 
-export function history(repo: string, head: string, window: Window, attribution?: AttributionMap) {
+export function history(
+  repo: string,
+  head: string,
+  window: Window,
+  attribution?: AttributionMap,
+  mode: "changes" | "attribution" = "changes",
+) {
   requireThat(head && !head.startsWith("-") && !/[\0\r\n]/.test(head), "invalid-audit-head");
   const run = (...args: string[]) => git(repo, [...offline, ...args]);
   const tip = gitSha.parse(
@@ -103,18 +115,19 @@ export function history(repo: string, head: string, window: Window, attribution?
     }
   }
   const format = "--format=%H%x00%P%x00%ct%x00%an%x00%s";
+  const keys = attribution?.markers?.map((key) => "key=" + key).join(",");
   const extra = attribution
     ? "%x00" +
       (attribution.authors.size ? "%ae" : "") +
-      "%x00%(trailers:key=Factory,key=Factory-Version,only,unfold)"
+      "%x00%(trailers:key=Factory,key=Factory-Version,only,unfold)" +
+      (keys ? "%x00%(trailers:" + keys + ",only,keyonly)" : "")
     : "";
   const rows = revisions(
     run(
       ...(attribution ? ["-c", "trailer.separators=:"] : []),
       "log",
       "--first-parent",
-      "--diff-merges=first-parent",
-      "--root",
+      ...(mode === "changes" ? ["--diff-merges=first-parent", "--root", "--raw"] : ["--no-patch"]),
       "--reverse",
       "--no-ext-diff",
       "--no-textconv",
@@ -123,7 +136,6 @@ export function history(repo: string, head: string, window: Window, attribution?
       "--no-notes",
       "--no-show-signature",
       format + extra,
-      "--raw",
       "-z",
       "--since-as-filter=@" + window.from,
       "--until=@" + window.to,

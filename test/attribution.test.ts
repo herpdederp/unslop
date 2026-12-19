@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
-import { parseAttribution } from "../src/audit/attribution.js";
+import { attribute, parseAttribution } from "../src/audit/attribution.js";
 import { history } from "../src/audit/history.js";
 import { git, temporary } from "../src/source.js";
 
@@ -92,6 +92,42 @@ test("conflicting and invalid trailers stay anonymous even with a mapped author"
   assert.doesNotMatch(JSON.stringify(rows), /@|private|alpha|beta|orphan|nightly/);
 });
 
+test("Git reports configured marker keys once per landing and never exposes marker values", (t) => {
+  const repo = repository(t, [
+    "OpenClaw-Publication: private-one\nopenclaw-publication: private-two\nBUILD-id: private-three",
+    "OpenClaw-Publication: private-body\n\nAn ordinary final paragraph",
+    "OpenClaw-Publication=private-configured-separator",
+    "OpenClaw-Publication",
+    "OpenClaw-Publication:\nFactory-Version: orphan",
+    "Factory: build\nBuild-ID: private-run\n continuation",
+  ]);
+  git(repo, ["config", "trailer.separators", "="]);
+  const markers = ["Build-ID", "OpenClaw-Publication"];
+  const { rows } = history(repo, "HEAD", window, parseAttribution({ markers }));
+  assert.deepEqual(
+    rows.map((r) => r.factory?.markers),
+    [markers, [], [], [], ["OpenClaw-Publication"], ["Build-ID"]],
+  );
+  assert.deepEqual(
+    rows.map((r) => r.factory?.source),
+    ["unknown", "unknown", "unknown", "unknown", "conflict", "trailer"],
+  );
+  assert.doesNotMatch(JSON.stringify(rows), /private-|ordinary final|continuation|orphan/);
+  const ci = rows.map((r) => ({ commit: r.commit, factory: "build" }));
+  const metadata = history(
+    repo,
+    "HEAD",
+    window,
+    parseAttribution({ ci, markers: ["Factory", "Factory-Version"] }),
+    "attribution",
+  );
+  assert.deepEqual(
+    metadata.rows.map((c) => c.factory?.markers),
+    [[], [], [], [], ["Factory-Version"], ["Factory"]],
+  );
+  assert.ok(metadata.rows.every((c) => c.files.length === 0 && c.factory?.source === "ci"));
+});
+
 test("commit records override conflicting claims and trailers take precedence over author hints", (t) => {
   const repo = repository(t, [
     "Factory: other",
@@ -123,4 +159,182 @@ test("commit records override conflicting claims and trailers take precedence ov
     ],
   );
   assert.doesNotMatch(JSON.stringify(rows), /@|other|bad claim/);
+});
+
+const sha = "a".repeat(40);
+const pull = {
+  number: 126,
+  author: { login: "shared-bot[bot]", name: "Private name" },
+  labels: [{ name: "Project: UI", color: "ffaa00" }, { name: "additional metadata" }],
+  mergedAt: "2026-10-01T00:00:00Z",
+  mergeCommit: { oid: sha },
+  body: "Do not copy into the report",
+};
+const publish = { author: "SHARED-BOT[bot]", factory: "Shared" };
+const refresh = { author: "SHARED-BOT[bot]", label: "project: ui", factory: "UI-refresh" };
+const run = { commit: sha, factory: "build", task: "test", version: "3" };
+
+test("external PRs join only by exact merge SHA and retain a PR number without guessing a producer", (t) => {
+  const repo = repository(t, ["", "", "", "", ""]);
+  const rows = history(repo, "HEAD", window).rows;
+  const prs = rows.slice(0, 4).map(({ commit }, i) => ({
+    ...pull,
+    number: i + 1,
+    mergeCommit: { oid: commit },
+    author: i === 1 || i === 3 ? { login: "app/other" } : pull.author,
+    labels: i === 2 ? [{ name: "NATIVE" }] : pull.labels,
+  }));
+  const rules = [refresh, { label: "native", factory: "Native-refresh" }];
+  const inline = parseAttribution({ github: { rules, pullRequests: prs } });
+  const feed = parseAttribution({ github: { rules } }, { github: prs });
+  const tagged = history(repo, "HEAD", window, feed).rows.map((c) => c.factory);
+  assert.deepEqual(feed, inline);
+  assert.deepEqual(tagged, [
+    { id: "UI-refresh", version: null, source: "github-author-label", scope: "workflow", pr: 1 },
+    { id: null, version: null, source: "unknown", pr: 2 },
+    { id: "Native-refresh", version: null, source: "github-label", scope: "workflow", pr: 3 },
+    { id: null, version: null, source: "unknown", pr: 4 },
+    { id: null, version: null, source: "unknown" },
+  ]);
+  assert.doesNotMatch(JSON.stringify(tagged), /shared-bot|Private name|metadata|copy into|app\/other/);
+  const noRules = parseAttribution({}, { github: [pull] });
+  assert.deepEqual(attribute(noRules, sha, "", ""), {
+    id: null,
+    version: null,
+    source: "unknown",
+    pr: 126,
+  });
+});
+
+test("a shared publisher differs from a generating factory and cannot supply its version", () => {
+  const input = { github: { rules: [publish] }, authors: [author] };
+  const feeds = { github: [pull] };
+  const mapped = parseAttribution(input, feeds);
+  assert.deepEqual(attribute(mapped, sha, author.email, ""), {
+    id: "Shared",
+    version: null,
+    source: "github-author",
+    scope: "publisher",
+    pr: 126,
+  });
+  assert.deepEqual(attribute(mapped, sha, "", "Factory: creator"), {
+    id: "creator",
+    version: null,
+    source: "trailer",
+    pr: 126,
+  });
+  const withRun = parseAttribution(input, { ...feeds, ci: [run] });
+  const ci = { id: "build", version: "3", task: "test", source: "ci", scope: "factory", pr: 126 };
+  assert.deepEqual(attribute(withRun, sha, author.email, ""), ci);
+  assert.deepEqual(attribute(withRun, sha, "", "Factory: build\nFactory-Version: 1"), {
+    ...ci,
+    disputed: true,
+  });
+  const withRecord = parseAttribution(
+    { ...input, ci: [run], commits: [{ commit: sha, factory: "verified" }] },
+    feeds,
+  );
+  assert.deepEqual(attribute(withRecord, sha, "", ""), {
+    id: "verified",
+    version: null,
+    source: "record",
+    disputed: true,
+    pr: 126,
+  });
+});
+
+test("CI wins over a different GitHub attribution and marks disputes only within the same scope", () => {
+  const feeds = { github: [pull], ci: [run] };
+  const ci = { id: "build", version: "3", task: "test", source: "ci", scope: "factory", pr: pull.number };
+  const check = (rule: object) =>
+    attribute(parseAttribution({ github: { rules: [rule] } }, feeds), sha, "", "");
+  assert.deepEqual(check(refresh), ci);
+  const claim = { ...refresh, factory: run.factory, scope: "factory" };
+  assert.deepEqual(check(claim), ci);
+  assert.deepEqual(check({ ...claim, factory: "second" }), { ...ci, disputed: true });
+  assert.deepEqual(check({ ...claim, version: "2" }), { ...ci, disputed: true });
+  assert.deepEqual(check({ ...claim, task: "feature" }), { ...ci, disputed: true });
+});
+
+test("explicit null GitHub authors retain PR coverage but can match only label-only rules", () => {
+  const feeds = { github: [{ ...pull, author: null }] };
+  const github = { rules: [publish, refresh] };
+  assert.deepEqual(attribute(parseAttribution({ github }, feeds), sha, "", ""), {
+    id: null,
+    source: "unknown",
+    version: null,
+    pr: pull.number,
+  });
+  const rules = [...github.rules, { label: refresh.label, factory: refresh.factory }];
+  assert.deepEqual(attribute(parseAttribution({ github: { rules } }, feeds), sha, "", ""), {
+    id: refresh.factory,
+    source: "github-label",
+    scope: "workflow",
+    version: null,
+    pr: pull.number,
+  });
+});
+
+test("ambiguous PR rules stay unassigned regardless of order unless a direct record resolves the conflict", () => {
+  const feeds = { github: [pull] };
+  const conflict = { id: null, source: "conflict", version: null, pr: 126 };
+  for (const rules of [
+    [refresh, publish],
+    [publish, refresh],
+    [refresh, { ...refresh, version: "3" }],
+  ]) {
+    const input = { github: { rules }, authors: [author] };
+    const mapped = parseAttribution(input, feeds);
+    assert.deepEqual(attribute(mapped, sha, author.email, ""), conflict);
+    const recorded = parseAttribution({ ...input, ci: [run] }, feeds);
+    assert.equal(attribute(recorded, sha, "", "").disputed, true);
+  }
+  const corroborates = { label: refresh.label, factory: refresh.factory };
+  for (const rules of [
+    [refresh, corroborates],
+    [corroborates, refresh],
+  ]) {
+    const mapped = parseAttribution({ github: { rules } }, feeds);
+    assert.equal(attribute(mapped, sha, "", "").source, "github-author-label");
+  }
+  const rules = [{ ...refresh, scope: "factory" }];
+  const mapped = parseAttribution({ github: { rules } }, feeds);
+  assert.deepEqual(attribute(mapped, sha, "", "Factory: other"), conflict);
+  assert.deepEqual(attribute(mapped, sha, "", "Factory-Version: orphan"), conflict);
+});
+
+test("caller rules, feeds and marker names reject malformed or duplicate input", () => {
+  const github = { rules: [refresh], pullRequests: [pull] };
+  for (const input of [
+    { ci: [run, run] },
+    { ci: [{ ...run, scope: "unknown" }] },
+    { ci: [{ ...run, commit: sha.slice(0, 8) }] },
+    { github: { rules: [publish] } },
+    { github: { ...github, rules: [{ factory: "catch-all" }] } },
+    { github: { ...github, rules: [{ ...publish, lable: "typo" }] } },
+    { github: { ...github, rules: [{ ...publish, author: "*" }] } },
+    { github: { ...github, rules: [{ ...publish, label: "  " }] } },
+    { github: { ...github, pullRequests: [pull, { ...pull, number: 127 }] } },
+    { github: { ...github, pullRequests: [pull, { ...pull, mergeCommit: { oid: "b".repeat(40) } }] } },
+    { markers: ["Published", "published"] },
+    { markers: ["unsafe,key=Settings"] },
+    { markers: ["x".repeat(65)] },
+    { markers: Array.from({ length: 17 }, (_, i) => "a" + i) },
+  ])
+    assert.throws(() => parseAttribution(input), /invalid-attribution-map|duplicate-attribution/);
+  assert.deepEqual(parseAttribution({ markers: ["Build-Id"] }).markers, ["Build-Id"]);
+  for (const fields of [
+    { mergeCommit: { oid: "abc" } },
+    { mergedAt: null },
+    { author: undefined },
+    { author: { login: "" } },
+    { number: 1.5 },
+    { labels: ["user"] },
+  ])
+    assert.throws(
+      () => parseAttribution({}, { github: [{ ...pull, ...fields }] }),
+      /invalid-attribution-map/,
+    );
+  assert.throws(() => parseAttribution({ github }, { github: [pull] }), /duplicate-attribution/);
+  assert.throws(() => parseAttribution({ ci: [run] }, { ci: [run] }), /duplicate-attribution/);
 });

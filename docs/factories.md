@@ -12,9 +12,9 @@ node dist/src/audit-cli.js --repo /work/project --from 2026-10-01 --to 2026-11-3
   --factory-map /private/factories.json --compare-from 2026-11-01 --json > factories.json
 ~~~
 
-The first command compares the earlier and later halves of eight weeks. The second compares October with November. The baseline ends just before `--compare-from`. A date starts at midnight UTC. Timestamps need a zone or offset. Use a point inside the window, after its start. Changing this split affects the raw comparison only.
+The first command compares the earlier and later halves of eight weeks. The second compares October with November. The baseline ends just before `--compare-from`. A date starts at midnight UTC. Timestamps need a zone or offset. Use a point inside the window, after its start. This changes the fixed periods for counts, coverage and matched rates. The shift scans still use the whole history in the window.
 
-Use plain text for a quick read, `--all` to include every metric and finding, or `--html` to explore the data. Supplying `--factory-map` or `--compare-from` enables `--factories`. Without these options, the ordinary audit omits factory data.
+Use plain text for a quick read, `--all` to include every metric and finding, or `--html` to explore the data. Supplying a map, PR export, CI records or a split enables `--factories`. Ordinary audits omit factory data.
 
 ## Attribute a landing
 
@@ -54,13 +54,85 @@ Both arrays are optional. Each entry requires `factory` and its lookup key. Opti
 
 | Source in the report | How Unslop assigns it |
 | --- | --- |
-| `record` | An explicit commit mapping takes precedence. The entire mapping wins, including an omitted version. A conflicting or malformed trailer marks the result `disputed`. The record still counts. |
-| `trailer` | A valid Git trailer block supplies a self-reported factory and optional version. |
-| `author` | If neither is present, an explicit, case-insensitive author email mapping supplies an inference. It applies throughout the selected history. |
-| `conflict` | Invalid, contradictory or orphaned factory trailers without a commit record leave the landing unassigned. |
+| `record` | An explicit landing SHA wins, including an omitted version. |
+| `ci` | A CI record for the exact final SHA wins over trailers and PR hints. |
+| `trailer` | A valid Git trailer supplies a self-reported factory and optional version. |
+| `github-author`, `github-label`, `github-author-label` | Caller rules identify a group using the matched PR's author, a label or both. |
+| `author` | An explicit, case-insensitive Git author email mapping supplies the fallback inference. It applies throughout the selected history. |
+| `conflict` | Invalid or contradictory claims without a direct record stay unassigned. |
 | `unknown` | No identity was available. The audit never guesses from names, coding style or commit subjects. |
 
-A private mapping is only as trustworthy as its producer. Keep it separate from the agent's editable checkout. Unslop does not authenticate identities or fetch PR labels. Leave mixed work unassigned when a single factory would be misleading. The report omits lookup emails and message bodies, but subjects, author names, paths and factory labels can still be sensitive.
+A direct record that contradicts another claim is marked `disputed` and still counts. Claims about a publisher and a generating factory can both be true. Unslop compares contradictory identities at the same scope and never fills an omitted version from a weaker source. A malformed trailer or an ambiguous PR rule match without a direct record prevents fallback to an author guess.
+
+## Bring GitHub and CI data
+
+The audit reads local JSON from the caller. It does not contact GitHub, execute project code or authenticate the supplied records. Keep them outside the agent's editable checkout. Use one repository per export and snapshot the inputs, especially mutable labels. Do not map a personal account or a subject area label to a coding factory without independent evidence.
+
+For example, export merged PRs, and check coverage before running the content audit. Ensure the export covers the entire period. Split large queries into non-overlapping ranges if needed and combine the arrays without duplicate PRs.
+
+~~~sh
+gh pr list --repo OWNER/REPO --state merged --base main --limit 1000 \
+  --json number,author,labels,mergedAt,mergeCommit > /private/prs.json
+node dist/src/audit-cli.js --repo /work/project --since 3w --attribution-only \
+  --factory-map /private/rules.json --github-prs /private/prs.json --json > coverage.json
+node dist/src/audit-cli.js --repo /work/project --since 3w --html \
+  --factory-map /private/rules.json --github-prs /private/prs.json \
+  --ci-records /private/landings.json > comparison.html
+~~~
+
+An example `rules.json` uses distinct accounts for a shared publisher and a dedicated workflow.
+
+~~~json
+{
+  "github": {
+    "rules": [
+      { "author": "shared-bot", "factory": "team-submissions", "scope": "publisher" },
+      { "author": "locales-bot", "label": "web", "factory": "web-locales", "task": "translation" }
+    ]
+  },
+  "markers": ["Publication-Id"]
+}
+~~~
+
+Each rule requires an author, a label, or both. Both fields in one rule must match. Matching is case-insensitive and exact. All matching rules must agree on the full assignment, including task and version. Rule order cannot resolve a conflict. Author-only matches default to `publisher`, label matches to `workflow`. Other records default to `factory`. Use distinct IDs for each scope. Reusing an ID across scopes in one window is an error.
+
+An example PR array has the same fields as the export. A null author cannot match an author rule. An unmatched PR can still count toward PR coverage. The join uses the full `mergeCommit.oid` and never a subject, PR number in a title or a nearby timestamp.
+
+~~~json
+[
+  {
+    "number": 42,
+    "mergedAt": "2026-11-01T19:00:00Z",
+    "mergeCommit": { "oid": "d32271b92a2be95e8601b3533b4eb5f635d7da32" },
+    "author": { "login": "locales-bot" },
+    "labels": [{ "name": "web" }]
+  }
+]
+~~~
+
+An example `landings.json` identifies the process that produced the landed output. Do not substitute a branch tip or a test merge. Export a single final record per SHA.
+
+~~~json
+[
+  {
+    "commit": "d32271b92a2be95e8601b3533b4eb5f635d7da32",
+    "factory": "translation-engine",
+    "task": "translation"
+  }
+]
+~~~
+
+Either feed can be embedded instead, under `github.pullRequests` or top-level `ci` in the map. Supply each feed once. Duplicate PR numbers, duplicate SHA keys in one feed and malformed inputs fail with exit 2. Lookup emails, PR bodies, raw label lists and marker values are omitted from reports. PR numbers, author names, subjects, paths and group names can still be sensitive.
+
+## Monitor coverage
+
+`--attribution-only` reads Git history without scanning file contents. It produces text or JSON with `attributionOnly: true`, per-landing assignments and the same `monitor` fields as the full audit. It cannot run a gate. Use a full audit to see evidence findings.
+
+The overall monitor uses every first-parent landing, including empty, partial and unknown commits. Each group's monitor uses its own assigned landings. Both show counts for the fixed periods, up to eight timeline bins and a separate shift scan. Counts overlap. An empty period has no rate. A matched PR may still have no known publisher or factory.
+
+To detect missing metadata, list up to 16 Git trailer names in `markers`. Use unique case-insensitive names of up to 64 ASCII letters, digits or hyphens, starting with a letter. Marker tracking reads only keys from Git's final trailer block. A repeated marker counts once. Presence is independent of identity. For example, monitor `Factory` and `Factory-Version` within a group identified by CI, so losing a trailer does not remove the group itself.
+
+Coverage uses the sustained shift test below with one population per monitor and no work-mix adjustment. A change can reflect missing exports, a new publishing route or changing volume. Investigate these warnings before interpreting the quality comparison.
 
 ## Read the comparison
 
@@ -69,7 +141,13 @@ A private mapping is only as trustworthy as its producer. Keep it separate from 
 3. **Inspect the timeline.** Select a signal and a factory. Each of up to eight UTC intervals shows the share of eligible commits with that signal, across versions. Select an interval or a table rate to open its underlying sample. The history filters narrow the list below. The comparison stays fixed to the full audit window.
 4. **Investigate shifts.** A date marks a candidate boundary between earlier and later work. Check the affected commits, the task mix and any changes to labeling, tests or review practices. An unreported upgrade is one possible explanation. The audit cannot identify an internal change or prove it caused a shift.
 
-The eleven measures cover any blocker, test or assertion weakening, test deletion, disabled or focused tests, removed assertions, wider matchers, suppressions, protected changes, runner changes or interference, per-file growth over 100 lines, and new dependencies. Weakening includes literal assertions. Measures overlap. A single new suppression can move both its own rate and the overall blocking rate. An increase in growth or protected changes may reflect intended work. The rates measure review signals. Confirm defects separately.
+The eleven original measures cover any blocker, test or assertion weakening, test deletion, disabled or focused tests, removed assertions, wider matchers, suppressions, protected changes, runner changes or interference, per-file growth over 100 lines, and new dependencies. Weakening includes literal assertions. Measures overlap.
+
+Eight additional measures distinguish growth in tests and other files, new conditional tests or suites, guards on existing or ambiguous tests, platform references in conditions, unconditional skips or focus or expected failures, and narrower counts of weakening and all blockers. A landing can enter multiple categories.
+
+The narrower counts exclude a conditional finding only when syntax identifies a unique new test or suite without evidence of a move. A guard on a known test, an ambiguous match, a suite with opaque registration or an unconditional skip remains a review signal. A new guard cannot hide another blocking change. A platform reference alone is no exemption. Static analysis cannot establish how often a condition runs or whether a test is useful. Original findings and exit codes stay intact.
+
+For the fixed split, `adjustment` compares both periods using the same weights for shared types of work. It requires five eligible commits per shared group per period, at least 30 comparable landings and 70% coverage on each side. The matched rates and delta are null if the comparison fails. Raw rates use all eligible landings. The difference between the two estimates can reflect both work mix and the exclusion of unmatched work. The fixed comparison is descriptive and does not test persistence.
 
 The audit sees only first-parent landings. It cannot measure discarded attempts, merge success, labor cost or escaped defects from these data alone. Comparisons across factories are descriptive. A factory handling difficult migrations may legitimately produce more signals than one editing documentation.
 
@@ -93,7 +171,7 @@ For group weights `w` summing to one and earlier and later counts `a` and `b`, t
 
 ## Reproduce a result
 
-Pin `--head`, both time bounds, the comparison split, the map and every `--protect` pattern. Both periods are rescanned under the same checker. The `ruleset` digest covers the built detector and comparison modules, runtime versions and protection rules. Keep the caller map separately. If the map or checker changes, rerun the entire period before comparing results.
+Pin `--head`, both time bounds, the comparison split, the map, exported PR and CI feeds and every `--protect` pattern. Both periods are rescanned under the same checker. The `ruleset` digest covers the built detector and comparison modules, runtime versions and protection rules. Keep the inputs separately. If the map or checker changes, rerun the entire period before comparing results.
 
 JSON adds `factory` on each commit and `work` on fully scanned content changes. The top-level `factories` section contains coverage, period counts, the metric catalog and groups with versions, timeline and drift results. Divide each metric count by `eligible` only when positive. Shift rates, differences, uncertainty bounds and overlap are fractions. The displayed percentages multiply them by 100.
 

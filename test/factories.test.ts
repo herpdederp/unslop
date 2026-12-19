@@ -153,6 +153,7 @@ test("a sustained jump in unversioned Git history survives a different display s
     [
       ["blocked", "higher", iso(from + 80)],
       ["suppression", "higher", iso(from + 80)],
+      ["calibrated-blocked", "higher", iso(from + 80)],
     ],
   );
 });
