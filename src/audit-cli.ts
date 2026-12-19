@@ -115,6 +115,9 @@ function factoryText(report: FactoryReport, all: boolean) {
   return lines;
 }
 
+const shallowNote = (boundary: string) =>
+  `Shallow clone. History ends at ${boundary.slice(0, 12)}. A landing behind it with a committer time in this period would be missing.`;
+
 function readable(report: AuditReport, all: boolean) {
   const { summary: s, from, to, head, commits } = report;
   const lines = [
@@ -141,6 +144,7 @@ function readable(report: AuditReport, all: boolean) {
       " unknown",
   ];
   if (s.skipped) lines.push("Partial coverage. See --json or --html for omitted paths.");
+  if (report.shallowBoundary) lines.push(shallowNote(report.shallowBoundary));
   const net = report.endpoints;
   if (net.head) {
     lines.push(
@@ -169,7 +173,9 @@ function readable(report: AuditReport, all: boolean) {
           .slice(0, Math.max(0, 10 - shown));
     if (!all && !findings.length) continue;
     const f = c.factory;
-    const label = f ? "  [" + (f.id ?? f.source) + (f.version ? " " + f.version : "") + "]" : "";
+    // A factory can be named "unknown" or "conflict". Neither a name nor a version holds a colon.
+    const group = f && (f.id ?? "unassigned: " + f.source);
+    const label = f ? "  [" + group + (f.version ? " " + f.version : "") + "]" : "";
     lines.push(
       "",
       c.commit.slice(0, 12) + "  " + c.committedAt + "  " + c.author + label + "  " + c.subject,
@@ -286,7 +292,7 @@ export function auditMain(args: string[]) {
     });
     if (v["attribution-only"]) {
       requireThat(!v.html && !v["fail-on-open"] && !v.protect, "attribution-only-skips-evidence");
-      const { tip, rows } = history(repo, head, window, attribution, "attribution");
+      const { tip, rows, shallowBoundary } = history(repo, head, window, attribution, "attribution");
       const report = coverageReport(
         rows,
         window,
@@ -296,6 +302,7 @@ export function auditMain(args: string[]) {
       const result = {
         attributionOnly: true,
         head: tip,
+        ...(shallowBoundary && { shallowBoundary }),
         from: iso(window.from),
         to: iso(window.to),
         ...report,
@@ -304,7 +311,11 @@ export function auditMain(args: string[]) {
       console.log(
         v.json
           ? JSON.stringify(result)
-          : ["Attribution only · no content checks · " + tip, ...monitoring(report, true)].join("\n"),
+          : [
+              "Attribution only · no content checks · " + tip,
+              ...(shallowBoundary ? [shallowNote(shallowBoundary)] : []),
+              ...monitoring(report, true),
+            ].join("\n"),
       );
       return;
     }

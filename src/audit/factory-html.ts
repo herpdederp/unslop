@@ -160,7 +160,7 @@ export const factoryView = {
   highlight();
   const test=categories.find(([key])=>key===coverageFilter.value)?.[2];
   if(!id&&!v&&!side&&!test)return;
-  return c=>(!id||(id==='none'?c.factory.id===null:id==='id:'+c.factory.id))
+  return c=>(!id||id===(c.factory.id===null?'none':'id:'+c.factory.id))
    &&(!v||(c.factory.id!==null&&v===JSON.stringify(c.factory.version)))
    &&(!side||(interval?c.committedAt>=interval.from&&c.committedAt<=interval.to:side===(c.committedAt<split?'baseline':'recent')))
    &&(!test||test(c));
