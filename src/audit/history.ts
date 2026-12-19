@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { gitSha, requireThat } from "../core.js";
-import { git, gitTreeId, readBlobs } from "../source.js";
+import { gitSha, parseManifest, requireThat } from "../core.js";
+import { git, gitBlobId, gitTreeId, readBlobs } from "../source.js";
 import type { Change } from "../analysis/evidence.js";
 import { attribute, type Attribution, type AttributionMap } from "./attribution.js";
 
@@ -49,20 +49,24 @@ export type Omission = { path: string; reason: "not-regular" | "oversize" | "bin
 export const iso = (timestamp: number) => new Date(timestamp * 1000).toISOString();
 const offline = ["--no-lazy-fetch", "-c", "core.fsmonitor=false"];
 
+// Regular files compare by blob alone. A link can share a blob with a regular
+// file, so keep the entry type for objects we never read as file contents.
+function entryId(mode: string, object: string) {
+  if (mode === "000000") return undefined;
+  return mode === "100644" || mode === "100755" ? object : mode + ":" + object;
+}
+const nonRegular = (id?: string) => id?.includes(":");
+
 function deltas(fields: string[], i: number) {
   const files: FileDelta[] = [];
   while (fields[i]?.trimStart().startsWith(":")) {
     const match = /^:(\d{6}) (\d{6}) ([0-9a-f]{40}) ([0-9a-f]{40}) [AMDT]$/.exec(fields[i++]!.trimStart());
     const path = fields[i++];
     requireThat(match && path && !path.includes("\uFFFD"), "invalid-audit-diff");
-    const [, oldMode, newMode, before, after] = match;
-    const unsupported = [oldMode, newMode].some((m) => m !== "000000" && m !== "100644" && m !== "100755");
-    files.push({
-      path,
-      before: oldMode === "000000" ? undefined : before,
-      after: newMode === "000000" ? undefined : after,
-      unsupported,
-    });
+    const before = entryId(match[1]!, match[3]!);
+    const after = entryId(match[2]!, match[4]!);
+    const unsupported = [before, after].some(nonRegular);
+    files.push({ path, before, after, unsupported });
   }
   return { files, next: i };
 }
@@ -179,17 +183,35 @@ const maxBatch = 24 * 1024 * 1024;
 function invalidManifest(text?: string) {
   if (text === undefined) return false;
   try {
-    const value: unknown = JSON.parse(text);
+    const value: unknown = parseManifest(text);
     return !value || typeof value !== "object" || Array.isArray(value);
   } catch {
     return true;
   }
 }
-const ids = (file: FileDelta) =>
-  file.unsupported ? [] : [file.before, file.after].filter((id) => id !== undefined);
+// A type change is never compared as text. Read its regular side only where
+// the caller follows the path by identity, so that CRLF alone is no difference.
+// Never read link targets or gitlinks.
+type Followed = (path: string) => boolean;
+function ids(file: FileDelta, followed: Followed) {
+  if (file.before === file.after || (file.unsupported && !followed(file.path))) return [];
+  return [file.before, file.after].filter((id): id is string => id !== undefined && !nonRegular(id));
+}
 
-function sizes(repo: string, rows: Revision[]) {
-  const all = [...new Set(rows.flatMap((r) => r.files.flatMap(ids)))];
+function sizes(repo: string, rows: Revision[], followed: Followed) {
+  // Only a blob that is compared as text has to be present. An identity falls
+  // back to the raw object ID when a partial clone lacks the blob.
+  const wanted = new Set<string>(),
+    required = new Set<string>();
+  for (const row of rows) {
+    for (const file of row.files) {
+      for (const id of ids(file, followed)) {
+        wanted.add(id);
+        if (!file.unsupported) required.add(id);
+      }
+    }
+  }
+  const all = [...wanted];
   const result = new Map<string, number>();
   if (!all.length) return result;
   const info = git(repo, [...offline, "cat-file", "--batch-check"], Buffer.from(all.join("\n") + "\n"))
@@ -199,6 +221,7 @@ function sizes(repo: string, rows: Revision[]) {
   requireThat(info.length === all.length, "incomplete-audit-objects");
   for (const [i, line] of info.entries()) {
     const [id, type, length] = line.split(" ");
+    if (id && id === all[i] && type === "missing" && !required.has(id)) continue;
     requireThat(
       id && id === all[i] && type === "blob" && Number.isSafeInteger(Number(length)),
       "missing-audit-blob",
@@ -210,8 +233,8 @@ function sizes(repo: string, rows: Revision[]) {
 
 // Read only changed blobs and keep the number of child processes independent
 // of the number of files. Split at commit boundaries so moves stay together.
-export function* landings(repo: string, rows: Revision[]) {
-  const size = sizes(repo, rows);
+export function* landings(repo: string, rows: Revision[], followed: Followed = () => false) {
+  const size = sizes(repo, rows, followed);
   let start = 0;
   while (start < rows.length) {
     let end = start,
@@ -219,9 +242,9 @@ export function* landings(repo: string, rows: Revision[]) {
     const batch = new Set<string>();
     while (end < rows.length && bytes < maxBatch) {
       for (const file of rows[end++]!.files) {
-        for (const id of ids(file)) {
-          const length = size.get(id)!;
-          if (length <= maxBlob && !batch.has(id)) {
+        for (const id of ids(file, followed)) {
+          const length = size.get(id);
+          if (length !== undefined && length <= maxBlob && !batch.has(id)) {
             batch.add(id);
             bytes += length;
           }
@@ -229,11 +252,17 @@ export function* landings(repo: string, rows: Revision[]) {
       }
     }
     const blobs = new Map<string, string>();
+    const normalized = new Map<string, string>();
+    const version = (id?: string) => id && (normalized.get(id) ?? id);
     let chunk: string[] = [],
       total = 0;
     function flush() {
-      for (const [id, content] of readBlobs(repo, chunk, true))
-        blobs.set(id, content.replaceAll("\r\n", "\n"));
+      for (const [id, content] of readBlobs(repo, chunk, true)) {
+        const text = content.replaceAll("\r\n", "\n");
+        blobs.set(id, text);
+        // Reuse raw Git IDs except where the evidence comparison normalizes CRLF.
+        if (text !== content) normalized.set(id, gitBlobId(text));
+      }
       chunk = [];
       total = 0;
     }
@@ -245,15 +274,19 @@ export function* landings(repo: string, rows: Revision[]) {
     flush();
     for (; start < end; start++) {
       const { files, ...identity } = rows[start]!;
+      const entries = new Map<string, { before?: string; after?: string }>();
       const skipped: Omission[] = [],
         changes: Change[] = [];
       for (const f of files) {
         const path = f.path;
+        const entry = { before: version(f.before), after: version(f.after) };
+        if (entry.before === entry.after) continue;
+        entries.set(path, entry);
         if (f.unsupported) {
           skipped.push({ path, reason: "not-regular" });
           continue;
         }
-        if (ids(f).some((id) => size.get(id)! > maxBlob)) {
+        if (ids(f, followed).some((id) => size.get(id)! > maxBlob)) {
           skipped.push({ path, reason: "oversize" });
           continue;
         }
@@ -267,9 +300,9 @@ export function* landings(repo: string, rows: Revision[]) {
           skipped.push({ path, reason: "invalid-manifest" });
           continue;
         }
-        if (before !== after) changes.push({ path, before, after });
+        changes.push({ path, before, after });
       }
-      yield { ...identity, paths: files.length, changes, skipped };
+      yield { ...identity, paths: files.length, entries, changes, skipped };
     }
   }
 }

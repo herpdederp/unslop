@@ -1,5 +1,6 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual, verify } from "node:crypto";
 import { posix } from "node:path";
+import { braceExpand, minimatch } from "minimatch";
 import { z } from "zod";
 
 export const DAY = 86_400_000;
@@ -106,6 +107,32 @@ export function validTree(tree: Tree) {
 }
 export function matches(path: string, patterns: string[]) {
   return patterns.some((pattern) => posix.matchesGlob(path, pattern));
+}
+// Node's matcher lets no wildcard match a name that starts with a dot and
+// folds letter case on Windows and macOS. A protected pattern must cover hidden
+// files and give the same answer on every platform.
+const exact = {
+  dot: true,
+  nocase: false,
+  platform: "linux",
+  nonegate: true,
+  nocomment: true,
+  windowsPathsNoEscape: true,
+  optimizationLevel: 2,
+} as const;
+const anyCase = { ...exact, nocase: true } as const;
+// A caller's pattern compares letter case exactly. Pass `fold` for a built-in
+// list of tool names, which Windows and macOS serve in any letter case.
+export function covers(path: string, patterns: string[], fold = false) {
+  const options = fold ? anyCase : exact;
+  return patterns.some((pattern) => minimatch(path, pattern, options));
+}
+// The alternatives that the matcher tries for one pattern with braces.
+export const alternatives = (pattern: string) => braceExpand(pattern, exact);
+// npm, pnpm and Yarn read a manifest that starts with a byte-order mark, so a
+// strict parse would call it unreadable while its scripts still run.
+export function parseManifest(text: string) {
+  return JSON.parse(text.replace(/^\uFEFF/, ""));
 }
 export function draw(key: string, domain: string) {
   return Number.parseInt(mac(key, domain).slice(0, 13), 16) / 2 ** 52;

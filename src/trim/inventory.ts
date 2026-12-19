@@ -1,6 +1,6 @@
 import { posix } from "node:path";
 import { z } from "zod";
-import { digest, filePath, matches, unique, type Tree } from "../core.js";
+import { covers, digest, filePath, unique, type Tree } from "../core.js";
 import { imported, isSource, parseSource, resolveFrom } from "../analysis/syntax.js";
 import type { Inventory, Policy } from "../policy.js";
 import type { Guest } from "../worker/docker.js";
@@ -66,16 +66,22 @@ export async function knip(guest: Guest, tree: Tree, p: Policy, production = fal
 export function inventory(tree: Tree, map: Inventory) {
   const all = Object.keys(tree);
   const entry = unique([...map.entryPoints, ...map.scripts, ...Object.values(map.dynamic)]);
+  // Like every guard against a trim, match hidden names too. These are
+  // built-in names, so letter case is no way around them.
   const ops = all.filter((path) =>
-    matches(path, [
-      "**/package.json",
-      "**/.github/workflows/**",
-      "**/Dockerfile*",
-      "**/docker-compose*",
-      "**/vercel.json",
-      "**/{deploy,release,scripts,cron,jobs,codegen,config}/**",
-      "**/*.{sql,graphql,html,sh,ps1,yml,yaml}",
-    ]),
+    covers(
+      path,
+      [
+        "**/package.json",
+        "**/.github/workflows/**",
+        "**/Dockerfile*",
+        "**/docker-compose*",
+        "**/vercel.json",
+        "**/{deploy,release,scripts,cron,jobs,codegen,config}/**",
+        "**/*.{sql,graphql,html,sh,ps1,yml,yaml}",
+      ],
+      true,
+    ),
   );
   const dependencies: Record<string, string[]> = {};
   const unknown: string[] = [];
@@ -125,5 +131,5 @@ export function exclusion(map: Inventory, files: string[], names: string[]) {
     ...Object.values(map.dynamic),
     ...Object.keys(map.dynamic),
   ];
-  return denied.find((item) => keys.some((key) => item === key || matches(key, [item])));
+  return denied.find((item) => keys.some((key) => item === key || covers(key, [item])));
 }

@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import matcher from "minimatch/package.json" with { type: "json" };
 import ts from "typescript";
 import { digest, requireThat, sha256, unique } from "../core.js";
 import { isSource, isTest } from "../analysis/syntax.js";
@@ -45,6 +46,7 @@ function ruleset(protect: string[]) {
     "../analysis/test-data",
     "../analysis/test-helpers",
     "../evidence/check",
+    "../source",
     "./history",
     "./attribution",
     "./calibration",
@@ -57,6 +59,7 @@ function ruleset(protect: string[]) {
   return digest({
     runtime: process.versions.node,
     typescript: ts.version,
+    matcher: matcher.version,
     builtinProtected,
     protect: unique(protect).sort(),
     modules: modules.map((name) => sha256(readFileSync(new URL(name + ".js", import.meta.url)))),
