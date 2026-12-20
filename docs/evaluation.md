@@ -14,7 +14,7 @@ Review the proposed thresholds with the people who will use the report. Decide w
 
 | Target | Proposed starting point |
 | --- | --- |
-| `rules` | The eleven blocking finding kinds. Remove any outside the agreed scope before freezing. |
+| `rules` | The eleven kinds that can block. Informational occurrences are omitted when drawing flagged samples. Remove any kinds outside the agreed scope before freezing. |
 | `samplePerGroup` | Draw up to 30 further flagged and 30 further unflagged commits per rule. Increase this for rare losses or narrow target intervals. |
 | `minDenominator` | Require at least 10 observed cases in a metric's denominator to assess its target. |
 | `minPrecision`, `minRecall`, `maxFalsePositiveRate` | At least 70% precision, at least 70% recall and at most 10% false positives among clean changes. |
@@ -27,7 +27,7 @@ These defaults are proposals for a trial. Small samples can leave even a promisi
 
 Use a full SHA for each boundary, with the previous checkpoint excluded and the current head included. Supply the frozen `--profile` to the audit when applicable.
 
-Run `--review` without `--net-loss-only` so the ranked list can include weakened checks even when a commit adds tests. Sampling and scoring reject filtered reports with `use-unfiltered-review`.
+Run `--review` without `--net-loss-only`, `--exclude-commit` or `--exclude-path` so the ranked list can include weakened checks even when a commit adds tests. Sampling and scoring reject filtered reports with `use-unfiltered-review`.
 
 ~~~sh
 node dist/src/audit-cli.js --repo /work/project --after "$BASE" --head "$HEAD" --review --top 10 --json > weekly.json

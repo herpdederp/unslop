@@ -75,8 +75,8 @@ const help = `Anti-slop line v0.4.9
   confirm-test --repo DIR --base SHA --policy FILE --input FILE
   inventory --repo DIR --base SHA --policy FILE [--input FLAGS] [--file EVIDENCE]
   diff --policy FILE --spec FILE --repo DIR --base SHA --head SHA
-  evidence --repo DIR --base REV [--file PATH ...] [--profile FILE] [--protect GLOB ...]  see evidence --help
-  audit [--repo DIR] [--since 2d | --from DATE] [--to DATE] [--head REV] [--protect GLOB ...] [--json | --html]
+  evidence --repo DIR --base REV [--file PATH ...] [--profile FILE] [--protect GLOB ...] [--unprotect GLOB ...]  see evidence --help
+  audit [--repo DIR] [--since 2d | --from DATE] [--to DATE] [--head REV] [--protect GLOB ...] [--unprotect GLOB ...] [--json | --html]
         [--profile FILE] [--after SHA] [--review [--top 10] [--net-loss-only] [--previous-after SHA]]
         [--factories] [--known-agents] [--factory-map FILE] [--compare-from DATE] [--github-prs FILE] [--ci-records FILE]
         [--attribution-only] [--outcomes FILE] [--git-outcomes] [--github-outcomes FILE] [--follow-up-days 30]  see audit --help

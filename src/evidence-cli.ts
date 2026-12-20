@@ -7,7 +7,8 @@ import { scan } from "./evidence/scan.js";
 
 const usage = [
   "evidence --repo DIR --base REV [--file PATH ...] [--profile FILE] [--protect GLOB ...]",
-  "         [--declarations FILE] [--log FILE [--task NAME]] [--json]",
+  "         [--unprotect GLOB ...] [--declarations FILE] [--log FILE [--task NAME]] [--json]",
+  "Repeat --unprotect to omit built-in path matches. Explicit protections take precedence.",
   "Repeat --protect to add repository-relative globs. Quote each pattern and use forward slashes.",
   "evidence review --log FILE",
   "evidence judge --log FILE --id ID --verdict right|wrong [--note TEXT]",
@@ -25,6 +26,7 @@ export function evidenceMain(args: string[]) {
         profile: string,
         file: { ...string, multiple: true },
         protect: { ...string, multiple: true },
+        unprotect: { ...string, multiple: true },
         declarations: string,
         log: string,
         id: string,

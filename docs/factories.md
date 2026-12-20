@@ -33,9 +33,10 @@ node dist/src/audit-cli.js --repo /work/project --since 8w --known-agents \
 | `Factory-Droid` | `app/factory-droid`, `factory-droid[bot]` | `138933559+factory-droid[bot]@users.noreply.github.com` |
 | `Devin` | `app/devin-ai-integration`, `devin-ai-integration[bot]` | `158243242+devin-ai-integration[bot]@users.noreply.github.com` |
 | `Jules` | `app/google-labs-jules`, `google-labs-jules[bot]` | `161369871+google-labs-jules[bot]@users.noreply.github.com` |
-| `Copilot` | `app/copilot-swe-agent`, `Copilot`, `copilot-swe-agent[bot]` | `198982749+Copilot@users.noreply.github.com` |
+| `Copilot` | `app/copilot-swe-agent`, `Copilot`, `copilot-swe-agent[bot]` | `198982749+Copilot@users.noreply.github.com`, `223556219+Copilot@users.noreply.github.com` |
+| `Claude` | No built-in publisher | `noreply@anthropic.com` with the exact credit name `Claude`, `Claude Code` or `Claude Opus 5.5` |
 
-Matches are exact and case-insensitive. A PR match such as `Devin-publisher` has publisher scope. An email match such as `Devin-credit` has workflow scope. Both are inferred and excluded from producer comparisons. The flag ignores display names, commit subjects and Git author emails. A credit can be self-reported and a publisher can submit work for other contributors. Neither establishes who produced every line or which model ran.
+Matches are exact and case-insensitive. A PR match such as `Devin-publisher` has publisher scope. An email match such as `Devin-credit` has workflow scope. Both are inferred and excluded from producer comparisons. For the shared Claude address, the accompanying name must also match. A display name alone never qualifies. Commit subjects and Git author emails are ignored. List each trusted enterprise email explicitly in `coAuthors` to group known aliases under the same workflow. A credit can be self-reported and a publisher can submit work for other contributors. Neither establishes who produced every line or which model ran.
 
 When both match, the publisher is the primary group and the credit remains in `factory.contributors`. Count each landing once. Several different credits alone produce a shared landing. Explicit PR rules and Git author mappings take precedence over built-in publisher guesses. Caller aliases override the built-in match for the same co-author. Keep custom IDs distinct from the built-in IDs to avoid mixing scopes. The usual duplicate, conflict and direct-record checks still apply. Pin the same flag and Unslop version across runs.
 

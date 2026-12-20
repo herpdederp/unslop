@@ -28,8 +28,8 @@ const configKeys = new Set([
   "testEnvironment",
 ]);
 
-// Only describe statically visible properties. The whole config remains
-// protected even when values come from functions, spreads or other files.
+// Only describe statically visible properties. Dynamic configs remain
+// protected even when we cannot name the settings that changed.
 export function configChanges(path: string, before?: string, after?: string) {
   if (!/(^|\/)rstest\.config\.[cm]?[jt]s$/.test(path)) return;
   function keys(text?: string) {
@@ -54,6 +54,115 @@ export function configChanges(path: string, before?: string, after?: string) {
     confidence: "direct" as const,
     reason: "Changed Rstest settings include " + changed.join(", ") + ".",
   };
+}
+
+// Parse a single default export without importing any project code. Removing
+// the alias table must reconstruct *all* other settings, including siblings
+// under resolve/source. An empty container adds no execution settings.
+function configShape(path: string, text: string) {
+  const file = parseSource(path, text);
+  if ((file as ts.SourceFile & { parseDiagnostics?: readonly ts.Diagnostic[] }).parseDiagnostics?.length)
+    return;
+  const statements = [...file.statements];
+  const last = statements.pop();
+  if (!last || !ts.isExportAssignment(last) || last.isExportEquals) return;
+  let root = last.expression;
+  if (ts.isCallExpression(root)) {
+    if (
+      !ts.isIdentifier(root.expression) ||
+      root.expression.text !== "defineConfig" ||
+      root.arguments.length !== 1 ||
+      root.questionDotToken ||
+      root.typeArguments
+    )
+      return;
+    if (statements.length) {
+      const decl = statements.pop()!;
+      if (
+        !ts.isImportDeclaration(decl) ||
+        !ts.isStringLiteral(decl.moduleSpecifier) ||
+        !/^(?:@rstest\/core(?:\/config)?|vitest\/config|@playwright\/test|vite)$/.test(
+          decl.moduleSpecifier.text,
+        )
+      )
+        return;
+      const clause = decl.importClause,
+        named = clause?.namedBindings;
+      if (
+        !clause ||
+        clause.isTypeOnly ||
+        clause.name ||
+        !named ||
+        !ts.isNamedImports(named) ||
+        named.elements.length !== 1
+      )
+        return;
+      const spec = named.elements[0]!;
+      if (spec.isTypeOnly || spec.name.text !== "defineConfig" || spec.propertyName) return;
+    }
+    root = root.arguments[0]!;
+  }
+  if (statements.length || !ts.isObjectLiteralExpression(root)) return;
+  const omit = new Set<ts.Node>();
+  const aliases: string[] = [];
+  function inspect(obj: ts.ObjectLiteralExpression, nested = false): boolean {
+    const names = new Set<string>();
+    for (const p of obj.properties) {
+      if (!ts.isPropertyAssignment(p) || (!ts.isIdentifier(p.name) && !ts.isStringLiteral(p.name)))
+        return false;
+      const key = p.name.text;
+      if (names.has(key) || key === "__proto__") return false;
+      names.add(key);
+      const value = p.initializer;
+      if (!nested && (key === "resolve" || key === "source")) {
+        if (!ts.isObjectLiteralExpression(value) || !inspect(value, true)) return false;
+        if (value.properties.every((prop) => omit.has(prop))) omit.add(p);
+      } else if (key === "alias") {
+        if (!ts.isObjectLiteralExpression(value)) return false;
+        const keys = new Set<string>();
+        for (const item of value.properties) {
+          if (
+            !ts.isPropertyAssignment(item) ||
+            (!ts.isIdentifier(item.name) && !ts.isStringLiteral(item.name)) ||
+            !item.name.text ||
+            keys.has(item.name.text) ||
+            item.name.text === "__proto__"
+          )
+            return false;
+          keys.add(item.name.text);
+          const v = item.initializer;
+          const values = ts.isArrayLiteralExpression(v) ? v.elements : [v];
+          if (!values.length || !values.every((x) => ts.isStringLiteralLike(x) && x.text.length))
+            return false;
+        }
+        aliases.push(syntaxKey(p.parent === root ? p : p.parent.parent));
+        omit.add(p);
+      }
+    }
+    return true;
+  }
+  if (!inspect(root)) return;
+  return {
+    other: syntaxKey(file, omit),
+    aliases: JSON.stringify(aliases),
+    empty: root.properties.every((p) => omit.has(p)),
+  };
+}
+
+export function configNote(path: string, before?: string, after?: string) {
+  if (!/(^|\/)(?:rstest|vitest|vite|playwright|jest)\.config\.[cm]?[jt]s$/i.test(path) || !after) return;
+  const next = configShape(path, after);
+  if (!next) return;
+  if (before === undefined) {
+    if (next.empty)
+      return "New static config contains no settings beyond optional module aliases. Verify module resolution and inherited defaults.";
+    return;
+  }
+  if (!/(^|\/)rstest\.config\./i.test(path)) return;
+  const prior = configShape(path, before);
+  if (prior && prior.other === next.other && prior.aliases !== next.aliases)
+    return "Only static Rstest aliases changed. Verify the modules resolved by the tests.";
+  return;
 }
 
 // Count only literal table boundaries. A spread, sparse array, reference, or

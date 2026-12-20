@@ -52,12 +52,12 @@ const history: [string, Record<string, string | null>][] = [
   ],
 ];
 
-export function reviewHistory(t: TestContext) {
+export function reviewRepository(t: TestContext, landings: typeof history = history) {
   const repo = temporary("review-priorities");
   t.after(() => repo.close());
   git(repo.path, ["init", "--quiet", "--initial-branch=main"]);
   const data = (s: string) => "data " + Buffer.byteLength(s) + "\n" + s + "\n";
-  const commands = history.map(([subject, files], i) => {
+  const commands = landings.map(([subject, files], i) => {
     const edits = Object.entries(files).map(([path, text]) =>
       text === null ? "D " + path + "\n" : "M 100644 inline " + path + "\n" + data(text),
     );
@@ -72,9 +72,14 @@ export function reviewHistory(t: TestContext) {
   });
   git(repo.path, ["fast-import", "--quiet"], Buffer.from(commands.join("") + "done\n"));
   const base = git(repo.path, ["rev-list", "--max-parents=0", "HEAD"]).toString().trim();
+  return { repo: repo.path, base };
+}
+
+export function reviewHistory(t: TestContext) {
+  const { repo, base } = reviewRepository(t);
   const cli = fileURLToPath(new URL("../src/audit-cli.js", import.meta.url));
   return (...options: string[]) => {
-    const args = [cli, "--repo", repo.path, "--after", base, "--review", "--json", ...options];
+    const args = [cli, "--repo", repo, "--after", base, "--review", "--json", ...options];
     const result = spawnSync(process.execPath, args, { encoding: "utf8", windowsHide: true });
     assert.equal(result.status, 0, result.stderr);
     const report: AuditReport = JSON.parse(result.stdout);

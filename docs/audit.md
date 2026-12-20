@@ -34,14 +34,17 @@ The package binary `unslop audit` and `npm run --silent line -- audit` take the 
 | `--review` | Rank distinct commits with open blockers, show contextual changes separately and compare with the preceding period under the same rules. Defaults to seven days. |
 | `--top N` | With `--review`, show up to N ranked commits. Accepts 1 to 100, default 10. |
 | `--net-loss-only` | With `--review`, rank only complete commits with a net decrease in tests before applying `--top`. This can omit weakened assertions. The full audit and contextual review remain available. |
+| `--exclude-commit SHA` | With `--review`, omit a full landing SHA from both periods. Repeat for additional imports. |
+| `--exclude-path GLOB` | With `--review`, omit matching path changes from both periods. See [review exclusions](weekly-review.md#exclude-a-bulk-import) for how counts are computed. |
 | `--previous-after SHA` | With `--review --after`, pin the exclusive base of the previous period. By default it has the same number of commits as the current one. |
 | `--profile FILE` | Apply a caller-supplied [JSON profile](evidence.md#shared-profiles) outside the target and record the effective settings digest. |
 | `--since 2d` | A rolling duration ending at `--to` or now. Defaults to 48 hours outside review mode. Accepts positive whole hours, days or weeks such as `12h`, `2d`, `1w`. |
 | `--from DATE` | An explicit start instead of `--since`. |
 | `--to DATE` | An explicit end. A calendar date includes that entire UTC day. Timestamps require `Z` or an offset such as `-08:00`. |
+| `--unprotect GLOB` | Repeat to exclude built-in standalone path matches. Explicit protections and content checks still apply. |
 | `--protect GLOB` | Repeat for extra [protected paths](evidence.md#unattended-pipelines). Supply quoted repository-relative globs from the caller. The same list applies to each commit and every later recheck in this audit, regardless of historical repository settings. |
 | `--factories` | Enable [factory comparisons](factories.md) and a scan for sustained changes. Reads `Factory` and optional `Factory-Version` Git trailers from first-parent landings. |
-| `--known-agents` | Enable [built-in mappings](factories.md#recognize-known-agents) for Factory Droid, Devin, Google Jules and GitHub Copilot. Reads co-author credits locally and matches publishers if given merged PR data. Enables `--factories`. |
+| `--known-agents` | Enable [built-in mappings](factories.md#recognize-known-agents) for Factory Droid, Devin, Google Jules, GitHub Copilot and Claude credits. Reads co-author credits locally and matches publishers if given merged PR data. Enables `--factories`. |
 | `--factory-map FILE` | Supply [mapping rules](factories.md) for landed SHAs, co-author aliases, emails, GitHub authors or PR labels. Optionally monitor Git trailer keys. Enables `--factories`. |
 | `--github-prs FILE` | Read an array of merged PRs. Join by exact merge SHA. A PR match alone leaves the group unknown. Enables `--factories`. |
 | `--ci-records FILE` | Read an array of CI records keyed by final landing SHA. Enables `--factories`. |

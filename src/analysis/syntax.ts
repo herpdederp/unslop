@@ -166,7 +166,7 @@ export function lexicalBinding(id: ts.Identifier, from: ts.Node = id.parent) {
 }
 function frameworkExport(module: string, name: string) {
   if (/^(?:node:)?assert(?:\/strict)?$/.test(module)) return "assert";
-  if (module === "node:test" && name === "default") return "test";
+  if ((module === "node:test" || module === "@playwright/test") && name === "default") return "test";
   if (/^(?:vitest|@jest\/globals|node:test|@playwright\/test|@rstest\/core|chai)$/.test(module))
     return name;
   return "";
@@ -260,8 +260,124 @@ export function contextOwner(id: ts.Identifier) {
   const decl = lexicalBinding(id);
   return decl && ts.isParameter(decl) ? testContext(decl) : undefined;
 }
+// Framework-specific overloads need the actual runner. A global named
+// "test", a type import or a shadowing local cannot establish the framework.
+export function testFramework(call: ts.CallExpression) {
+  let root = call.expression;
+  while (ts.isPropertyAccessExpression(root) || ts.isCallExpression(root)) root = root.expression;
+  if (!ts.isIdentifier(root) || !["test", "it"].includes(frameworkName(root))) return;
+  let decl = lexicalBinding(root);
+  if (decl && ts.isVariableDeclaration(decl) && decl.initializer && ts.isCallExpression(decl.initializer)) {
+    const accessor = decl.initializer.expression;
+    if (
+      ts.isPropertyAccessExpression(accessor) &&
+      accessor.name.text === "extend" &&
+      ts.isIdentifier(accessor.expression)
+    ) {
+      decl = lexicalBinding(accessor.expression);
+    }
+  }
+  if (decl && (ts.isImportSpecifier(decl) || ts.isImportClause(decl))) {
+    const source = (ts.isImportSpecifier(decl) ? decl.parent.parent : decl).parent.moduleSpecifier;
+    if (ts.isStringLiteralLike(source)) return source.text;
+  }
+  if (decl && ts.isBindingElement(decl)) {
+    const variable = decl.parent.parent;
+    if (
+      ts.isVariableDeclaration(variable) &&
+      variable.initializer &&
+      ts.isCallExpression(variable.initializer)
+    ) {
+      const source = variable.initializer.arguments[0];
+      if (source && ts.isStringLiteralLike(source)) return source.text;
+    }
+  }
+  return;
+}
+
+// Playwright overloads test.skip with a runtime annotation. A callback in
+// the second position still declares a real disabled test.
+export function playwrightSkip(call: ts.CallExpression) {
+  const target = call.expression;
+  if (
+    !ts.isPropertyAccessExpression(target) ||
+    target.name.text !== "skip" ||
+    !ts.isIdentifier(target.expression) ||
+    testFramework(call) !== "@playwright/test" ||
+    call.arguments.length > 2
+  )
+    return;
+  const [condition, reason] = call.arguments;
+  if (reason && !ts.isStringLiteralLike(reason) && !ts.isTemplateExpression(reason)) {
+    if (
+      !condition ||
+      ts.isStringLiteralLike(condition) ||
+      ts.isArrowFunction(reason) ||
+      ts.isFunctionExpression(reason)
+    )
+      return;
+    const binding = ts.isIdentifier(reason) ? lexicalBinding(reason) : undefined;
+    const literal =
+      binding &&
+      ts.isVariableDeclaration(binding) &&
+      binding.initializer &&
+      ts.isStringLiteralLike(binding.initializer);
+    // Inside a real test a computed reason is also valid. Outside one,
+    // ambiguous dynamic title/callback pairs must stay disabled declarations.
+    if (
+      !literal &&
+      !ts.findAncestor(
+        call.parent,
+        (n) =>
+          ts.isCallExpression(n) &&
+          ts.isIdentifier(n.expression) &&
+          n.arguments.length >= 2 &&
+          testFramework(n) === "@playwright/test",
+      )
+    )
+      return;
+  }
+  if (!condition) return "unconditional";
+  return unconditional(condition) ? "unconditional" : "conditional";
+}
+
+function unconditional(expr: ts.Expression, depth = 0): boolean {
+  if (depth > 8) return false;
+  if (ts.isParenthesizedExpression(expr) || ts.isAsExpression(expr) || ts.isNonNullExpression(expr))
+    return unconditional(expr.expression, depth + 1);
+  if (ts.isIdentifier(expr)) {
+    const decl = lexicalBinding(expr);
+    return !!(
+      decl &&
+      ts.isVariableDeclaration(decl) &&
+      ts.isVariableDeclarationList(decl.parent) &&
+      decl.parent.flags & ts.NodeFlags.Const &&
+      decl.initializer &&
+      unconditional(decl.initializer, depth + 1)
+    );
+  }
+  if (ts.isBinaryExpression(expr) && expr.operatorToken.kind === ts.SyntaxKind.BarBarToken)
+    return unconditional(expr.left, depth + 1) || unconditional(expr.right, depth + 1);
+  if (ts.isArrowFunction(expr) || ts.isFunctionExpression(expr)) {
+    if (!ts.isBlock(expr.body)) return unconditional(expr.body, depth + 1);
+    const stmt = expr.body.statements[0];
+    return (
+      !!stmt && ts.isReturnStatement(stmt) && !!stmt.expression && unconditional(stmt.expression, depth + 1)
+    );
+  }
+  return (
+    expr.kind === ts.SyntaxKind.TrueKeyword ||
+    (ts.isStringLiteralLike(expr) && !!expr.text) ||
+    (ts.isNumericLiteral(expr) && !!Number(expr.text)) ||
+    (ts.isPrefixUnaryExpression(expr) &&
+      expr.operator === ts.SyntaxKind.ExclamationToken &&
+      expr.operand.kind === ts.SyntaxKind.FalseKeyword)
+  );
+}
+
 // Only count the invocation with the title, not the builder in it.each(rows)(...).
 export function testName(call: ts.CallExpression) {
+  if (playwrightSkip(call)) return;
   let callee = call.expression;
   const modifiers: string[] = [];
   while (true) {

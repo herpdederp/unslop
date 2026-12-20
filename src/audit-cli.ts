@@ -4,7 +4,7 @@ import { parseArgs } from "node:util";
 import { LineError, requireThat } from "./core.js";
 import { countsText } from "./analysis/counts.js";
 import { auditInstant, auditWindow, history, iso, revisionWindow } from "./audit/history.js";
-import { weeklyReview, reviewText } from "./audit/review.js";
+import { weeklyReview, reviewText, reviewScope } from "./audit/review.js";
 import { loadProfile } from "./evidence/profile.js";
 import { coverageReport, type CoverageReport } from "./audit/coverage.js";
 import { confidence, parseAttribution } from "./audit/attribution.js";
@@ -16,19 +16,22 @@ import { outcomeOptions, type OutcomeReport } from "./audit/outcomes.js";
 const usage = [
   "unslop audit [--repo DIR] [--head REV] [--since 2d | --from DATE] [--to DATE]",
   "             [--after SHA] [--profile FILE] [--review [--top 10] [--net-loss-only] [--previous-after SHA]]",
-  "Use --after for an exclusive first-parent base instead of dates. --review defaults to 7d.",
-  "--net-loss-only ranks only complete commits with a net decrease in tests.",
-  "Review compares the preceding time span or commit count. --previous-after pins its base.",
-  "             [--protect GLOB ...] [--json | --html [--github OWNER/REPO] | --all]",
+  "             [--exclude-commit SHA ...] [--exclude-path GLOB ...] (review only, both periods)",
+  "             [--protect GLOB ...] [--unprotect GLOB ...] [--json | --html [--github OWNER/REPO] | --all]",
   "             [--factories] [--known-agents] [--factory-map FILE] [--compare-from DATE] [--fail-on-open]",
   "             [--github-prs FILE] [--ci-records FILE] [--attribution-only]",
   "             [--outcomes FILE] [--git-outcomes] [--github-outcomes FILE] [--follow-up-days 30]",
   "Reads committed first-parent history only. Defaults to HEAD and the last 48 hours.",
+  "Use --after for an exclusive first-parent base instead of dates. --review defaults to 7d.",
+  "--net-loss-only ranks only complete commits with a net decrease in tests.",
+  "Review compares the preceding time span or commit count. --previous-after pins its base.",
+  "Use full 40-character SHAs and quoted repository-relative globs for review exclusions.",
+  "Repeat --unprotect to omit built-in path matches. Explicit protections take precedence.",
   "Use a positive number of hours, days or weeks, such as 24h, 2d or 1w.",
   "Dates include the whole UTC day. Timestamps require Z or a UTC offset.",
   "Repeat --protect to flag changes to additional repository-relative paths throughout the window.",
   "Use --factories to compare attributed landings and look for sustained shifts, with or without versions.",
-  "--known-agents recognizes Droid, Devin, Jules and Copilot co-author credits and PR publishers offline.",
+  "--known-agents recognizes Droid, Devin, Jules, Copilot and Claude credits and known PR publishers offline.",
   "--factory-map reads a caller-supplied JSON map. --compare-from starts the recent period (default midpoint).",
   "Use --github-prs and --ci-records for JSON arrays keyed by the exact merge or landing SHA.",
   "These options enable --factories. Shifts are advisory. --attribution-only skips content checks (text or JSON).",
@@ -371,11 +374,14 @@ export function auditMain(args: string[]) {
         "previous-after": string,
         review: flag,
         "net-loss-only": flag,
+        "exclude-commit": { ...string, multiple: true },
+        "exclude-path": { ...string, multiple: true },
         top: string,
         since: string,
         from: string,
         to: string,
         protect: { ...string, multiple: true },
+        unprotect: { ...string, multiple: true },
         factories: flag,
         "known-agents": flag,
         "factory-map": string,
@@ -406,6 +412,8 @@ export function auditMain(args: string[]) {
       "use-github-owner-repo-with-html",
     );
     requireThat(!v["net-loss-only"] || v.review, "net-loss-only-needs-review");
+    requireThat(v.review || (!v["exclude-commit"] && !v["exclude-path"]), "exclusions-need-review");
+    const scope = reviewScope(v["exclude-commit"], v["exclude-path"]);
     requireThat(
       v.top === undefined || (v.review && /^(?:[1-9]\d?|100)$/.test(v.top)),
       "use-top-1-to-100-with-review",
@@ -456,7 +464,13 @@ export function auditMain(args: string[]) {
     const github = v.github ?? outcomes?.github?.repository;
     if (v["attribution-only"]) {
       requireThat(
-        !v.html && !v["fail-on-open"] && !v.protect && v.profile === undefined && !v.review && !outcomes,
+        !v.html &&
+          !v["fail-on-open"] &&
+          !v.protect &&
+          !v.unprotect &&
+          v.profile === undefined &&
+          !v.review &&
+          !outcomes,
         "attribution-only-skips-evidence",
       );
       const { tip, rows, shallowBoundary } = history(repo, head, window, attribution, "attribution");
@@ -519,20 +533,21 @@ export function auditMain(args: string[]) {
       v["ci-records"] !== undefined
         ? { attribution, split, outcomes }
         : undefined;
-    const { protect } = loadProfile(repo, v.profile, v.protect);
-    const report: AuditReport = audit(repo, head, window, protect, factories);
+    const { protect, unprotect } = loadProfile(repo, v.profile, v.protect, v.unprotect);
+    const report: AuditReport = audit(repo, head, window, protect, factories, { scope, unprotect });
     if (v.review)
       report.review = weeklyReview(
         report,
         repo,
         window,
         {
+          scope,
           top: Number(v.top ?? 10),
           github,
           previousAfter: v["previous-after"],
           netLossOnly: v["net-loss-only"],
         },
-        (tip, range) => audit(repo, tip, range, protect),
+        (tip, range) => audit(repo, tip, range, protect, undefined, { scope, unprotect }),
       );
     console.log(
       v.json ? JSON.stringify(report) : v.html ? htmlReport(report, github) : readable(report, !!v.all),

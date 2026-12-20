@@ -13,6 +13,7 @@ const devin = "158243242+devin-ai-integration[bot]@users.noreply.github.com";
 const jules = "161369871+google-labs-jules[bot]@users.noreply.github.com";
 const droid = "138933559+factory-droid[bot]@users.noreply.github.com";
 const copilot = "198982749+Copilot@users.noreply.github.com";
+const cliCredit = "223556219+Copilot@users.noreply.github.com";
 const credit = (email: string) => "Bot <" + email + ">";
 const pr = (login: string | null, oid = sha) => ({
   mergeCommit: { oid },
@@ -28,6 +29,7 @@ test("known agents match exact PR logins and independently record bot credits on
     ["Jules", jules, "app/google-labs-jules", "google-labs-jules[bot]"],
     ["Devin", devin, "app/devin-ai-integration", "devin-ai-integration[bot]"],
     ["Copilot", copilot, "app/copilot-swe-agent", "Copilot", "copilot-swe-agent[bot]"],
+    ["Copilot", cliCredit, "Copilot"],
   ] as const) {
     for (const login of logins) {
       const github = [pr(login.toUpperCase())];
@@ -52,6 +54,43 @@ test("known agents match exact PR logins and independently record bot credits on
       assert.equal(other.pr, undefined);
     }
   }
+});
+
+test("CLI and cloud aliases deduplicate without converting a workflow into a publisher", () => {
+  const map = parseAttribution({}, { knownAgents });
+  const result = attribute(map, sha, "", "", credit(cliCredit) + "\n" + credit(copilot));
+  assert.equal(result.id, "Copilot-credit");
+  assert.equal(result.contributors?.length, 1);
+  assert.equal(result.scope, "workflow");
+  assert.equal(result.coAuthors?.trailers, 2);
+  const explicit = parseAttribution(
+    { coAuthors: [{ email: cliCredit, factory: "local" }] },
+    { knownAgents },
+  );
+  assert.equal(attribute(explicit, sha, "", "", credit(cliCredit)).id, "local");
+  assert.equal(attribute(map, sha, cliCredit, "", credit(cliCredit + ".invalid")).source, "unknown");
+});
+
+test("a shared vendor mailbox requires an exact known credit, and private domains remain opt-in", () => {
+  const map = parseAttribution({}, { knownAgents });
+  const raw = "Claude Opus 5.5 <noreply@anthropic.com>";
+  assert.equal(attribute(parseAttribution({}), sha, "", "", raw).source, "unknown");
+  const found = attribute(map, sha, "", "", raw);
+  assert.equal(found.id, "Claude-credit");
+  assert.equal(found.scope, "workflow");
+  for (const unknown of [
+    raw.replace("5.5", "5.5 Preview"),
+    raw.replace("anthropic.com", "example.org"),
+    "Other <noreply@anthropic.com>",
+  ])
+    assert.equal(attribute(map, sha, "", "", unknown).source, "unknown");
+  const aliases = ["build[bot]@foo.example", "build[bot]@bar.example"];
+  const custom = parseAttribution(
+    { coAuthors: aliases.map((email) => ({ email, factory: "build", scope: "workflow" })) },
+    { knownAgents },
+  );
+  for (const email of aliases) assert.equal(attribute(custom, sha, "", "", credit(email)).id, "build");
+  assert.equal(attribute(custom, sha, "", "", credit("build[bot]@else.example")).source, "unknown");
 });
 
 test("lookalikes, Git author fields and ambiguous inputs do not identify agents", () => {

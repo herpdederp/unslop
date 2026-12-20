@@ -1,6 +1,6 @@
 import { checkEvidence, protectedEntry, type Report } from "../evidence/check.js";
 import { effectiveProfile } from "../evidence/profile.js";
-import { registrationHistory, type WeeklyReview } from "./review.js";
+import { registrationHistory, type WeeklyReview, type ReviewScope } from "./review.js";
 import { balance, type FileEvidence } from "../analysis/counts.js";
 import { isSource } from "../analysis/syntax.js";
 import { confidence, type AttributionMap } from "./attribution.js";
@@ -41,11 +41,17 @@ function revisitProtected(baseline: Baseline, afterId: string | undefined, commi
 
 // Re-run the same evidence predicate against the introducing parent's file.
 // Match occurrences as a multiset, and never infer a fix just from a later touch.
-function revisit(baseline: Baseline, after: string | undefined, commit: string, protect: string[]) {
+function revisit(
+  baseline: Baseline,
+  after: string | undefined,
+  commit: string,
+  protect: string[],
+  unprotect: string[],
+) {
   const counts = new Map<string, number>();
   if (baseline.before !== after && baseline.open.length) {
     const changes = [{ path: baseline.path, before: baseline.before, after }];
-    for (const { signal } of checkEvidence(changes, [], false, protect).findings)
+    for (const { signal } of checkEvidence(changes, [], false, protect, { unprotect }).findings)
       counts.set(signal, (counts.get(signal) ?? 0) + 1);
   }
   baseline.open = baseline.open.filter(({ signal, finding }) => {
@@ -160,21 +166,26 @@ export function audit(
   window: Window,
   protect: string[] = [],
   factories?: { attribution: AttributionMap; split?: number; outcomes?: OutcomeOptions },
+  options: { scope?: ReviewScope; unprotect?: string[] } = {},
 ) {
-  const { profileDigest } = effectiveProfile(protect);
+  const { profileDigest, unprotect } = effectiveProfile(protect, options.unprotect);
   const { tip, rows, shallowBoundary } = history(repo, head, window, factories?.attribution);
   const last = new Map<string, string>();
-  for (const row of rows) for (const { path } of row.files) last.set(path, row.commit);
+  for (const row of rows) {
+    options.scope?.observe(row.commit, row.files);
+    for (const { path } of row.files) last.set(path, row.commit);
+  }
   // Only retain the original text for open signals on paths touched again.
   const pending = new Map<string, Baseline[]>();
   const commits = [];
-  const followed = (path: string) => protectedEntry(path, protect, true);
+  const followed = (path: string) => protectedEntry(path, protect, true, unprotect);
   for (const { entries, changes, ...row } of landings(repo, rows, followed)) {
     const { commit } = row;
     const findings: AuditFinding[] = [];
     const opened = new Map<string, Open[]>();
     const moves = new Map<string, string>();
     const checked = checkEvidence(changes, [], false, protect, {
+      unprotect,
       subject: row.subject,
       skipped: row.skipped.length,
     });
@@ -226,7 +237,7 @@ export function audit(
       directory: reason === "not-regular",
     }));
     const guarded = new Map<string, Open>();
-    for (const item of checkEvidence(unread, [], false, protect).findings) {
+    for (const item of checkEvidence(unread, [], false, protect, { unprotect }).findings) {
       const { id, kind, path, line, side, output, area, severity, instruction, signal } = item;
       if (kind !== "protected") continue;
       const finding: AuditFinding = {
@@ -283,7 +294,7 @@ export function audit(
           }
         }
         if (base.skipped) revisitProtected(base, entry.after, commit);
-        else revisit(base, after, commit, protect);
+        else revisit(base, after, commit, protect, unprotect);
       }
       const keep = prior.filter((b) => b.open.length);
       const open = opened.get(path);
@@ -305,7 +316,7 @@ export function audit(
     version: 1,
     head: tip,
     profileDigest,
-    ruleset: ruleset(protect),
+    ruleset: ruleset(protect, unprotect),
     ...(window.after && { after: window.after }),
     from: iso(window.from),
     to: iso(window.to),
@@ -314,7 +325,14 @@ export function audit(
     summary: summarize(commits),
     endpoints: endpoints(repo, rows, commits),
     ...(factories && {
-      factories: compareFactories(commits, window, protect, factories.split, factories.attribution.markers),
+      factories: compareFactories(
+        commits,
+        window,
+        protect,
+        factories.split,
+        factories.attribution.markers,
+        unprotect,
+      ),
     }),
     ...(factories?.outcomes && {
       outcomes: trackOutcomes(repo, tip, window, commits, factories.outcomes, factories.split),

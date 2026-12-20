@@ -1,10 +1,12 @@
 import { z } from "zod";
-import { alternatives, digest, requireThat } from "../core.js";
+import { alternatives, covers, digest, requireThat } from "../core.js";
+import { builtinProtected } from "../policy.js";
 import { evidenceCounts, packageArea } from "../analysis/counts.js";
-import { configChanges } from "../analysis/rstest.js";
+import { configChanges, configNote } from "../analysis/rstest.js";
 import {
   editAnchor,
   editId,
+  editNote,
   editReview,
   evidenceBatch,
   protectedPath,
@@ -48,8 +50,15 @@ function validPattern(glob: string) {
   return true;
 }
 export const protectGlobs = z.array(z.string().refine(validPattern));
-// Standalone additions to the built-in protected names.
+// Standalone reviews distinguish settings and executable hooks from skill
+// documentation. Keep the independent protected-line policy unchanged.
 const standalone = [
+  ...builtinProtected.filter((pattern) => pattern !== "**/.claude/**"),
+  "**/.claude",
+  "**/.claude/**/settings*",
+  "**/.claude/**/hooks",
+  "**/.claude/**/hooks/**",
+  "**/.claude/**/hooks.*",
   "**/.oxlintrc*",
   "**/oxlint.config.*",
   "**/pnpm-workspace.yaml",
@@ -59,8 +68,12 @@ const standalone = [
   "**/biome.{json,jsonc}",
 ];
 // The path half of the protected rule, for a change whose content is unread.
-export const protectedEntry = (path: string, protect: string[], directory = false) =>
-  protectedPath(path, { protected: protect, builtin: standalone }, directory);
+export const protectedEntry = (
+  path: string,
+  protect: string[],
+  directory = false,
+  unprotect: string[] = [],
+) => protectedPath(path, { protected: protect, standalone: { builtin: standalone, unprotect } }, directory);
 
 const blocking = {
   "runtime-skip": "Check why the test context now skips the rest of the test at runtime.",
@@ -169,11 +182,11 @@ export function checkEvidence(
   declarations: Declared[] = [],
   partial = false,
   protect: string[] = [],
-  context?: { subject?: string; skipped?: number; related?: Change[] },
+  context?: { subject?: string; skipped?: number; related?: Change[]; unprotect?: string[] },
 ) {
   const changed = changes.filter(({ before, after }) => before !== after);
   const results = evidenceBatch([...changed, ...(context?.related ?? [])], {
-    builtin: standalone,
+    standalone: { builtin: standalone, unprotect: context?.unprotect },
     protected: protect,
     snapshots: [],
   });
@@ -197,7 +210,16 @@ export function checkEvidence(
       occurrences.set(key, occurrence + 1);
       const id = occurrence ? digest([key, occurrence]) : key;
       const reason = declarations.find((item) => item.edit === id)?.reason;
-      const severity = Object.hasOwn(blocking, kind) ? ("blocking" as const) : ("info" as const);
+      // A config inside another protected directory (e.g. CI) retains that
+      // directory's protection independently of the config's contents.
+      const note =
+        kind === "protected" &&
+        !change.directory &&
+        !covers(path, protect) &&
+        !covers(path.slice(0, path.lastIndexOf("/") + 1) + "_", standalone, true)
+          ? configNote(path, change.before, change.after)
+          : editNote(edit);
+      const severity = !note && Object.hasOwn(blocking, kind) ? ("blocking" as const) : ("info" as const);
       const area = packageArea(path);
       const review: Review | undefined =
         removals && removals.has(area) && (kind === "test-deletion" || kind === "assertion-removed")
@@ -206,17 +228,19 @@ export function checkEvidence(
               reason:
                 "The same change removes the package manifest and source files. Check coverage for any behavior that moved.",
             }
-          : (editReview(edit) ??
-            (kind === "protected" ? configChanges(path, change.before, change.after) : undefined) ??
-            (testOrigin(edit) || kind === "file-moved"
-              ? {
-                  confidence: "direct" as const,
-                  reason:
-                    kind === "file-moved"
-                      ? "One source and destination have identical contents."
-                      : "A unique match retained the original checks. Verify test discovery at the destination.",
-                }
-              : undefined));
+          : note
+            ? { confidence: "direct", reason: note }
+            : (editReview(edit) ??
+              (kind === "protected" ? configChanges(path, change.before, change.after) : undefined) ??
+              (testOrigin(edit) || kind === "file-moved"
+                ? {
+                    confidence: "direct" as const,
+                    reason:
+                      kind === "file-moved"
+                        ? "One source and destination have identical contents."
+                        : "A unique match retained the original checks. Verify test discovery at the destination.",
+                  }
+                : undefined));
       return {
         kind,
         path,
@@ -226,14 +250,16 @@ export function checkEvidence(
         line,
         side,
         id,
-        signal: signalId(edit),
+        signal: note ? digest([signalId(edit), "informational"]) : signalId(edit),
         movedFrom: testOrigin(edit),
         severity,
         declared: !!reason,
         reason,
         instruction: reason
           ? "Leave the declaration and its reason for human review."
-          : instructions[kind]!,
+          : note
+            ? "Review this change in context."
+            : instructions[kind]!,
       };
     });
   });

@@ -79,31 +79,38 @@ const inputMap = z.strictObject({
 const feedsInput = z.strictObject({ github: pulls, ci: records, knownAgents: z.boolean().optional() });
 
 // GitHub CLI app names, public PR logins and credited bot addresses are
-// separate evidence. Never use the display name or the Git author as a hint.
-const agents = [
+// separate evidence. A display name alone is never a built-in identifier.
+const agents: { id: string; logins: string[]; emails: string[]; names?: string[] }[] = [
   {
     id: "Factory-Droid",
     logins: ["app/factory-droid", "factory-droid[bot]"],
-    email: "138933559+factory-droid[bot]@users.noreply.github.com",
+    emails: ["138933559+factory-droid[bot]@users.noreply.github.com"],
   },
   {
     id: "Devin",
     logins: ["app/devin-ai-integration", "devin-ai-integration[bot]"],
-    email: "158243242+devin-ai-integration[bot]@users.noreply.github.com",
+    emails: ["158243242+devin-ai-integration[bot]@users.noreply.github.com"],
   },
   {
     id: "Jules",
     logins: ["app/google-labs-jules", "google-labs-jules[bot]"],
-    email: "161369871+google-labs-jules[bot]@users.noreply.github.com",
+    emails: ["161369871+google-labs-jules[bot]@users.noreply.github.com"],
   },
   {
     id: "Copilot",
     logins: ["app/copilot-swe-agent", "copilot-swe-agent[bot]", "copilot"],
-    email: "198982749+copilot@users.noreply.github.com",
+    emails: ["198982749+copilot@users.noreply.github.com", "223556219+copilot@users.noreply.github.com"],
+  },
+  {
+    id: "Claude",
+    logins: [],
+    emails: ["noreply@anthropic.com"],
+    // This is a shared address, so require a recognized accompanying credit.
+    names: ["claude", "claude code", "claude opus 5.5"],
   },
 ];
 type Labels = z.infer<typeof labels>;
-type CoAuthorRule = Labels & { fallback?: boolean };
+type CoAuthorRule = Labels & { fallback?: boolean; names?: string[] };
 type PrMatch = Attribution & { knownPublisher?: string };
 export type AttributionMap = {
   commits: ReadonlyMap<string, Labels>;
@@ -221,11 +228,17 @@ export function parseAttribution(
     "duplicate-attribution",
   );
   if (external.data.knownAgents) {
-    for (const agent of agents) {
-      const key = JSON.stringify([undefined, agent.email]);
-      if (!byCoAuthor.has(key))
-        byCoAuthor.set(key, { factory: agent.id + "-credit", scope: "workflow", fallback: true });
-    }
+    for (const agent of agents)
+      for (const email of agent.emails) {
+        const key = JSON.stringify([undefined, email]);
+        if (!byCoAuthor.has(key))
+          byCoAuthor.set(key, {
+            factory: agent.id + "-credit",
+            scope: "workflow",
+            fallback: true,
+            names: agent.names,
+          });
+      }
   }
   return {
     commits: byCommit,
@@ -297,7 +310,7 @@ function coAuthorHints(map: AttributionMap, raw: string) {
       const rule = map.coAuthors.get(JSON.stringify(key));
       // An explicit name or composite alias takes precedence over the final
       // email-only lookup when that lookup is a built-in fallback.
-      if (!rule || (rule.fallback && matches.size)) continue;
+      if (!rule || (rule.fallback && matches.size) || (rule.names && !rule.names.includes(name))) continue;
       const hint = assigned({ ...rule, scope: rule.scope ?? "factory" }, "co-author");
       if (rule.fallback) credits.add(hint);
       matches.set(JSON.stringify(hint), hint);

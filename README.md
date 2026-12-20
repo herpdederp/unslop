@@ -40,7 +40,7 @@ Use [weekly review](docs/weekly-review.md) to rank distinct commits, inspect pos
 
 Add `--factories` to [compare factory output over time](docs/factories.md). A `Factory: build-team` trailer on a landed commit is enough. Versions are optional. For existing history, combine a private `--factory-map FILE` with exported GitHub PRs or CI records. The audit can distinguish a shared publisher from a known factory without access to the factory's source or runtime.
 
-Use [`--known-agents`](docs/factories.md#recognize-known-agents) to recognize Factory Droid, Devin, Google Jules and GitHub Copilot from Git co-author credits. Add `--github-prs FILE` to match PR publishers by merge SHA. The [six-repository regression benchmark](docs/factory-benchmark.md) checks both sources and replays reviewed code changes.
+Use [`--known-agents`](docs/factories.md#recognize-known-agents) to recognize Factory Droid, Devin, Google Jules, GitHub Copilot and Claude from Git co-author credits. Add `--github-prs FILE` to match PR publishers by merge SHA. The [six-repository regression benchmark](docs/factory-benchmark.md) checks both sources and replays reviewed code changes.
 
 ~~~sh
 node dist/src/audit-cli.js --repo /work/project --since 8w --factories --html > factories.html

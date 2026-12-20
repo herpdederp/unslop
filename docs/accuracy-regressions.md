@@ -11,7 +11,7 @@ npm test
 npm run test:accuracy
 ~~~
 
-The first command runs the full suite. The second runs just the three focused test files. All cases live in ordinary `.test.ts` files so failures also break the default test run.
+The first command runs the full suite. The second runs the focused regression tests, including the additional shared-module, review, configuration, attribution and runner cases below. All cases live in ordinary `.test.ts` files so failures also break the default test run.
 
 The first complete run of the synthetic suite passed all nine controls. Fourteen acceptance cases failed, with seven covering moves and confidence, five covering matcher direction and two covering review priorities. One of those two specifies a new filter. These are targeted examples, so the pass rate cannot estimate real-world accuracy.
 
@@ -20,6 +20,10 @@ All examples use synthetic source and disposable Git repositories. [The split fi
 | Area | Behavior protected | Recovery checks |
 | --- | --- | --- |
 | [Shared setup](../test/split-hooks.test.ts) | An inline split preserves the checks. Dropped hooks, duplicate destinations, dead registrations and unrelated replacements stay visible. | Recognize imported setup, keep a genuine missing assertion and explain uncertain matches. |
+| [Mixed setup modules](../test/shared-setup.test.ts) | Bare imports, named fixture imports and local aliases preserve equivalent hooks in splits, joins and renames. | Reject missing teardown, changed mocks, ambiguous modules, shadowed or unused values and duplicate destinations. Compare scoped scans with the full change. |
+| [Configuration](../test/config-accuracy.test.ts) | Harmless static additions and isolated Rstest alias edits are informational. | Keep risky or unreadable settings protected and verify the same exceptions in both CLIs. |
+| [Attribution](../test/agent-mappings.test.ts) | Recognized credits are optional and preserve workflow scope. | Exercise exact aliases, lookalikes and caller overrides. |
+| [Runner behavior](../test/runner-accuracy.test.ts) | Playwright annotations belong to their test. A positive per-test timeout can be reviewed without blocking. | Retain unconditional skips, deleted assertions, global controls and direct runner interference. |
 | [Call assertions](../test/call-matchers.test.ts) | A lost count constraint, a widened existing argument constraint or a changed spy still warrants review. | Compare call count and arguments together in both directions. |
 | [Review priorities](../test/review-priorities.test.ts) | Independent blockers remain visible even when the total test count holds steady or grows. | Remove spurious priority markers and filter the shortlist without deleting audit evidence. |
 
@@ -28,7 +32,7 @@ All examples use synthetic source and disposable Git repositories. [The split fi
 The original comparison matched unique test bodies across files. P0 added local execution context to the key in [evidence.ts](../src/analysis/evidence.ts). This catches a real loss of setup. It also rejects an unchanged test when its hooks move into a shared module. The original file then appears to lose the test and each of its assertions. The [earlier replay](../test/rename-corpus.test.ts) examines one file per case and cannot exercise this combination.
 
 1. **Find candidates across the entire change.** Keep the existing exact matches first. Index unmatched registrations by runner, body and suite context on each side. Require a unique source and destination. Use a second pass for a unique same-title candidate with a shared execution sequence and a missing check. Never pair by title or net totals alone.
-2. **Compare effective hooks.** [Hook resolution](../src/analysis/hook-setup.ts) and [execution tracking](../src/analysis/execution.ts) resolve relative named imports and aliases against the changed files on the correct side of the diff. Support one unconditional, synchronous call to an installer that registers the hooks. Compare hook type, order, frequency, registering scope, callback body and referenced bindings. A file hook still applies if a nested suite changes its title. Resolve imported names to module and export so a different function named `reset` cannot pass. Parse the files as data. Never execute the target or its configuration.
+2. **Compare effective hooks.** [Hook resolution](../src/analysis/hook-setup.ts) and [execution tracking](../src/analysis/execution.ts) resolve relative named imports and aliases against the changed files on the correct side of the diff. Track top-level registrations loaded by a bare import or a used named fixture. Support one unconditional, synchronous call to an installer that registers the hooks. Compare these effects on both the per-test and identical-file matching paths. Compare hook type, order, frequency, registering scope, callback body and referenced bindings. A file hook still applies if a nested suite changes its title. Resolve imported names to module and export so a different function named `reset` cannot pass. Parse the files as data. Never execute the target or its configuration.
 3. **Handle incomplete evidence explicitly.** A missing module, an unresolved re-export, a cycle or a side-effect import with uncertain execution leaves the match unproven. Give both the test and its associated assertions contextual confidence, keep the blockers visible and explain what could not be checked. Explicitly dropped teardown, skipped tests and unreachable calls must still surface. Avoid a blanket exemption for setup helpers or test directories.
 4. **Count each occurrence once.** For verified moves, preserve the source and destination and credit surviving checks once. For a mixed edit, report only the genuinely unmatched checks at their original parent lines. A helper that contained only verified hooks and was fully inlined should not create a synthetic file-level test deletion. Keep the fallback for unknown test files.
 5. **Protect ordering.** A retitle with extra checks can preserve the original sequence. A check moved across a state-changing operation needs review. Never use an unordered set of assertion strings to infer equivalence.
@@ -51,6 +55,8 @@ Normalize `toHaveBeenCalledOnce()` and `toHaveBeenCalledTimes(1)` to the same co
 - Compute the legacy **Review first** marker in [counts.ts](../src/analysis/counts.ts) after cross-file matches are reconciled. A verified split should leave no concentrated loss. Preserve genuine losses even when other files gained tests.
 - Keep uncertain migrations in contextual review. Group a deleted test and its lost checks once for ranking. Keep separate evidence such as an existing test newly marked skipped eligible for the default list.
 - Use `--review --net-loss-only` to select complete commits with strictly negative net test counts before applying `--top`. [The CLI](../src/audit-cli.ts) and [shortlist](../src/audit/review.ts) preserve every commit, finding, endpoint and total. Text, JSON and HTML disclose that the filter may omit weakened assertions. The evaluation protocol requires an unfiltered list.
+- Break score ties by net assertion loss, independent direct matcher groups and then first-parent recency. Label evidence from the parent and collapse repetitive losses while keeping all IDs in JSON.
+- Use `--exclude-commit` or `--exclude-path` to omit imports from both review periods. Verify that the underlying audit and exit status stay intact and that [evaluation](evaluation.md) rejects a filtered sample.
 
 ## 4. Control cost and verify accuracy
 
@@ -59,9 +65,17 @@ Normalize `toHaveBeenCalledOnce()` and `toHaveBeenCalledTimes(1)` to the same co
 - Keep the [clean-install checks](cli-install.md#verified-matrix) for both registries and supported Node versions. Diagnose hosted-service failures independently of scanner results.
 - Before expanding the rules, run the existing [Solid and Rstest replays](p0-validation.md) and [three-project benchmark](p1-validation.md). Review disagreements in both directions, including changes that lost their last blocker. Sample unflagged commits too. Compare per-rule precision, recall and false positives, then evaluate the shortlist with the [frozen review protocol](evaluation.md). Reserve fresh history for the final decision. Lower alert counts alone cannot establish improved accuracy.
 
-## Recovery validation
+## Shared setup and review validation
 
-The focused command passed all 33 tests. The suite includes the original nine controls, the 14 cases that failed on the pre-fix build and ten additional checks. One extra regression came from reviewing the first Solid replay. Changing a suite title had incorrectly invalidated hooks registered at file scope. A separate check still detects a hook moving from the file into a suite. All 437 tests in the full run and all 11 seeded policy replays passed. The separate 126-case rename corpus still recognized 11 of the 103 reviewed preserved tests.
+All 102 focused cases passed on Windows and Linux with Node 24.19.0. The full Windows run passed 566 tests and skipped one check because the temporary directory ignored letter case. That check passed separately on Linux. All 11 seeded policy replays passed.
+
+We compared the fixes with `a48c79e` on the [pinned windows](p1-windows.json) for Solid, Rstest and OpenClaw. Each project contributed 40 current first-parent landings and the preceding 40. Reversing build order reproduced each build's reports. Across the 240 landings, 21 positive per-test timeout findings became informational. Every other blocking finding kept its ID and severity. No landing gained its first blocker or lost its last one.
+
+Each current top ten retained the same commits. Two Rstest entries changed order. The local clones had shallow boundaries, so the current reports were marked partial. Both periods had zero skipped paths, parse errors or history gaps inside the pinned windows. These comparisons check for regressions. Measuring precision and recall still requires independent labels.
+
+## Original recovery validation
+
+At the original recovery checkpoint, the focused command passed all 33 tests. The suite includes the original nine controls, the 14 cases that failed on the pre-fix build and ten additional checks. One extra regression came from reviewing the first Solid replay. Changing a suite title had incorrectly invalidated hooks registered at file scope. A separate check still detects a hook moving from the file into a suite. All 437 tests in the full run and all 11 seeded policy replays passed. The separate 126-case rename corpus still recognized 11 of the 103 reviewed preserved tests.
 
 ### Pinned 80-commit comparisons
 

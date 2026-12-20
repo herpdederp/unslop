@@ -198,7 +198,9 @@ if(report.endpoints.head){
 const affected=new Map();
 for(const c of commits)for(const f of c.findings){
  if(!affected.has(f.kind))affected.set(f.kind,{level:f.severity,commits:new Set()});
- affected.get(f.kind).commits.add(c.commit);
+ const group=affected.get(f.kind);
+ if(group.level!==f.severity)group.level='mixed';
+ group.commits.add(c.commit);
 }
 el('rules').hidden=!affected.size;
 const byVolume=([...affected]).sort((a,b)=>a[1].level.localeCompare(b[1].level)||b[1].commits.size-a[1].commits.size||a[0].localeCompare(b[0]));
@@ -209,7 +211,7 @@ for(const [kind,group] of byVolume){
   reset();el('rule').value=kind;el('rules').open=false;render();
   el('rule').focus();el('history').scrollIntoView();
  };
- add(add(tr,'td',''),'span',group.level,'tag '+(group.level==='blocking'?'hot':''));
+ add(add(tr,'td',''),'span',group.level,'tag '+(group.level==='info'?'':'hot'));
  for(const n of [group.commits.size,t.introduced,t.outstanding,t.resolved,t.event,t.unknown])add(tr,'td',num(n));
 }
 for(const [kind,t] of Object.entries(s.byKind))add(el('rule'),'option',kind+' ('+num(t.introduced)+')').value=kind;

@@ -64,6 +64,12 @@ test("sampling and scoring require an unfiltered review", () => {
   const filtered = { ...report, review: { ...report.review, netLossOnly: true } };
   const blank = sample(report, targets);
   assert.throws(() => sample(filtered, targets), /use-unfiltered-review/);
+  const scoped = { ...report, review: { ...report.review, exclusions: { paths: ["examples/**"] } } };
+  assert.throws(() => sample(scoped, targets), /use-unfiltered-review/);
+  assert.throws(
+    () => score(scoped, targets, decide(blank, "first"), decide(blank, "second")),
+    /use-unfiltered-review/,
+  );
   assert.throws(
     () => score(filtered, targets, decide(blank, "first"), decide(blank, "second")),
     /use-unfiltered-review/,
@@ -91,6 +97,22 @@ test("the blind worksheet is deterministic, includes unflagged changes and exclu
   assert.deepEqual(result.review.recent.order, report.review.eligible.slice(0, 10));
   assert.ok(result.review.recent.order.every((commit) => rows.has(commit)));
   assert.ok(rows.has(sha(1)));
+});
+
+test("informational occurrences of a blocking kind stay out of the flagged cohort", () => {
+  const report = audit();
+  const config = { ...targets, rules: ["runtime-skip" as const] };
+  const annotated = {
+    ...report,
+    commits: report.commits.map((c, i) => ({
+      ...c,
+      findings: [{ kind: "runtime-skip", severity: i < 2 ? "blocking" : "info" }],
+    })),
+  };
+  const blank = sample(annotated, config);
+  const negative = score(annotated, config, decide(blank, "a", []), decide(blank, "b", []));
+  assert.equal(negative.overall.sample.flagged.length, 2);
+  assert.equal(negative.overall.sample.unflagged.length, 2);
 });
 
 test("a complete census counts commits once, identifies misses and separates the reviewed rules", () => {

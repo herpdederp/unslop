@@ -124,7 +124,14 @@ async function run({ build, repo, pin, profile, output, review, targets }) {
     return value;
   }
   const result = measure("scanMs", () =>
-    audit(repo, pin.head, window, profile.protect, { attribution: parseAttribution({}) }),
+    audit(
+      repo,
+      pin.head,
+      window,
+      profile.protect,
+      { attribution: parseAttribution({}) },
+      { unprotect: profile.unprotect },
+    ),
   );
   timings.scanPeakKiB = process.resourceUsage().maxRSS;
   const commits = result.commits.map((c) => c.commit);
@@ -153,7 +160,10 @@ async function run({ build, repo, pin, profile, output, review, targets }) {
       repo,
       { ...window, after: pin.after },
       { top: 10, github: pin.repo, previousAfter: pin.previousAfter },
-      (head, w) => measure("previousMs", () => audit(repo, head, w, profile.protect)),
+      (head, w) =>
+        measure("previousMs", () =>
+          audit(repo, head, w, profile.protect, undefined, { unprotect: profile.unprotect }),
+        ),
     );
     timings.reviewMs = performance.now() - start - timings.previousMs;
     assert.equal(result.review.previous?.base, pin.previousAfter);

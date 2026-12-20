@@ -3,12 +3,22 @@ import { digest } from "../core.js";
 import { assertion } from "./assertions.js";
 import { lexicalBinding, syntaxKey, testName, testScope, visit } from "./syntax.js";
 import { helperBody, helperOwners } from "./test-helpers.js";
-import { hookRegistration, importIdentity, sideEffectImport } from "./hook-setup.js";
+import {
+  hookRegistration,
+  importIdentity,
+  importedSetup,
+  initializedMock,
+  fixtureKey,
+  moveSyntax,
+} from "./hook-setup.js";
 
 // A registration may only be moved through ordinary enabled suites. A call in
 // a conditional, an unused function, or after a return is not a replacement.
 type Scope = ts.SourceFile | ts.Block;
 type Setup = {
+  fixtures: boolean;
+  unresolved?: string;
+  prefix: string[];
   exit: number;
   hooks: Map<ts.Expression, string[]>;
   key: string;
@@ -20,11 +30,16 @@ function setup(scope: Scope) {
   const cached = setups.get(scope);
   if (cached) return cached;
   const hooks = new Map<ts.Expression, string[]>();
-  const installers: ts.SourceFile[] = [];
-  let uncertain = false;
+  const imported = ts.isSourceFile(scope) ? importedSetup(scope) : undefined;
+  const installers = imported?.installers.slice() ?? [];
+  let uncertain = imported?.uncertain ?? false;
   let exit = Infinity;
   for (const step of scope.statements) {
-    if (sideEffectImport(step)) uncertain = true;
+    if (ts.isVariableStatement(step))
+      for (const d of step.declarationList.declarations) {
+        const key = initializedMock(d);
+        if (key) hooks.set(d.initializer!, [key]);
+      }
     if (ts.isReturnStatement(step) || ts.isThrowStatement(step)) {
       exit = step.pos;
       break;
@@ -42,10 +57,14 @@ function setup(scope: Scope) {
       if (registration.uncertain) uncertain = true;
     } else if (ts.isBlock(scope)) hooks.set(call, [syntaxKey(call)]);
   }
+  const prefix = imported?.keys ?? [];
   const result = {
+    unresolved: imported?.unresolved,
+    fixtures: imported?.fixtures ?? false,
     exit,
+    prefix,
     hooks,
-    key: hooks.size ? digest([...hooks.values()].flat()) : "",
+    key: hooks.size || prefix.length ? digest([...prefix, ...[...hooks.values()].flat()]) : "",
     installers,
     uncertain,
   };
@@ -107,6 +126,8 @@ export function hookContext(call: ts.CallExpression) {
   const scopes = enclosing(call, true)?.scopes.map(setup) ?? [];
   return {
     uncertain: scopes.some((scope) => scope.uncertain),
+    unresolved: scopes[0]?.unresolved ?? "[]",
+    fixtures: scopes[0]?.fixtures ?? false,
     installers: scopes.flatMap((scope) => scope.installers),
   };
 }
@@ -126,12 +147,13 @@ function conditions(call: ts.CallExpression) {
 
 type Execution = { key: string; shape: string; environment: string; reads: Map<string, string> };
 const contexts = new WeakMap<ts.CallExpression, Execution>();
+const fixtureContexts = new WeakMap<ts.CallExpression, Execution>();
 const positions = new WeakMap<ts.CallExpression, string>();
 const inputKeys = new WeakMap<ts.Node, string>();
 
 // Track the initializers actually read by this test rather than treating
 // every new variable elsewhere in the file as a setup change.
-function inputs(body: ts.Node) {
+function inputs(body: ts.Node, includeLocalFixtures = false) {
   const keys = new Map<string, string>();
   visit(body, (n) => {
     if (
@@ -143,8 +165,18 @@ function inputs(body: ts.Node) {
       return;
     const binding = lexicalBinding(n);
     if (binding && binding.pos >= body.pos && binding.end <= body.end) return;
+    if (!binding) {
+      keys.set(n.text, "");
+      return;
+    }
+    const fixture = fixtureKey(n, binding, includeLocalFixtures);
+    if (fixture) {
+      const name =
+        ts.isImportSpecifier(binding) && binding.propertyName ? binding.propertyName.text : n.text;
+      keys.set(name, fixture);
+      return;
+    }
     keys.set(n.text, "");
-    if (!binding) return;
     if (ts.isImportSpecifier(binding)) {
       const ref = importIdentity(n);
       if (ref) keys.set(n.text, "import:" + JSON.stringify([n.text, ref]));
@@ -179,19 +211,20 @@ export function skipKey(call: ts.CallExpression) {
 // through everything else, including entry to and exit from nested callbacks.
 // An initial check and a post-flush check therefore have different positions
 // even when their text is identical.
-function execution(call: ts.CallExpression) {
-  const cached = contexts.get(call);
+function execution(call: ts.CallExpression, includeLocalFixtures = false) {
+  const cache = includeLocalFixtures ? fixtureContexts : contexts;
+  const cached = cache.get(call);
   if (cached) return cached;
   const context = enclosing(call);
   const helper = helperBody(call);
   const hooks = context?.scopes.flatMap((scope) => {
-    const { hooks, key } = setup(scope);
+    const { hooks, key, prefix } = setup(scope);
     // Associate the hook with the scope that registered it. A file hook
     // applies unchanged when a nested suite gets a new title.
     const scoped = (value: string) =>
       ts.isSourceFile(scope) ? value : JSON.stringify([testScope(scope), value]);
     if (!helper?.hook || !hooks.has(helper.hook)) return key ? [scoped(key)] : [];
-    const rest = [...hooks].flatMap(([hook, value]) => (hook === helper.hook ? [] : value));
+    const rest = [...prefix, ...[...hooks].flatMap(([hook, value]) => (hook === helper.hook ? [] : value))];
     return rest.length ? [scoped(digest(rest))] : [];
   });
   const callback = call.arguments
@@ -224,8 +257,8 @@ function execution(call: ts.CallExpression) {
     (ts.isBlock(body)
       ? body.statements.every((s) => omitted.has(s))
       : omitted.has(body) && !/\.(?:resolves|rejects|poll)\b/.test(body.getText()));
-  const structure = body && (onlyChecks ? "checks" : syntaxKey(body, omitted));
-  const reads = body ? inputs(body) : new Map<string, string>();
+  const structure = body && (onlyChecks ? "checks" : moveSyntax(body, omitted));
+  const reads = body ? inputs(body, includeLocalFixtures) : new Map<string, string>();
   // The fixture builder can change even when the registration text is stable.
   let runner = call.expression;
   while (ts.isCallExpression(runner) || ts.isPropertyAccessExpression(runner)) runner = runner.expression;
@@ -241,12 +274,12 @@ function execution(call: ts.CallExpression) {
   const shape = JSON.stringify([environment, structure]);
   const key = JSON.stringify([shape, initializers(reads)]);
   const result = { key, shape, environment, reads };
-  contexts.set(call, result);
+  cache.set(call, result);
   return result;
 }
 
-export function executionKey(call: ts.CallExpression) {
-  return execution(call).key;
+export function executionKey(call: ts.CallExpression, includeLocalFixtures = false) {
+  return execution(call, includeLocalFixtures).key;
 }
 
 export function executionShape(call: ts.CallExpression) {
@@ -256,8 +289,9 @@ export function executionShape(call: ts.CallExpression) {
 // Adding a check can introduce a new import. For a retained registration,
 // compare bindings used on both sides, while keeping setup initializers strict.
 export function changedExecution(a: ts.CallExpression, b: ts.CallExpression) {
-  const old = execution(a),
-    next = execution(b);
+  const fixtures = hookContext(a).fixtures || hookContext(b).fixtures;
+  const old = execution(a, fixtures),
+    next = execution(b, fixtures);
   if (old.key === next.key) return false;
   if (
     old.shape !== next.shape ||
@@ -272,8 +306,9 @@ export function changedExecution(a: ts.CallExpression, b: ts.CallExpression) {
 // Added assertions may read extra variables. Require every original input to
 // retain its binding, including an unbound name that could now be shadowed.
 export function sameEnvironment(a: ts.CallExpression, b: ts.CallExpression) {
-  const old = execution(a),
-    next = execution(b);
+  const fixtures = hookContext(a).fixtures || hookContext(b).fixtures;
+  const old = execution(a, fixtures),
+    next = execution(b, fixtures);
   if (old.environment !== next.environment) return false;
   for (const [name, key] of old.reads) if (next.reads.get(name) !== key) return false;
   return true;

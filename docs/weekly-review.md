@@ -6,6 +6,7 @@ Run from a trusted [local CLI installation](cli-install.md) or a built Unslop ch
 node dist/src/audit-cli.js --repo /work/project --review --since 7d --top 10 --html --github OWNER/REPO > week.html
 node dist/src/audit-cli.js --repo /work/project --review --after "$PREVIOUS_HEAD" --head "$CURRENT_HEAD" --json > week.json
 node dist/src/audit-cli.js --repo /work/project --review --net-loss-only --top 5 --html > losses.html
+node dist/src/audit-cli.js --repo /work/project --review --since 7d --exclude-commit "$IMPORT_SHA" --exclude-path 'vendor/**' --json > scoped.json
 ~~~
 
 ## Choose a reproducible range
@@ -15,6 +16,12 @@ node dist/src/audit-cli.js --repo /work/project --review --net-loss-only --top 5
 - Omit `--after` for time windows. Review mode defaults to seven days. The preceding window contains the same number of inclusive Git seconds and ends immediately before the current window. Use `--to` and a full `--head` to repeat it. Time selection can have gaps if commit clocks differ from landing order.
 - A shallow clone can hide landings with newer timestamps behind an older commit. The review marks each affected time window as partial and names its boundary in `review.current.shallowBoundary` or `review.previous.shallowBoundary`. A boundary inside or newer than a window prevents that window from being audited. Fetch the missing history before comparing periods. Exact SHA ranges remain usable when the clone contains both endpoints and the intervening first-parent chain.
 - The checker replays both windows with the current rules and profile. Blockers are assessed as of the end of **each** period. Previously reported counts may change under a new build. Compare the digests before reusing old reports.
+
+## Exclude a bulk import
+
+Repeat `--exclude-commit` with full 40-character first-parent landing SHAs or `--exclude-path` with quoted repository-relative [globs](evidence.md#unattended-pipelines). Each exclusion applies to both review periods, including the eligible list, contextual entries, rankings and trends. Mixed commits retain their other paths. A commit with all its paths excluded drops out. Period boundaries stay fixed.
+
+The full audit still tracks all status transitions, including restorations in an excluded commit. Its findings, endpoint counts, factory reports and `--fail-on-open` result stay unchanged. For a filtered review, net changes sum the retained per-landing deltas so an excluded import cannot reappear in the endpoint comparison. Excluding one side of a move may affect those deltas. Check `review.exclusions`, `excludedCommits` and `excludedPaths` in the review JSON. Use an unfiltered report for evaluation.
 
 ## Read the shortlist
 
@@ -36,12 +43,12 @@ In HTML, expand a priority or history row to load its evidence. Search and filte
 | Suppression | 40 |
 | Protected setting | 30 |
 
-An extra direct group adds one point, up to nine. A test deletion and its missing assertions share a group by file and scope. Repeated findings in the same group retain their IDs. Ties favor the later first-parent landing. Commit size, author and agent labels have no weight. Points are priorities for inspection, with no calibrated probability attached.
+An extra direct group adds one point, up to nine. A test deletion and its missing assertions share a group by file and scope. Repeated findings in the same group retain their IDs. Ties favor the larger net assertion loss, capped by direct outstanding assertion removals. Next comes the number of direct widened matcher groups, then the later first-parent landing. Widenings of the same subject within one test count once. Text labels removed lines with `(parent)`. The first three loss groups are shown together with stronger evidence. HTML lets you expand the rest. JSON keeps all groups and `--all` includes the full finding history. Commit size, author and agent labels have no weight. Points are priorities for inspection, with no calibrated probability attached.
 
 Incomplete commits and subjects suggesting cleanup or migration go to contextual review. Ambiguous rewrites, new guards and possible migrations between files cannot raise a direct score. If a commit also has independent direct evidence, the underlying contextual evidence remains visible there. These distinctions leave the original blockers and `--fail-on-open` behavior intact.
 
 ## Interpret changes over time
 
-Net test, assertion and disabled counts compare endpoint trees. Weaker matchers, protected changes and suppressions by tool count historical events. Open blockers and outstanding findings describe the end of each period. Check skipped paths, parse errors, dynamic cases, uncertain assertions and gaps before drawing conclusions. The current audit retains every commit and finding. The preceding period is summarized.
+By default, net test, assertion and disabled counts compare endpoint trees. Weaker matchers, protected changes and suppressions by tool count historical events. Open blockers and outstanding findings describe the end of each period. Check skipped paths, parse errors, dynamic cases, uncertain assertions and gaps before drawing conclusions. The current audit retains every commit and finding. The preceding period is summarized.
 
 Use [factory comparisons](factories.md) for attribution, [independent outcomes](outcomes.md) for later defects and [evaluation worksheets](evaluation.md) for human review. See the [benchmark procedure](p1-validation.md) for the pinned public runs.

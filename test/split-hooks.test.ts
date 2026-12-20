@@ -282,7 +282,9 @@ for (const variant of ["absent module", "unresolved re-export", "side-effect imp
     if (variant === "side-effect import") {
       for (const c of changes) {
         if (c.path === helper)
-          c.after = c.after!.replace("export function install() {\n", "").replace(/}\s*$/, "");
+          c.after =
+            'import "./unknown-environment";\n' +
+            c.after!.replace("export function install() {\n", "").replace(/}\s*$/, "");
         else if (c.after) c.after = c.after.replace(install, 'import "./ledger.testing";\n');
       }
     }

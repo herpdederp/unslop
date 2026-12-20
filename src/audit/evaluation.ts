@@ -53,7 +53,7 @@ const audit = z.object({
       paths: z.int().nonnegative(),
       skipped: z.array(z.unknown()),
       counts: z.object({ incomplete: z.boolean() }),
-      findings: z.array(z.object({ kind: z.string() })),
+      findings: z.array(z.object({ kind: z.string(), severity: z.enum(["blocking", "info"]).optional() })),
     }),
   ),
   review: z.object({
@@ -61,6 +61,7 @@ const audit = z.object({
     contextual: entries,
     eligible: z.array(gitSha),
     netLossOnly: z.boolean().optional(),
+    exclusions: z.unknown().optional(),
   }),
 });
 const judgment = z.strictObject({
@@ -84,7 +85,10 @@ type Judgment = z.infer<typeof judgment>;
 // membership, across rules. This keeps rare findings from dominating recall.
 function plan(input: unknown, rawTargets: unknown) {
   const report = audit.parse(input);
-  requireThat(!report.review.netLossOnly, "use-unfiltered-review");
+  requireThat(
+    !report.review.netLossOnly && report.review.exclusions === undefined,
+    "use-unfiltered-review",
+  );
   const t = targets.parse(rawTargets);
   const { ranked, contextual, eligible } = report.review;
   const known = new Set(report.commits.map((c) => c.commit));
@@ -111,7 +115,7 @@ function plan(input: unknown, rawTargets: unknown) {
     .map((c) => ({
       commit: c.commit,
       lottery: digest([t.seed, c.commit]),
-      flags: new Set(c.findings.map((f) => f.kind)),
+      flags: new Set(c.findings.filter((f) => f.severity !== "info").map((f) => f.kind)),
     }))
     .sort((a, b) => a.lottery.localeCompare(b.lottery));
   function group(kind: (typeof t.rules)[number] | "any") {

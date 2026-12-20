@@ -20,7 +20,7 @@ import {
   sameEnvironment,
   skipKey,
 } from "./execution.js";
-import { HookSources } from "./hook-setup.js";
+import { HookSources, moveSyntax } from "./hook-setup.js";
 import { changesState, testExtension, type Extension } from "./renames.js";
 import { parameterTable, runtimeSkip, rstestUtility } from "./rstest.js";
 import { emptyChanges, emptyCounts, type AssertionChanges, type FileEvidence } from "./counts.js";
@@ -31,8 +31,10 @@ import {
   isSource,
   isTest,
   parseSource,
+  playwrightSkip,
   snapshotFile,
   syntaxKey,
+  testFramework,
   testName,
   testScope,
   visit,
@@ -73,6 +75,10 @@ export type Review = {
 };
 const reviews = new WeakMap<Edit, Review>();
 export const editReview = (edit: Edit) => reviews.get(edit);
+// Standalone reporting can distinguish an isolated annotation from other
+// edits with the same kind. Keep raw evidence and approval IDs intact.
+const notes = new WeakMap<Edit, string>();
+export const editNote = (edit: Edit) => notes.get(edit);
 export function validateDeclarations(ids: string[], declarations: Declared[]) {
   const known = new Set(ids);
   requireThat(
@@ -111,9 +117,12 @@ type Fact = {
   viaHelper?: boolean;
   testData?: boolean;
   fixture?: string;
+  annotation?: "timeout" | "conditional";
 };
 type Parts = Map<string, Fact[]>;
-type Rules = Pick<RiskMap, "protected" | "snapshots"> & { builtin?: string[] };
+type Rules = Pick<RiskMap, "protected" | "snapshots"> & {
+  standalone?: { builtin: string[]; unprotect?: string[] };
+};
 // `directory` marks a link or submodule, which can stand where a directory was.
 export type Change = { path: string; before?: string; after?: string; directory?: boolean };
 const lineOf = (n: ts.Node) => n.getSourceFile().getLineAndCharacterOfPosition(n.getStart()).line + 1;
@@ -132,6 +141,11 @@ function discardsError(clause: ts.CatchClause) {
       handled = true;
   });
   return !handled;
+}
+
+function positiveTimeout(arg: ts.Expression, key?: string) {
+  const duration = Number(ts.isNumericLiteral(arg) ? arg.text : key?.slice("timeout=".length));
+  return Number.isSafeInteger(duration) && duration > 0 && duration <= 2147483647;
 }
 
 function collect(file: ts.SourceFile, moved: Set<ts.CallExpression>) {
@@ -162,8 +176,9 @@ function collect(file: ts.SourceFile, moved: Set<ts.CallExpression>) {
   for (const { output, value, line } of suppressions(file))
     push("suppression", output, { value, key: value, line });
   function walk(node: ts.Node, owner?: ts.CallExpression) {
-    const add = (kind: string, target: ts.Node = node, key?: string) =>
+    const add = (kind: string, target: ts.Node = node, key?: string, annotation?: Fact["annotation"]) =>
       push(kind, testScope(node) || "<file>", {
+        annotation,
         key: key ?? syntaxKey(target),
         value: target.getText(file),
         line: lineOf(target),
@@ -209,11 +224,26 @@ function collect(file: ts.SourceFile, moved: Set<ts.CallExpression>) {
         // classify changes to the callback itself as runner configuration.
         for (const arg of node.arguments.slice(1)) {
           if (ts.isArrowFunction(arg) || ts.isFunctionExpression(arg)) continue;
-          if (ts.isObjectLiteralExpression(arg) || ts.isNumericLiteral(arg) || node.arguments.length > 2)
-            add("runner", ts.isIdentifier(arg) ? (settings.get(arg.text) ?? arg) : arg, timeoutKey(arg));
+          if (ts.isObjectLiteralExpression(arg) || ts.isNumericLiteral(arg) || node.arguments.length > 2) {
+            const key = timeoutKey(arg);
+            const local =
+              !test.group &&
+              positiveTimeout(arg, key) &&
+              node.arguments.length === 3 &&
+              node.arguments.slice(1).some((a) => ts.isArrowFunction(a) || ts.isFunctionExpression(a)) &&
+              ["@rstest/core", "vitest"].includes(testFramework(node) ?? "");
+            add(
+              "runner",
+              ts.isIdentifier(arg) ? (settings.get(arg.text) ?? arg) : arg,
+              key,
+              local ? "timeout" : undefined,
+            );
+          }
         }
       }
-      if (owner && runtimeSkip(node, owner)) add("runtime-skip", node, skipKey(node));
+      const skip = playwrightSkip(node);
+      if (skip || (owner && runtimeSkip(node, owner)))
+        add("runtime-skip", node, skipKey(node), skip === "conditional" ? "conditional" : undefined);
       if (inTest || owner) {
         const check = assertion(node);
         if (check) {
@@ -240,7 +270,17 @@ function collect(file: ts.SourceFile, moved: Set<ts.CallExpression>) {
             ))
         ) {
           const arg = node.arguments[0];
-          add("runner");
+          const scopedTimeout =
+            owner &&
+            arg &&
+            node.arguments.length === 1 &&
+            positiveTimeout(arg) &&
+            ts.isPropertyAccessExpression(node.expression) &&
+            node.expression.name.text === "setTimeout" &&
+            ts.isIdentifier(node.expression.expression) &&
+            testFramework(node) === "@playwright/test" &&
+            testFramework(owner) === "@playwright/test";
+          add("runner", node, undefined, scopedTimeout ? "timeout" : undefined);
           if (arg && ts.isIdentifier(arg) && settings.has(arg.text)) add("runner", settings.get(arg.text));
         }
         if (
@@ -316,14 +356,14 @@ function renamePattern(call: ts.CallExpression) {
       const check = assertion(expr);
       if (!check?.subject || changesState(expr)) continue;
       omit.add(step);
-      checks.push({ position: assertionPosition(expr), key: syntaxKey(expr), check });
+      checks.push({ position: assertionPosition(expr), key: moveSyntax(expr), check });
     }
   }
   collectChecks(callback.body);
   if (!checks.length) return;
   return {
     call,
-    shape: JSON.stringify([testScope(call.parent), executionShape(call), syntaxKey(call, omit)]),
+    shape: JSON.stringify([testScope(call.parent), executionShape(call), moveSyntax(call, omit)]),
     checks,
   };
 }
@@ -646,6 +686,17 @@ function compare(path: string, a: Parts, b: Parts, file: FileEvidence, sourcePat
         ? before
         : (after ?? before);
       if (anchor) anchors.set(edit, anchor.key);
+      if (
+        tag === "runner" &&
+        (!before || before.annotation === "timeout") &&
+        (!after || after.annotation === "timeout")
+      )
+        notes.set(edit, "The test has a change to its positive timeout. Check its expected runtime.");
+      if (tag === "runtime-skip" && after?.annotation === "conditional")
+        notes.set(
+          edit,
+          "Playwright applies a runtime condition. Verify which environments still execute the check.",
+        );
       if (detail) reviews.set(edit, detail);
       edits.push(edit);
     };
@@ -795,13 +846,20 @@ function compatibleCaseEdit(before: ts.SourceFile, after: ts.SourceFile) {
 }
 
 function pairs(changes: Change[]): Pair[] {
+  // Use the union so removal of the last hook still checks both versions.
+  const candidates = new Map<string, boolean>();
+  function candidate(path: string): boolean {
+    if (!candidates.has(path))
+      candidates.set(path, beforeFiles.hasSetup(path) || afterFiles.hasSetup(path));
+    return candidates.get(path)!;
+  }
   function sources(side: "before" | "after") {
     const texts = new Map<string, string>();
     for (const change of changes) {
       const text = change[side];
       if (text !== undefined && isSource(change.path)) texts.set(change.path, text);
     }
-    return new HookSources(texts);
+    return new HookSources(texts, candidate);
   }
   const beforeFiles = sources("before"),
     afterFiles = sources("after");
@@ -818,11 +876,11 @@ function pairs(changes: Change[]): Pair[] {
         if (!test || test.group) return;
         const context = hookContext(call);
         uncertain ||= context.uncertain;
-        if (context.installers.length) keys.push(executionKey(call));
+        keys.push(executionKey(call));
       });
       return uncertain ? undefined : JSON.stringify(keys);
     }
-    if (from.before?.includes("import")) {
+    if (isTest(from.path)) {
       const original = importedSetup(beforeFiles.parse(from.path));
       if (!original || original !== importedSetup(afterFiles.parse(to.path))) return;
     }
@@ -893,24 +951,46 @@ function pairs(changes: Change[]): Pair[] {
     file.old = index(file.previous?.before ?? file.before, old);
     file.next = index(file.after, next);
   }
+  // Only follow local fixture implementations for a possible extraction or
+  // inlining. An unrelated edit to a local utility must not invalidate every
+  // registration that calls it. Collect both sides before computing keys.
+  const fixtureBodies = new Set<string>();
   function unmatchedCalls(source: Candidate[], target: Candidate[]) {
     const stable = new Set(target.map((c) => c.id));
-    const byBody = new Map<string, Candidate | null>();
+    const pending: { c: Candidate; raw: string; unique: boolean }[] = [];
     const byScope = new Map<string, Candidate | null>();
-    const plausible = new Map<string, boolean>();
+    const plausible = new Map<string, string | null>();
     const ids = Map.groupBy(source, (c) => c.id);
     for (const c of source) {
       if (stable.has(c.id) || !enabledRegistration(c.call, true)) continue;
-      const helper = helperBody(c.call);
       const context = hookContext(c.call);
-      const raw = syntaxKey(c.call, c.call.arguments[0]);
-      plausible.set(raw, context.uncertain || !!plausible.get(raw));
-      const body = JSON.stringify([raw, executionKey(c.call), helper && syntaxKey(helper.body)]);
+      const raw = moveSyntax(c.call, c.call.arguments[0]);
+      if (context.fixtures) fixtureBodies.add(raw);
+      const other = plausible.get(raw);
+      plausible.set(
+        raw,
+        context.uncertain || (other !== undefined && other !== context.unresolved)
+          ? null
+          : context.unresolved,
+      );
       const unique = ids.get(c.id)!.length === 1 && !context.uncertain;
-      byBody.set(body, unique && !byBody.has(body) ? c : null);
+      pending.push({ c, raw, unique });
       byScope.set(c.scope, unique && !byScope.has(c.scope) ? c : null);
     }
-    return { byBody, byScope, plausible, stable, ids };
+    function indexBodies() {
+      const byBody = new Map<string, Candidate | null>();
+      for (const { c, raw, unique } of pending) {
+        const helper = helperBody(c.call);
+        const body = JSON.stringify([
+          raw,
+          executionKey(c.call, fixtureBodies.has(raw)),
+          helper && syntaxKey(helper.body),
+        ]);
+        byBody.set(body, unique && !byBody.has(body) ? c : null);
+      }
+      return byBody;
+    }
+    return { indexBodies, byScope, plausible, stable, ids };
   }
   const gone = unmatchedCalls(old, next),
     fresh = unmatchedCalls(next, old);
@@ -957,8 +1037,9 @@ function pairs(changes: Change[]): Pair[] {
       from.file.notes.push(loss);
     }
   }
-  for (const [body, from] of gone.byBody) {
-    const to = fresh.byBody.get(body);
+  const destinations = fresh.indexBodies();
+  for (const [body, from] of gone.indexBodies()) {
+    const to = destinations.get(body);
     if (from && to) move(from, to);
   }
   // A split can both relocate a test and remove a check. Require a unique
@@ -1009,13 +1090,13 @@ function pairs(changes: Change[]): Pair[] {
           enabledRegistration(current) &&
           !context.uncertain &&
           !hookContext(current).uncertain &&
-          executionKey(c.call) === executionKey(current) &&
+          executionKey(c.call, true) === executionKey(current, true) &&
           syntaxKey(c.call) === syntaxKey(current));
       for (const helper of context.installers) (verified ? inlined : unmatched).add(helper);
     }
     if (moved || gone.stable.has(c.id) || !enabledRegistration(c.call, true)) continue;
-    const uncertain = fresh.plausible.get(syntaxKey(c.call, c.call.arguments[0]));
-    if (uncertain !== undefined && (context.uncertain || uncertain))
+    const unresolved = fresh.plausible.get(moveSyntax(c.call, c.call.arguments[0]));
+    if (unresolved !== undefined && (context.uncertain || unresolved !== context.unresolved))
       (c.file.uncertainMoves ??= new Set()).add(c.scope);
   }
   for (const file of files) {
@@ -1032,12 +1113,18 @@ function pairs(changes: Change[]): Pair[] {
 // submodule also answers for the directory it can replace.
 export function protectedPath(
   path: string,
-  map: { protected: string[]; builtin?: string[] },
+  map: Pick<Rules, "protected" | "standalone">,
   directory = false,
 ) {
-  const covered = (name: string) =>
-    covers(name, [...builtinProtected, ...(map.builtin ?? [])], true) || covers(name, map.protected);
-  return covered(path) || (directory && covered(path + "/"));
+  const matches = (patterns: string[], fold = false) =>
+    covers(path, patterns, fold) || (directory && covers(path + "/", patterns, fold));
+  // A caller's explicit protection always wins. The independent line policy
+  // never receives standalone exceptions.
+  return (
+    matches(map.protected) ||
+    (matches(map.standalone?.builtin ?? builtinProtected, true) &&
+      !matches(map.standalone?.unprotect ?? []))
+  );
 }
 
 export function evidenceBatch(changes: Change[], map: Rules) {

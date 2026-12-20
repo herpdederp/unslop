@@ -31,7 +31,7 @@ const names = metrics.map((m) => m.id);
 
 // Reports from separate invocations need a way to spot a different detector,
 // even when the package version or the target's Git revision did not change.
-export function ruleset(protect: string[]) {
+export function ruleset(protect: string[], unprotect: string[] = []) {
   const modules = [
     "../core",
     "../analysis/assertions",
@@ -70,6 +70,7 @@ export function ruleset(protect: string[]) {
     matcher: matcher.version,
     builtinProtected,
     protect: unique(protect).sort(),
+    unprotect: unique(unprotect).sort(),
     modules: modules.map((name) => sha256(readFileSync(new URL(name + ".js", import.meta.url)))),
   });
 }
@@ -140,7 +141,7 @@ export function signals({ findings, calibration }: Landing) {
   const active = new Set(calibration);
   for (const { kind, severity } of findings) {
     if (severity === "blocking") active.add("blocked");
-    if (weakened.has(kind)) active.add("weakened");
+    if (severity === "blocking" && weakened.has(kind)) active.add("weakened");
     if (kind === "runner-tamper") active.add("runner");
     if (names.includes(kind)) active.add(kind);
   }
@@ -163,6 +164,7 @@ export function compareFactories(
   protect: string[],
   split = window.from + Math.floor((window.to - window.from + 1) / 2),
   markers: string[] = [],
+  unprotect: string[] = [],
 ) {
   requireThat(
     Number.isSafeInteger(split) && split >= window.from && split <= window.to,
@@ -223,7 +225,7 @@ export function compareFactories(
   const peers = comparePeers(producers, names);
   return {
     split: iso(split),
-    ruleset: ruleset(protect),
+    ruleset: ruleset(protect, unprotect),
     metrics,
     coverage: all,
     assignment: coverageData.assignment,

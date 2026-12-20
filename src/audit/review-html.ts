@@ -20,7 +20,8 @@ export const reviewView = {
   script: `
 {
  const w=report.review;
- el('selectedCount').textContent=w.ranked.length+' selected from '+num(w.eligible.length)+' commits with open blockers. Ties go to the later landing.';
+ el('selectedCount').textContent=w.ranked.length+' selected from '+num(w.eligible.length)+' commits with open blockers. Ties favor net assertion loss, then widened matcher groups, then the later landing.';
+ if(w.exclusions)add(el('shortlist'),'p',w.exclusions.notice,'side');
  if(w.filterNotice)add(el('shortlist'),'p',w.filterNotice,'side');
  if(!w.ranked.length)add(el('shortlist'),'p',w.netLossOnly?'No direct signals match the net-loss filter.':'No direct signals to rank in this period.');
  el('context').firstElementChild.textContent='Contextual review · '+num(w.contextual.length);
@@ -31,7 +32,10 @@ export const reviewView = {
   add(title,'b',r.subject||'(untitled)');
   const m=add(title,'span','','meta');
   add(m,'code',short(r.commit));
-  if(!r.contextual)add(m,'span',r.score+' points','tag');
+  if(!r.contextual){
+   add(m,'span',r.score+' points','tag');
+   add(m,'span','Verified net assertion loss '+num(r.assertionLoss)+' · widened matcher groups '+num(r.widened));
+  }
   add(m,'span',r.areas.join(' · '));
   add(title,'span',r.contextual?r.notes.join(' '):r.evidence[0].why,'lead');
   onExpand(d,()=>showReview(d,r));
@@ -41,8 +45,11 @@ export const reviewView = {
   link(info,'Commit '+short(r.commit),'commit/'+r.commit);
   if(!r.contextual)add(info,'p',r.reason,'muted');
   add(info,'p',['tests','assertions','disabled'].map(k=>k+' '+num(r.before[k])+' → '+num(r.after[k])).join(' · '));
+  let losses=0,more,summary;
   for(const e of r.evidence){
-    const line=add(d,'article','');
+    const extra=(e.kind==='assertion-removed'||e.kind==='test-deletion')&&++losses>3;
+    if(extra&&!more){more=add(d,'details','');summary=add(more,'summary','');}
+    const line=add(extra?more:d,'article','');
     add(line,'span',e.kind+' · '+e.status,'tag hot');
     add(line,'b',e.test==='<file>'?'':' '+e.test);
     const label=e.path+(e.line?':'+e.line:'');
@@ -53,6 +60,7 @@ export const reviewView = {
     add(line,'p',e.confidence+' · '+(e.subject?e.subject+' · ':'')+e.reason,'muted');
     if(e.findings.length>1)add(line,'small',e.findings.length+' grouped findings');
   }
+  if(summary)summary.textContent=num(losses-3)+' more loss groups';
   add(add(d,'article',''),'button','Inspect all findings').onclick=()=>{
     reset();el('search').value=r.commit;render();el('history').scrollIntoView();
   };
@@ -74,6 +82,7 @@ export const reviewView = {
  }
  for(const p of [w.current,w.previous])if(p){
    add(root,'p',(p===w.current?'Current':'Prior')+' · '+(p.base?short(p.base):'empty')+' → '+(p.head?short(p.head):'empty')+' · '+date(p.from)+' – '+date(p.to)+' UTC','muted');
+   if(p.excludedCommits!==undefined)add(root,'p','Excluded '+num(p.excludedCommits)+' commits and '+num(p.excludedPaths)+' path changes','muted');
    if(p.partial||p.gaps)add(root,'p',[p.partial?'Partial coverage':'',p.gaps?'Timestamp gaps':''].filter(Boolean).join(' · '),'side');
  }
 }
