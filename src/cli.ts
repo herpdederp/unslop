@@ -66,6 +66,7 @@ const help = `Anti-slop line v0.4.9
   behavior [--execute]                compare original and changed tests against the same faults
   gaps [--contracts FILE] [--execute] generate independent checks and test surviving faults
   review [--input FILE]               show up to five priority findings with a full audit trail
+  discover [--execute] [--llm off]    find patterns and generate counterexamples at a commit
   compare [template] --input FILE     compare measured outcomes on comparable tasks
   experiment prepare | packets | run | blind | score     evaluate incremental review value
   replay --policy FILE [--input FILE]    run the seeded set and any extra regression cases
@@ -105,9 +106,17 @@ const {
   positionals: [command, ...args],
   values: v,
 } = parseArgs({
-  args: ["evidence", "audit", "evaluate", "behavior", "gaps", "review", "compare", "experiment"].includes(
-    process.argv[2] ?? "",
-  )
+  args: [
+    "evidence",
+    "audit",
+    "evaluate",
+    "behavior",
+    "gaps",
+    "review",
+    "compare",
+    "experiment",
+    "discover",
+  ].includes(process.argv[2] ?? "")
     ? process.argv.slice(2, 3)
     : process.argv.slice(2),
   allowPositionals: true,
@@ -136,6 +145,8 @@ const input = () => parse(read(needed(v.input, "input")), { maxAliasCount: 0 });
 async function main() {
   const root = resolve(v.repo ?? ".");
   if (!command || command === "help" || v.help) return console.log(help);
+  if (command === "discover")
+    return (await import("./discover-cli.js")).discoverMain(process.argv.slice(3));
   if (["behavior", "gaps", "review", "compare", "experiment"].includes(command))
     return (await import("./review-cli.js")).reviewMain(command, process.argv.slice(3));
   if (command === "evidence")

@@ -4,6 +4,17 @@ A merge controller, session broker and two protected observers for one private T
 
 [Design](anti_slop_line_design_note_v0_4_9.md) · [Independent review](anti_slop_line_review_v0_4_9.md) · [Vercel and Supabase](docs/hosting.md) · [Installation](docs/installation.md) · [Operating guide](docs/operations.md) · [Inspection and oversight](docs/inspection.md) · [T1–T12 evidence](docs/acceptance.md) · [Retained results](acceptance/v0.4.9.json)
 
+## Discover issues without a model
+
+Run [Unslop discovery](docs/discovery.md) at a Git commit. It learns patterns, follows context across calls and generates differential, property, metamorphic and state checks. The default invocation analyzes source and plans examples. On a trusted checkout, add `--execute` to run isolated function examples.
+
+~~~sh
+npm run build
+node dist/src/cli.js discover --repo /path/to/project --scope src --execute --llm off --out discovery.json --html discovery.html
+~~~
+
+Each lead includes the observed behavior and the assumption to check. Optional `--llm assist` or `--llm follow-up` writes separate notes against saved findings.
+
 ## Verify behavior and measure review value
 
 Start with [the local verification guide](docs/behavior-review.md). `behavior` compares the original and changed tests on both implementations and replays the same artificial faults. `gaps` generates Vitest checks from explicit requirements. `review` groups duplicate signals and presents up to five priorities. The [measurement guide](docs/review-studies.md) covers `compare` for matched tasks and `experiment` for blinded three-arm reviews.

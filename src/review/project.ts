@@ -26,7 +26,7 @@ const allowed = (p: string) =>
 type Entry = { id: string; size: number; value?: string; regular: boolean };
 export type Revision = { version: string; entries: Map<string, Entry> };
 
-function revision(repo: string, ref: string): Revision {
+export function revision(repo: string, ref: string): Revision {
   requireThat(ref && !/^[-]|\0|[\r\n]/.test(ref), "invalid-revision");
   const version = gitSha.parse(
     git(repo, [...offline, "rev-parse", "--verify", "--end-of-options", ref + "^{commit}"])

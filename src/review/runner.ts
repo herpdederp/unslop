@@ -234,7 +234,9 @@ export function runtime(directory: string) {
 
 export function vitestRunner(rt: ReturnType<typeof runtime>, timeout: number, scratch = tmpdir()): Runner {
   requireThat(Number.isSafeInteger(timeout) && timeout >= 1000 && timeout <= 120000, "invalid-timeout");
-  const parent = realpathSync(scratch);
+  // Vitest reports long Windows paths even when TEMP uses an 8.3 alias.
+  // Use the same physical spelling before computing relative suite names.
+  const parent = realpathSync.native(scratch);
   requireThat(!/[#?]/.test(parent), "choose-scratch-without-hash-or-question-mark");
   const importer = join(dirname(rt.modules), "package.json").split(sep).join("/");
   return (g: Graph) => {

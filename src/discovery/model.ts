@@ -1,0 +1,142 @@
+import { z } from "zod";
+import { canonical, digest, filePath, gitSha, hash, requireThat } from "../core.js";
+
+export const engines = ["invariant", "flow", "differential", "property", "metamorphic", "state"] as const;
+export type Engine = (typeof engines)[number];
+export const engine = z.enum(engines);
+export type Data = string | number | boolean | null | Data[] | { [key: string]: Data };
+export type Loc = { path: string; line: number; name: string };
+const loc = z.strictObject({ path: filePath, line: z.int().positive(), name: z.string() });
+const item = z.strictObject({
+  rule: z.string(),
+  engine,
+  subject: loc,
+  related: z.array(loc),
+  title: z.string(),
+  assumption: z.string(),
+  priority: z.int().min(1).max(100),
+  evidence: z.enum(["pattern", "repeated"]),
+  witness: z.json(),
+  id: hash,
+});
+export type Finding = z.infer<typeof item>;
+export type Lead = Omit<Finding, "id">;
+export const settings = z.strictObject({
+  head: gitSha,
+  engines: z.array(engine).min(1),
+  scope: z.array(filePath),
+  execute: z.boolean(),
+  examples: z.boolean().optional(),
+  cases: z.int().min(4).max(256),
+  seed: z.int().nonnegative().max(0xffffffff),
+  maxFunctions: z.int().positive().max(10000),
+  timeoutMs: z.int().min(50).max(5000),
+});
+export type Settings = z.infer<typeof settings>;
+export const receipt = z.strictObject({
+  kind: z.literal("unslop-discovery-v1"),
+  settings,
+  environment: z.strictObject({
+    node: z.string(),
+    ts: z.string(),
+    arch: z.string(),
+    os: z.string(),
+    rules: hash,
+  }),
+  modelCalls: z.literal(0),
+  scope: z.strictObject({
+    files: z.int(),
+    bytes: z.int(),
+    sourceHash: hash,
+    ignored: z.int(),
+    omitted: z.array(z.string()),
+    parseErrors: z.array(z.string()),
+    examples: z
+      .strictObject({
+        files: z.int(),
+        bytes: z.int(),
+        sourceHash: hash,
+        omitted: z.array(z.string()),
+        inputs: z.int(),
+        assertions: z.int(),
+      })
+      .optional(),
+  }),
+  stats: z.array(
+    z.strictObject({
+      engine,
+      status: z.enum(["disabled", "planned", "ran"]),
+      subjects: z.int(),
+      checks: z.int(),
+      skipped: z.int(),
+      findings: z.int(),
+    }),
+  ),
+  runtime: z.strictObject({
+    functions: z.int(),
+    selected: z.int(),
+    eligible: z.int(),
+    exclusions: z.record(z.string(), z.int()),
+    incomplete: z.array(z.strictObject({ subject: loc, reason: z.string() })),
+    repeated: z.int(),
+    unstable: z.int(),
+  }),
+  findings: z.array(item),
+  fingerprint: hash,
+});
+export type Receipt = z.infer<typeof receipt>;
+export function readReceipt(raw: unknown) {
+  const r = receipt.parse(raw);
+  const { fingerprint, ...body } = r;
+  requireThat(
+    fingerprint === digest(body) && r.findings.every(({ id, ...lead }) => digest(lead) === id),
+    "edited-discovery-report",
+  );
+  return r;
+}
+export function recorder(config: Settings) {
+  const stats: Receipt["stats"] = engines.map((engine) => ({
+    engine,
+    status: !config.engines.includes(engine)
+      ? "disabled"
+      : !config.execute && engine !== "invariant" && engine !== "flow"
+        ? "planned"
+        : "ran",
+    subjects: 0,
+    checks: 0,
+    skipped: 0,
+    findings: 0,
+  }));
+  const metrics = Object.fromEntries(stats.map((s) => [s.engine, s])) as Record<
+    Engine,
+    Receipt["stats"][number]
+  >;
+  const runtime: Receipt["runtime"] = {
+    functions: 0,
+    selected: 0,
+    eligible: 0,
+    exclusions: {},
+    incomplete: [],
+    repeated: 0,
+    unstable: 0,
+  };
+  const groups = new Map<string, Finding>();
+  function emit(lead: Lead) {
+    if (metrics[lead.engine].status !== "ran") return;
+    const id = digest(lead);
+    if (!groups.has(id)) {
+      groups.set(id, { ...lead, id });
+      metrics[lead.engine].findings++;
+    }
+  }
+  const ranked = () =>
+    [...groups.values()].sort(
+      (a, b) =>
+        b.priority - a.priority ||
+        compareKey(canonical(a.subject), canonical(b.subject)) ||
+        compareKey(a.id, b.id),
+    );
+  return { config, metrics, runtime, stats, emit, ranked };
+}
+export const compareKey = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+export type Recorder = ReturnType<typeof recorder>;
