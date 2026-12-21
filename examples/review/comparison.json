@@ -1,0 +1,154 @@
+{
+  "asOf": "2026-12-01T00:00:00Z",
+  "match": "exact",
+  "producers": [
+    {
+      "id": "A",
+      "scope": "agent",
+      "name": "example",
+      "version": "1",
+      "configuration": "prompt-1"
+    },
+    {
+      "id": "B",
+      "scope": "agent",
+      "name": "example",
+      "version": "2",
+      "configuration": "prompt-1"
+    }
+  ],
+  "runs": [
+    {
+      "repository": "sample/repo",
+      "task": "eligibility",
+      "base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "producer": "A",
+      "work": "rule",
+      "band": "small",
+      "endedAt": "2026-10-01T00:00:00Z",
+      "result": "success",
+      "attempts": [
+        {
+          "usd": 1,
+          "reviewMinutes": 6
+        },
+        {
+          "usd": 2,
+          "reviewMinutes": 4
+        }
+      ],
+      "growth": {
+        "by": "reviewer",
+        "unnecessaryLines": 5,
+        "basis": "The helper duplicates an existing predicate."
+      },
+      "followUp": {
+        "by": "judge",
+        "basis": "Independent issue and rework review",
+        "through": "2026-11-02T00:00:00Z",
+        "defects": [
+          {
+            "root": "birthday",
+            "at": "2026-10-11T00:00:00Z",
+            "requirement": "Eligible at 18",
+            "reproducer": "eligible(18) returned false",
+            "control": "The reviewed change returns true at 18."
+          }
+        ],
+        "rework": [
+          {
+            "id": "fix-1",
+            "at": "2026-10-14T00:00:00Z",
+            "evidence": "Example repair task"
+          }
+        ]
+      },
+      "behavior": null
+    },
+    {
+      "repository": "sample/repo",
+      "task": "eligibility",
+      "base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "head": "cccccccccccccccccccccccccccccccccccccccc",
+      "producer": "B",
+      "work": "rule",
+      "band": "small",
+      "endedAt": "2026-10-01T00:00:00Z",
+      "result": "success",
+      "attempts": [
+        {
+          "usd": 4,
+          "reviewMinutes": 5
+        }
+      ],
+      "growth": {
+        "by": "reviewer",
+        "unnecessaryLines": 0,
+        "basis": "No redundant definitions"
+      },
+      "followUp": {
+        "by": "judge",
+        "basis": "Independent issue and rework review",
+        "through": "2026-11-02T00:00:00Z",
+        "defects": [],
+        "rework": []
+      },
+      "behavior": null
+    },
+    {
+      "repository": "sample/repo",
+      "task": "archive",
+      "base": "ffffffffffffffffffffffffffffffffffffffff",
+      "head": null,
+      "producer": "A",
+      "work": "rule",
+      "band": "small",
+      "endedAt": "2026-10-01T00:00:00Z",
+      "result": "failed",
+      "attempts": [
+        {
+          "usd": 1,
+          "reviewMinutes": 6
+        },
+        {
+          "usd": 2,
+          "reviewMinutes": 4
+        }
+      ],
+      "growth": null,
+      "followUp": null,
+      "behavior": null
+    },
+    {
+      "repository": "sample/repo",
+      "task": "archive",
+      "base": "ffffffffffffffffffffffffffffffffffffffff",
+      "head": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "producer": "B",
+      "work": "rule",
+      "band": "small",
+      "endedAt": "2026-10-01T00:00:00Z",
+      "result": "success",
+      "attempts": [
+        {
+          "usd": 4,
+          "reviewMinutes": 5
+        }
+      ],
+      "growth": {
+        "by": "reviewer",
+        "unnecessaryLines": 0,
+        "basis": "No redundant definitions"
+      },
+      "followUp": {
+        "by": "judge",
+        "basis": "Independent issue and rework review",
+        "through": "2026-11-02T00:00:00Z",
+        "defects": [],
+        "rework": []
+      },
+      "behavior": null
+    }
+  ]
+}

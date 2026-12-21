@@ -1,0 +1,66 @@
+{
+  "rules": [
+    {
+      "id": "optional",
+      "requirement": "A missing or empty search term returns no matches.",
+      "subject": { "path": "src/service.ts", "export": "search" },
+      "kind": "null-empty",
+      "args": [""],
+      "index": 0,
+      "empty": "",
+      "expected": [{ "returns": [] }, { "returns": [] }]
+    },
+    {
+      "id": "fresh",
+      "requirement": "A second lookup reflects the changed account.",
+      "subject": { "path": "src/service.ts", "export": "current" },
+      "kind": "state",
+      "steps": [
+        { "args": ["first"], "expect": { "returns": "first" } },
+        { "args": ["second"], "expect": { "returns": "second" } }
+      ]
+    },
+    {
+      "id": "account",
+      "requirement": "Only the requested account is visible in any record order.",
+      "subject": { "path": "src/service.ts", "export": "lookup", "select": ["value"] },
+      "kind": "accounts",
+      "index": 0,
+      "rows": [
+        {
+          "args": [
+            [
+              { "id": 1, "value": "A" },
+              { "id": 2, "value": "B" }
+            ],
+            2
+          ],
+          "expect": { "returns": "B" }
+        }
+      ]
+    },
+    {
+      "id": "maximum",
+      "requirement": "Choose the highest priority across all records in every input order.",
+      "subject": { "path": "src/service.ts", "export": "highest" },
+      "kind": "order",
+      "index": 0,
+      "rows": [{ "args": [[1, 5, 3]], "expect": { "returns": 5 } }]
+    },
+    {
+      "id": "failure",
+      "requirement": "Partial import failure rejects the operation.",
+      "subject": { "path": "src/service.ts", "export": "save" },
+      "kind": "partial-failure",
+      "rows": [{ "args": [[true, false]], "expect": { "throws": "partial" } }]
+    },
+    {
+      "id": "consistent",
+      "requirement": "The display and service eligibility rules must agree.",
+      "subject": { "path": "src/service.ts", "export": "eligible" },
+      "peer": { "path": "src/display.ts", "export": "visible" },
+      "kind": "agreement",
+      "inputs": [[17], [18], [19]]
+    }
+  ]
+}

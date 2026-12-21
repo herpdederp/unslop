@@ -4,9 +4,21 @@ A merge controller, session broker and two protected observers for one private T
 
 [Design](anti_slop_line_design_note_v0_4_9.md) · [Independent review](anti_slop_line_review_v0_4_9.md) · [Vercel and Supabase](docs/hosting.md) · [Installation](docs/installation.md) · [Operating guide](docs/operations.md) · [Inspection and oversight](docs/inspection.md) · [T1–T12 evidence](docs/acceptance.md) · [Retained results](acceptance/v0.4.9.json)
 
+## Verify behavior and measure review value
+
+Start with [the local verification guide](docs/behavior-review.md). `behavior` compares the original and changed tests on both implementations and replays the same artificial faults. `gaps` generates Vitest checks from explicit requirements. `review` groups duplicate signals and presents up to five priorities. The [measurement guide](docs/review-studies.md) covers `compare` for matched tasks and `experiment` for blinded three-arm reviews.
+
+~~~sh
+npm run build
+node scripts/review-demo.mjs
+node dist/src/cli.js review --repo /path/to/project
+~~~
+
+The demo uses disposable Git history, the installed Vitest runner and scripted reviewers. It makes no model calls. For a project, start with `node dist/src/cli.js behavior --repo /path/to/project`. Review the plan before using `--execute` on trusted code.
+
 ## Check evidence locally
 
-The [standalone CLI](docs/cli-install.md) includes `audit`, `evidence` and `evaluate` with three runtime dependencies. Use a [shared profile](docs/evidence.md#shared-profiles) to apply the same protected paths in local checks and history reports.
+The [standalone CLI](docs/cli-install.md) includes `audit`, `evidence` and `evaluate`. Use a [shared profile](docs/evidence.md#shared-profiles) to apply the same protected paths in local checks and history reports.
 
 Use the [standalone evidence command](docs/evidence.md) to compare a Git base with files on disk, including untracked files. It needs no product build, policy, spec, service, or hook installation. Build Unslop once with Node 24 and its dependencies installed.
 
