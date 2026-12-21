@@ -13,7 +13,7 @@ node dist/src/audit-cli.js --repo /work/project --review --since 7d --exclude-co
 
 - Use the full 40-character SHA from the last report's `head` as `--after`. That revision is excluded. The resolved `--head` is included. The base must be on its first-parent chain. Identical bounds select zero commits. A rewritten or missing base returns exit 2. Fetch missing history and check the previous report before choosing a replacement.
 - An exact range ignores timestamps when selecting commits. The dates in its report span the observed committer times. To compare two consecutive reports, pass `--previous-after` with the older report's exclusive base. Otherwise the comparison walks back an equal number of first-parent commits. A missing comparison is labeled unavailable.
-- Omit `--after` for time windows. Review mode defaults to seven days. The preceding window contains the same number of inclusive Git seconds and ends immediately before the current window. Use `--to` and a full `--head` to repeat it. Time selection can have gaps if commit clocks differ from landing order.
+- Omit `--after` for time windows. Review mode defaults to seven days. The preceding window contains the same number of inclusive Git seconds and ends immediately before the current window. A duration ends at the committer time of an explicit `--head`, or at the current time if omitted. An explicit `--to` wins. Keep the full head SHA to repeat a relative window. Time selection can have gaps if commit clocks differ from landing order.
 - A shallow clone can hide landings with newer timestamps behind an older commit. The review marks each affected time window as partial and names its boundary in `review.current.shallowBoundary` or `review.previous.shallowBoundary`. A boundary inside or newer than a window prevents that window from being audited. Fetch the missing history before comparing periods. Exact SHA ranges remain usable when the clone contains both endpoints and the intervening first-parent chain.
 - The checker replays both windows with the current rules and profile. Blockers are assessed as of the end of **each** period. Previously reported counts may change under a new build. Compare the digests before reusing old reports.
 
@@ -25,9 +25,13 @@ The full audit still tracks all status transitions, including restorations in an
 
 ## Read the shortlist
 
-Each commit with at least one outstanding blocker enters the eligible pool once. Resolved signals, unknown statuses and informational events remain in the full audit. The same ranking appears in text, JSON and HTML. Use `--top` from 1 to 100, default 10. Short lists stay short. Use `--all` for the full text report. With `--github OWNER/REPO`, review links use the introducing parent for deletions. The HTML report works offline. Following an external link contacts GitHub.
+Each commit with at least one outstanding blocker enters the eligible pool once. Resolved signals, unknown statuses and informational events remain in the full audit. The same ranking appears in text, JSON and HTML. Use `--top` from 1 to 100, default 10. This also caps the contextual list in text. JSON and HTML keep every contextual entry. Use `--all` for the full text report. With `--github OWNER/REPO`, review links use the introducing parent for deletions. The HTML report works offline. Following an external link contacts GitHub.
 
 By default, the shortlist includes direct evidence even when the test count holds steady or grows. Add `--net-loss-only` to rank only complete commits whose total test count fell across all changed files. The filter runs before `--top` and can omit weakened assertions or newly skipped tests. Text and HTML show a warning. JSON sets `review.netLossOnly` and includes `review.filterNotice`. The eligible pool, contextual review, period comparison, endpoint counts, findings and exit status stay unchanged. Use the unfiltered report for [evaluation](evaluation.md).
+
+Rankings first consider whether the same commit weakens a test and edits production code in that package. A direct weakening with a production change ranks ahead of a test-only change. The review uses the existing package areas, including `packages/name`, `apps/name`, `services/name` and the root area. It considers JavaScript and TypeScript paths and excludes tests and common setup, config, fixture and tooling files. Excluded paths cannot supply this priority. The `coChange` list identifies matching areas. Compare the code and test to verify that the test actually exercises the changed behavior.
+
+A caller can mark policy cleanups using [profile subject patterns or PR labels](evidence.md#shared-profiles). These commits rank after other direct entries. Their findings, eligible status and exit behavior stay intact. The `policyCleanup` field records whether a subject or label matched. Within each priority group, the strongest direct signal sets the base score.
 
 In HTML, expand a priority or history row to load its evidence. Search and filters cover the full history, including collapsed rows. Choose **Inspect all findings** to clear the filters and find that commit in the history.
 
@@ -41,7 +45,7 @@ In HTML, expand a priority or history row to load its evidence. Search and filte
 | Literal assertion | 60 |
 | Runner change or interference | 50 |
 | Suppression | 40 |
-| Protected setting | 30 |
+| Protected setting or loosened baseline | 30 |
 
 An extra direct group adds one point, up to nine. A test deletion and its missing assertions share a group by file and scope. Repeated findings in the same group retain their IDs. Ties favor the larger net assertion loss, capped by direct outstanding assertion removals. Next comes the number of direct widened matcher groups, then the later first-parent landing. Widenings of the same subject within one test count once. Text labels removed lines with `(parent)`. The first three loss groups are shown together with stronger evidence. HTML lets you expand the rest. JSON keeps all groups and `--all` includes the full finding history. Commit size, author and agent labels have no weight. Points are priorities for inspection, with no calibrated probability attached.
 

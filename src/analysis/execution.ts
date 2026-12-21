@@ -28,6 +28,8 @@ type Setup = {
   key: string;
   installers: ts.SourceFile[];
   initializers: FixtureInitializer[];
+  compareInitializers: boolean;
+  opaque?: string;
   issue?: string;
 };
 const setups = new WeakMap<Scope, Setup>();
@@ -63,6 +65,7 @@ function setup(scope: Scope) {
     } else if (ts.isBlock(scope)) hooks.set(call, [syntaxKey(call)]);
   }
   const prefix = imported?.keys ?? [];
+  const initializers = imported?.initializers ?? [];
   const result = {
     unresolved: imported?.unresolved ?? noImports,
     fixtures: imported?.fixtures ?? false,
@@ -71,7 +74,9 @@ function setup(scope: Scope) {
     hooks,
     key: hooks.size || prefix.length ? digest([...prefix, ...[...hooks.values()].flat()]) : "",
     installers,
-    initializers: imported?.initializers ?? [],
+    initializers,
+    compareInitializers: !!imported?.fixtures || initializers.some((step) => !step.inlineImport),
+    opaque: initializers.find((step) => step.opaque && !step.inlineImport)?.issue,
     issue,
   };
   setups.set(scope, result);
@@ -135,8 +140,8 @@ export function initializerIssue(before: ts.Node, after: ts.Node) {
   const x = setup(a),
     y = setup(b);
   if (
-    !x.initializers.length &&
-    !y.initializers.length &&
+    !x.compareInitializers &&
+    !y.compareInitializers &&
     x.installers.length === y.installers.length &&
     x.installers.every((s, i) => s.fileName === y.installers[i]!.fileName)
   )
@@ -203,9 +208,11 @@ export function enabledRegistration(call: ts.CallExpression, allowGuard = false)
 export function hookContext(call: ts.CallExpression) {
   const scopes = enclosing(call, true)?.scopes.map(setup) ?? [];
   const issue = scopes.find((scope) => scope.issue)?.issue;
+  const opaque = scopes[0]?.opaque;
   return {
-    issue,
-    uncertain: !!issue,
+    issue: issue ?? opaque,
+    uncertain: !!issue || !!opaque,
+    comparable: !issue,
     unresolved: scopes[0]?.unresolved ?? noImports,
     fixtures: scopes[0]?.fixtures ?? false,
     installers: scopes.flatMap((scope) => scope.installers),

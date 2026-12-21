@@ -1,5 +1,5 @@
 import { requireThat } from "../core.js";
-import { confidence, type Attribution } from "./attribution.js";
+import { confidence, type Attribution, type Validation } from "./attribution.js";
 import { detectDrift, type Sample } from "./drift.js";
 import { iso, type Window } from "./history.js";
 
@@ -11,7 +11,7 @@ export function intervals({ from, to }: Window) {
   return Array.from({ length: n }, (_, i) => ({ from: iso(start(i)), to: iso(start(i + 1) - 1) }));
 }
 
-type Row = { committedAt: string; factory?: Attribution };
+type Row = { committedAt: string; factory?: Attribution; validation?: Validation };
 type Bucket = { total: number; counts: Record<string, number> };
 const bucket = (): Bucket => ({ total: 0, counts: {} });
 
@@ -29,12 +29,13 @@ function monitor(
   const samples: Sample[] = [];
   const names = new Set(global ? ["assigned", "unknown", "conflict", "disputed", "shared"] : ["version"]);
   for (const key of markers) names.add("marker:" + key);
-  for (const { committedAt, factory: a } of rows) {
+  for (const { committedAt, factory: a, validation } of rows) {
     requireThat(a, "missing-factory-attribution");
     const time = Date.parse(committedAt) / 1000;
     const bin = timeline.find((t) => committedAt >= t.from && committedAt <= t.to);
     requireThat(bin, "landing-outside-window");
     const signals = ["confidence:" + confidence(a)];
+    if (validation) signals.push("validation:" + validation);
     if (global && a.id !== null) signals.push("assigned", "scope:" + (a.scope ?? "factory"));
     if (a.id !== null) signals.push("source:" + a.source);
     if (a.source === "unknown") signals.push("unknown");

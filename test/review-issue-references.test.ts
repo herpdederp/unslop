@@ -19,6 +19,25 @@ const pr = { number: 11, baseRefName: branch, mergeCommit: { oid: commit } };
 const issue = { number: 42, createdAt, title: "Not caused by #11", body: null };
 const feed = { ...github, pullRequests: [pr], issues: [issue] };
 
+test("worksheets keep enterprise URLs, source identifiers and references on the same host", () => {
+  const hostname = "tenant.ghe.com";
+  const enterprise = { ...report, outcomes: { ...outcomes, github: { ...github, hostname } } };
+  const snapshot = {
+    ...feed,
+    hostname,
+    issues: [
+      { ...issue, title: "https://tenant.ghe.com/owner/repo/pull/11" },
+      { ...issue, number: 43, title: "https://github.com/owner/repo/pull/11" },
+      { ...issue, number: 44, title: "https://tenantXghe.com/owner/repo/pull/11" },
+    ],
+  };
+  const { rows } = worksheet(enterprise, snapshot);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].issueUrl, "https://tenant.ghe.com/owner/repo/issues/42");
+  assert.equal(rows[0].source, "github:tenant.ghe.com/owner/repo#42");
+  assert.throws(() => worksheet(report, snapshot), /Inconsistent/);
+});
+
 test("match exact issue references once without exposing flags, conclusions or GitHub prose", () => {
   const source = {
     ...feed,

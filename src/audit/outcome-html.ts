@@ -34,11 +34,16 @@ export const outcomeView = {
  <div class="scroller"><table aria-label="Outcomes by blocking group"><thead><tr>
  <th>Group</th><th>Outcomes / landings</th><th>Risk ratio</th><th>95% interval</th><th>Matched ratio</th>
  </tr></thead><tbody id="weakeningRates"></tbody></table></div>
+ <h3>Change size and CI validation</h3>
+ <p id="sizeBaseline"></p>
+ <details><summary>Outcome rates by size and validation status</summary>
+ <div class="scroller"><table><thead><tr><th>Group</th><th>Outcomes / landings</th></tr></thead><tbody id="sizeBands"></tbody></table></div></details>
  <h3>Individual signals</h3>
  <div class="scroller"><table aria-label="Outcome rates by signal at landing"><thead><tr>
- <th>Signal at landing</th><th>Flagged</th><th>Unflagged</th><th>Risk ratio</th><th>95% interval</th><th>Matched ratio</th><th>Precision</th><th>Recall</th>
+ <th>Signal at landing</th><th>Flagged</th><th>Unflagged</th><th>Risk ratio</th><th>95% interval</th><th>Matched ratio</th><th>Size RR</th><th>Size + CI RR</th><th>Brier lift</th><th>Precision</th><th>Recall</th>
  </tr></thead><tbody id="outcomeRates"></tbody></table></div>
  <p class="muted">Each landing counts once per outcome. The risk ratio divides the flagged rate by the unflagged rate. Matched ratios compare similar work. Dashes mean unavailable or insufficient evidence. Intervals assume independent landings and are unadjusted for multiple signals. These associations do not establish cause.</p>
+ <p class="muted">Size RR compares landings in the same band of added plus deleted lines. Size + CI also matches validation status. Positive Brier lift means the signal reduced held-out prediction error compared with size alone. Each training landing completed follow-up before the split.</p>
  <details><summary>Outcome rates by landing date</summary>
  <div class="scroller"><table><thead><tr><th>Period</th><th>All mature</th><th>Any blocker</th><th>No blocker</th></tr></thead><tbody id="outcomeBins"></tbody></table></div></details>
  </section>`,
@@ -88,11 +93,21 @@ export const outcomeView = {
      const values=c?[ratio(c.relativeRisk),interval(c.interval95),ratio(c.adjusted.relativeRisk)]:['Reference','—','—'];
      for(const value of [label,v.total?rate(v.positive,v.total):'0 landings',...values])add(row,'td',value);
    }
+   const size=g.sizeBaseline,bench=size.outcomes[id];
+   const score=x=>x===null?'—':x.toFixed(5);
+   el('sizeBaseline').textContent=num(size.measured)+' measured · '+num(size.unmeasured)+' unknown size · '+num(size.training)+' training · '+num(size.heldOut)+' held out · Size-only Brier score '+score(bench.sizeBrier);
+   const bands=el('sizeBands');bands.replaceChildren();
+   for(const group of [...size.bands,...size.byValidation]){
+     const row=add(bands,'tr','');
+     add(row,'td',group.band?group.band+' lines changed':'CI '+group.result);
+     add(row,'td',rate(group.counts[id],group.total));
+   }
    const rates=el('outcomeRates');rates.replaceChildren();
    for(const p of g.comparisons[id]){
      const row=add(rates,'tr','');
-     const adj=p.adjusted;
-     for(const value of [o.metrics.find(m=>m.id===p.metric).label,rate(p.flagged.positive,p.flagged.total),rate(p.unflagged.positive,p.unflagged.total),ratio(p.relativeRisk),interval(p.interval95),ratio(adj.relativeRisk),pct(p.precision),pct(p.recall)])add(row,'td',value);
+     const adj=p.adjusted,bySize=bench.signals[p.metric];
+     for(const value of [o.metrics.find(m=>m.id===p.metric).label,rate(p.flagged.positive,p.flagged.total),rate(p.unflagged.positive,p.unflagged.total),ratio(p.relativeRisk),interval(p.interval95),ratio(adj.relativeRisk),ratio(bySize.sizeAdjusted.relativeRisk),ratio(bySize.validationAdjusted?.relativeRisk??null),score(bySize.lift),pct(p.precision),pct(p.recall)])add(row,'td',value);
+     row.children[8].title=num(bySize.supported)+' held-out landings with enough training support';
      row.children[5].title=adj.status==='adjusted'?'Matched '+num(adj.flagged.comparable)+' flagged and '+num(adj.unflagged.comparable)+' unflagged landings':'Insufficient comparable work';
    }
    const bins=el('outcomeBins');bins.replaceChildren();

@@ -1,8 +1,11 @@
 import ts from "typescript";
 import { covers, digest, distinct, parseManifest, reason, requireThat, unique } from "../core.js";
 import { builtinProtected, type RiskMap, type Spec } from "../policy.js";
+import { discardsError, emptyRejection } from "./errors.js";
+import { protectedManifestFields } from "./json-config.js";
 import {
   assertion,
+  checksDeferredValue,
   literalSubject,
   matcherDirection,
   preservesMatcher,
@@ -122,34 +125,18 @@ type Fact = {
 };
 type Parts = Map<string, Fact[]>;
 type Rules = Pick<RiskMap, "protected" | "snapshots"> & {
-  standalone?: { builtin: string[]; unprotect?: string[] };
+  standalone?: { builtin: string[]; unprotect?: string[]; reporters?: ReadonlySet<string> };
 };
 // `directory` marks a link or submodule, which can stand where a directory was.
 export type Change = { path: string; before?: string; after?: string; directory?: boolean };
 const lineOf = (n: ts.Node) => n.getSourceFile().getLineAndCharacterOfPosition(n.getStart()).line + 1;
-
-function discardsError(clause: ts.CatchClause) {
-  if (!clause.block.statements.length) return false;
-  let handled = false;
-  const name = clause.variableDeclaration?.name.getText();
-  visit(clause.block, (node) => {
-    if (ts.isThrowStatement(node)) handled = true;
-    if (ts.isReturnStatement(node) && name && node.expression?.getText() === name) handled = true;
-    if (
-      ts.isCallExpression(node) &&
-      /(?:^|\.)(?:report|log|warn|error|captureException)$/.test(node.expression.getText())
-    )
-      handled = true;
-  });
-  return !handled;
-}
 
 function positiveTimeout(arg: ts.Expression, key?: string) {
   const duration = Number(ts.isNumericLiteral(arg) ? arg.text : key?.slice("timeout=".length));
   return Number.isSafeInteger(duration) && duration > 0 && duration <= 2147483647;
 }
 
-function collect(file: ts.SourceFile, moved: Set<ts.CallExpression>) {
+function collect(file: ts.SourceFile, moved: Set<ts.CallExpression>, reporters?: ReadonlySet<string>) {
   const parts: Parts = new Map();
   const inTest = isTest(file.fileName);
   const helpers = inTest ? helperOwners(file) : undefined;
@@ -194,9 +181,11 @@ function collect(file: ts.SourceFile, moved: Set<ts.CallExpression>) {
       node.type.getText(file) !== "const"
     )
       add("cast");
-    if (ts.isCatchClause(node) && discardsError(node)) add("silent-catch");
+    if (ts.isCatchClause(node) && discardsError(node, reporters)) add("silent-catch");
     if (ts.isCallExpression(node)) {
       if (moved.has(node)) return;
+      // Match and locate the handler independently of the promise chain.
+      if (emptyRejection(node)) add("silent-catch", node.arguments[0]!);
       const expression = node.expression.getText(file);
       const test = testName(node);
       const utility = rstestUtility(node);
@@ -599,6 +588,7 @@ function matchAssertions(
   // blocker. Keep its original subject visible without charging a second loss.
   pair((a, b) => b.check!.literal && a.check!.matcher === b.check!.matcher && position(a) === position(b));
   tally.added += remaining.size;
+  const additions = new Map([...remaining].map((f) => [f.check!.call, f.check!]));
   let last = -1,
     shifted = false;
   const index = new Map(current.map((f, i) => [f, i]));
@@ -624,7 +614,11 @@ function matchAssertions(
       tally[moved || changedSetup ? "uncertain" : "preserved"]++;
       continue;
     }
-    const relation = matcherDirection(check, next.check!);
+    const direction = matcherDirection(check, next.check!);
+    const relation =
+      direction === "loosened" && checksDeferredValue(check, next.check!, additions)
+        ? "preserved"
+        : direction;
     const classification =
       (moved || changedSetup) && (relation === "tightened" || relation === "preserved")
         ? "uncertain"
@@ -794,6 +788,7 @@ type Pair = Change & {
   old?: ts.SourceFile;
   next?: ts.SourceFile;
   moved: Set<ts.CallExpression>;
+  possible?: Set<ts.CallExpression>;
   notes: Edit[];
   fileMove?: boolean;
   previous?: Change;
@@ -847,9 +842,20 @@ function compatibleCaseEdit(before: ts.SourceFile, after: ts.SourceFile) {
   );
 }
 
-function pairs(changes: Change[]): Pair[] {
+function pairs(changes: Change[], standalone = false): Pair[] {
   // Use the union so removal of the last hook still checks both versions.
   const candidates = new Map<string, boolean>();
+  // Check newly extracted or inlined support declarations. Reanalyzing
+  // existing utilities as setup would contaminate unrelated edits.
+  const support = new Set(
+    changes
+      .filter(
+        (c) =>
+          (c.before === undefined || c.after === undefined) &&
+          /\.(?:test-support|test-helpers)\.[cm]?[jt]sx?$/.test(c.path),
+      )
+      .map((c) => c.path),
+  );
   function candidate(path: string): boolean {
     if (!candidates.has(path))
       candidates.set(path, beforeFiles.hasSetup(path) || afterFiles.hasSetup(path));
@@ -861,7 +867,7 @@ function pairs(changes: Change[]): Pair[] {
       const text = change[side];
       if (text !== undefined && isSource(change.path)) texts.set(change.path, text);
     }
-    return new HookSources(texts, candidate);
+    return new HookSources(texts, candidate, support);
   }
   const beforeFiles = sources("before"),
     afterFiles = sources("after");
@@ -977,9 +983,10 @@ function pairs(changes: Change[]): Pair[] {
         if (prior.issue !== context.issue || unmatchedImport(prior.unresolved, context.unresolved))
           plausible.set(raw, null);
       }
-      const unique = ids.get(c.id)!.length === 1 && !context.uncertain;
+      const unique =
+        ids.get(c.id)!.length === 1 && (!context.uncertain || (standalone && context.comparable));
       pending.push({ c, raw, unique });
-      byScope.set(c.scope, unique && !byScope.has(c.scope) ? c : null);
+      byScope.set(c.scope, unique && !context.uncertain && !byScope.has(c.scope) ? c : null);
     }
     function indexBodies() {
       const byBody = new Map<string, Candidate | null>();
@@ -998,7 +1005,7 @@ function pairs(changes: Change[]): Pair[] {
   }
   const gone = unmatchedCalls(old, next),
     fresh = unmatchedCalls(next, old);
-  function move(from: Candidate, to: Candidate, lost: Pattern["checks"] = []) {
+  function move(from: Candidate, to: Candidate, lost: Pattern["checks"] = [], possible?: string) {
     from.file.moved.add(from.call);
     to.file.moved.add(to.call);
     const suite = (c: Candidate) => testScope(c.call.parent);
@@ -1006,13 +1013,20 @@ function pairs(changes: Change[]): Pair[] {
     const sourcePath = from.file.previous?.path ?? from.file.path;
     const edit: Edit = {
       path: to.file.path,
-      kind: rename ? "test-renamed" : "test-moved",
+      kind: possible ? "test-moved-unverified" : rename ? "test-renamed" : "test-moved",
       advisory: true,
       output: sourcePath + " > " + from.scope + " → " + to.scope,
       line: lineOf(to.call),
       side: "after",
     };
     origins.set(edit, { path: sourcePath, scope: from.scope });
+    if (possible) {
+      (to.file.possible ??= new Set()).add(to.call);
+      reviews.set(edit, {
+        confidence: "contextual",
+        reason: "The same test and checks moved, but the setup could not be fully verified. " + possible,
+      });
+    }
     if (lost.length)
       reviews.set(edit, {
         confidence: "direct",
@@ -1044,7 +1058,14 @@ function pairs(changes: Change[]): Pair[] {
   const destinations = fresh.indexBodies();
   for (const [body, from] of gone.indexBodies()) {
     const to = destinations.get(body);
-    if (from && to && !initializerIssue(from.call, to.call)) move(from, to);
+    if (!from || !to || initializerIssue(from.call, to.call)) continue;
+    const possible = hookContext(to.call).issue ?? hookContext(from.call).issue;
+    if (
+      possible &&
+      (from.file === to.file || !enabledRegistration(from.call) || !enabledRegistration(to.call))
+    )
+      continue;
+    move(from, to, [], possible);
   }
   // A split can both relocate a test and remove a check. Require a unique
   // scope, unchanged actions and an ordered subsequence at the same positions.
@@ -1142,7 +1163,7 @@ export function protectedPath(
 }
 
 export function evidenceBatch(changes: Change[], map: Rules) {
-  const files = pairs(changes);
+  const files = pairs(changes, !!map.standalone);
   const results = new Map(
     files.map((pair) => [pair.path, evidence(pair.path, pair.before, pair.after, map, pair)]),
   );
@@ -1187,18 +1208,7 @@ export function evidence(
   if (/(^|\/)package\.json$/.test(path)) {
     const selected = (text: string | undefined) => {
       const obj = parseManifest(text ?? "{}");
-      return [
-        "scripts",
-        "eslintConfig",
-        "prettier",
-        "jest",
-        "vitest",
-        "knip",
-        "nyc",
-        "packageManager",
-        "overrides",
-        "resolutions",
-      ].map((k) => obj[k]);
+      return protectedManifestFields.map((k) => obj[k]);
     };
     if (digest(selected(before)) !== digest(selected(after))) file("protected");
   }
@@ -1206,12 +1216,13 @@ export function evidence(
   if (isSource(path)) {
     const a = pair.old ?? parseSource(pair.previous?.path ?? path, pair.previous?.before ?? before ?? "");
     const b = pair.next ?? parseSource(path, after ?? "");
-    const left = collect(a, pair.moved),
-      right = collect(b, pair.moved);
+    const reporters = map.standalone?.reporters;
+    const left = collect(a, pair.moved, reporters),
+      right = collect(b, pair.moved, reporters);
     // Reservation removes exact moves from the finding comparison only. The
     // source and destination still contribute their actual tree inventories.
     const full = (source: ts.SourceFile, parts: Parts) =>
-      inventory(pair.moved.size ? collect(source, new Set()) : parts);
+      inventory(pair.moved.size ? collect(source, new Set(), reporters) : parts);
     const incomplete = [a, b].some(
       (source) =>
         !!(source as ts.SourceFile & { parseDiagnostics?: readonly ts.Diagnostic[] }).parseDiagnostics
@@ -1229,6 +1240,11 @@ export function evidence(
     else {
       if (pair.moved.size)
         stats.assertions.preserved = stats.after.assertions - inventory(right).assertions;
+      if (pair.possible) {
+        stats.assertions.uncertain =
+          stats.after.assertions - inventory(collect(b, pair.possible, reporters)).assertions;
+        stats.assertions.preserved -= stats.assertions.uncertain;
+      }
       stats.assertions.removed += pair.notes.filter((e) => e.kind === "assertion-removed").length;
       edits.push(...compare(path, left, right, stats, pair.previous?.path));
       // The source already contributes the base inventory.

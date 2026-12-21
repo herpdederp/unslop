@@ -141,7 +141,10 @@ test("CLI consumes separate GitHub and CI exports, omits secrets and never treat
       },
     ]),
     "--ci-records",
-    feed("ci", [{ commit: last, factory: "internal", task: "fix" }]),
+    feed("ci", [
+      { commit: first, validation: "missing" },
+      { commit: last, factory: "internal", task: "fix", validation: "passed" },
+    ]),
   ];
   const run = (...args: string[]) =>
     spawnSync(
@@ -166,6 +169,13 @@ test("CLI consumes separate GitHub and CI exports, omits secrets and never treat
   assert.equal(dataOnly.attributionOnly, true);
   assert.equal(dataOnly.landings[0].factory.source, "github-author-label");
   assert.equal(dataOnly.landings[1].factory.source, "ci");
+  assert.deepEqual(
+    dataOnly.landings.map((r: { validation: string }) => r.validation),
+    ["missing", "passed"],
+  );
+  assert.equal(dataOnly.monitor.baseline.counts["validation:missing"], 1);
+  assert.equal(dataOnly.monitor.baseline.counts["validation:passed"], 1);
+  assert.equal(dataOnly.monitor.recent.counts["validation:passed"], 0);
   assert.equal(dataOnly.monitor.baseline.counts["marker:Publication"], 2);
   assert.equal(run("--attribution-only", "--fail-on-open").status, 2);
   const full = run("--json", "--fail-on-open");

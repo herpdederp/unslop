@@ -6,10 +6,15 @@ import type { AuditReport } from "./report.js";
 
 // The report travels as a single offline file. Repository strings are untrusted:
 // encode the data island separately and render dynamic text with textContent.
-export function htmlReport(report: AuditReport, github?: string) {
+export function htmlReport(
+  report: AuditReport,
+  github?: string,
+  hostname = report.outcomes?.github?.hostname,
+) {
   const data = JSON.stringify({
     ...report,
     github,
+    hostname,
     trends: report.review && trendRows(report.review),
   }).replaceAll("<", "\\u003c");
   const weekly = report.review && reviewView;
@@ -144,7 +149,7 @@ const date=v=>v.slice(0,10)+' '+v.slice(11,19);
 const link=(root,label,path)=>{
  if(!report.github)return add(root,'span',label);
  const a=add(root,'a',label);
- a.href='https://github.com/'+report.github+'/'+path;
+ a.href='https://'+(report.hostname||'github.com')+'/'+report.github+'/'+path;
  a.target='_blank';a.rel='noopener noreferrer';return a;
 };
 if(report.github)document.title=report.github+' · Unslop evidence audit';
@@ -154,6 +159,7 @@ for(const [label,value] of [['Exclusive base',report.after],['Head',report.head]
 const stillOpen=commits.filter(c=>c.findings.some(f=>f.severity==='blocking'&&f.status==='outstanding')).length;
 el('volume').textContent=num(s.paths)+' changed paths · '+num(s.blocked)+' commits with blockers ('+num(stillOpen)+' still flagged) · '+num(s.informationalOnly)+' with information only · '+num(s.noFindings)+' without findings';
 el('summary').textContent=num(s.all.introduced)+' findings overall · '+num(s.all.outstanding)+' outstanding · '+num(s.all.resolved)+' resolved · '+num(s.all.event)+' events · '+num(s.all.unknown)+' unknown';
+if(s.byKind.ratchet)add(el('summary'),'span',' · Baselines · '+num(s.ratchets.tightened)+' tightened · '+num(s.ratchets.loosened)+' loosened · '+num(s.ratchets.unchanged)+' unchanged · '+num(s.ratchets.added)+' added');
 if(s.skipped){el('notice').hidden=false;el('notice').textContent='Partial coverage. '+num(s.skipped)+' paths were skipped. Select Skipped path to inspect them.';}
 if(report.shallowBoundary){el('shallow').hidden=false;el('shallow').textContent='Shallow clone. History ends at '+short(report.shallowBoundary)+'. A landing behind it with a committer time in this period would be missing.';}
 const signed=n=>(n>0?'+':'')+num(n);

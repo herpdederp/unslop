@@ -6,6 +6,7 @@ import { detectDrift } from "./drift.js";
 import { metrics, signals } from "./factories.js";
 import {
   discoverGitHub,
+  githubSource,
   type IssueTrail,
   parseGitHubOutcomes,
   type GitHubOutcomes,
@@ -14,6 +15,8 @@ import { auditInstant, commitTime, iso, type Window } from "./history.js";
 import { gitOutcomeLinks, type OutcomeEvent } from "./outcome-links.js";
 import { predict } from "./prediction.js";
 import { blockingGroup, compareWeakening } from "./weakening.js";
+import { sizeBaseline, type ChangeSize } from "./size.js";
+import type { Validation } from "./attribution.js";
 
 const source = z
   .string()
@@ -49,7 +52,11 @@ export function outcomeOptions(
   requireThat(parsed.success && (parsed.data || auto || snapshot), "invalid-outcome-feed");
   return { days: Number(days ?? 30), git: auto, feed: parsed.data, ...(snapshot && { github: snapshot }) };
 }
-type Landing = Parameters<typeof signals>[0] & { commit: string };
+type Landing = Parameters<typeof signals>[0] & {
+  commit: string;
+  size?: ChangeSize;
+  validation?: Validation;
+};
 export const endpoints = [
   { id: "defect", label: "Confirmed defect" },
   { id: "reported", label: "Confirmed or probable defect" },
@@ -82,6 +89,8 @@ function evidence(events: OutcomeEvent[]) {
 }
 type Sample = {
   time: number;
+  size?: ChangeSize;
+  validation?: Validation;
   stratum: string;
   signals: string[];
   blocking: ReturnType<typeof blockingGroup>;
@@ -89,7 +98,7 @@ type Sample = {
   known: boolean;
   delay?: number;
 };
-function summarize(rows: Sample[], window: Window, split: number, populations: number) {
+function summarize(rows: Sample[], window: Window, split: number, populations: number, days: number) {
   const counts = () => Object.fromEntries(ids.map((id) => [id, 0]));
   const totals = () => ({ total: 0, assessed: 0, counts: counts(), flagged: 0, flaggedCounts: counts() });
   const baseline = totals(),
@@ -137,6 +146,7 @@ function summarize(rows: Sample[], window: Window, split: number, populations: n
       ]),
     ),
     adjustment: adjustRates(history, ids, split),
+    sizeBaseline: sizeBaseline(rows, metricNames, ids, split, days),
     weakening: compareWeakening(rows, ids),
     drift: detectDrift(history, ids, populations),
   };
@@ -174,10 +184,7 @@ export function trackOutcomes(
   // A merged PR and its landing are two names for the same later change.
   // Normalize only the key, so either name can dismiss a candidate.
   const aliases = new Map(
-    github?.pullRequests.map((p) => [
-      "github:" + github.repository + "#" + p.number,
-      "git:" + p.mergeCommit.oid,
-    ]),
+    github?.pullRequests.map((p) => [githubSource(github, p.number), "git:" + p.mergeCommit.oid]),
   );
   const key = (e: Pick<OutcomeEvent, "commit" | "kind" | "source">) =>
     JSON.stringify([e.commit, e.kind, aliases.get(e.source) ?? e.source]);
@@ -259,6 +266,8 @@ export function trackOutcomes(
       const a = c.factory;
       const row = {
         time: time / 1000,
+        size: c.size,
+        validation: c.validation,
         signals: signals(c),
         blocking: blockingGroup(c.findings),
         observed,
@@ -273,7 +282,16 @@ export function trackOutcomes(
         groups.set(a.id, group);
       }
     }
-    return { commit: c.commit, status, observed, events: linked, noDefect, daysToDefect: delay };
+    return {
+      commit: c.commit,
+      status,
+      observed,
+      events: linked,
+      noDefect,
+      daysToDefect: delay,
+      ...(c.size && { size: c.size }),
+      ...(c.validation && { validation: c.validation }),
+    };
   });
   const mature = new Set(records.filter((r) => r.status === "mature").map((r) => r.commit));
   const reviewed = new Set(
@@ -289,6 +307,7 @@ export function trackOutcomes(
     ...(github && {
       github: {
         repository: github.repository,
+        ...(github.hostname && { hostname: github.hostname }),
         branch: github.branch,
         from: github.from,
         through: github.through,
@@ -296,7 +315,7 @@ export function trackOutcomes(
           (t) =>
             mature.has(t.commit) &&
             [t.issue, t.closingPR].every((n) => {
-              const source = "github:" + github.repository + "#" + n;
+              const source = githubSource(github, n);
               return !reviewed.has(JSON.stringify([t.commit, aliases.get(source) ?? source]));
             }),
         ),
@@ -306,10 +325,10 @@ export function trackOutcomes(
     records,
     endpoints,
     metrics,
-    overall: summarize(all, window, split, populations),
+    overall: summarize(all, window, split, populations, days),
     groups: [...groups]
       .sort(([a], [b]) => a.localeCompare(b))
-      .map(([id, g]) => ({ id, scope: g.scope, ...summarize(g.rows, window, split, populations) })),
+      .map(([id, g]) => ({ id, scope: g.scope, ...summarize(g.rows, window, split, populations, days) })),
   };
 }
 export type OutcomeReport = ReturnType<typeof trackOutcomes>;

@@ -98,7 +98,9 @@ function opaqueSuite(call: ts.CallExpression) {
 function classifyGuards(change: Change, findings: Finding[], active: Set<string>) {
   const before = tests(change.path, change.before);
   const after = tests(change.path, change.after);
-  const moves = findings.filter((f) => f.kind === "test-moved" || f.kind === "test-renamed");
+  const moves = findings.filter(
+    (f) => f.kind === "test-moved" || f.kind === "test-moved-unverified" || f.kind === "test-renamed",
+  );
   for (const f of findings) {
     if (f.kind !== "disabled-test" || f.severity !== "blocking") continue;
     const calls = after.get(f.output) ?? [];

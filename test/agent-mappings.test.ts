@@ -5,6 +5,9 @@ import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { attribute, confidence, parseAttribution } from "../src/audit/attribution.js";
+import { history } from "../src/audit/history.js";
+import { audit } from "../src/audit/report.js";
+import { changeSizes } from "../src/audit/size.js";
 import { git, temporary } from "../src/source.js";
 
 const sha = "a".repeat(40);
@@ -91,6 +94,130 @@ test("a shared vendor mailbox requires an exact known credit, and private domain
   );
   for (const email of aliases) assert.equal(attribute(custom, sha, "", "", credit(email)).id, "build");
   assert.equal(attribute(custom, sha, "", "", credit("build[bot]@else.example")).source, "unknown");
+});
+
+test("bot credits follow a complete login across supported enterprise mail domains", () => {
+  const builtin = parseAttribution({}, { knownAgents });
+  const bot = "shop-implementation[bot]";
+  const custom = parseAttribution(
+    { coAuthors: [{ bot: "Shop-Implementation[bot]", factory: "team", scope: "workflow" }] },
+    { knownAgents },
+  );
+  for (const domain of [
+    "github.com",
+    "ghe.com",
+    "tenant.ghe.com",
+    "users.noreply.github.com",
+    "users.noreply.tenant.ghe.com",
+  ]) {
+    const raw = credit("123+" + bot.toUpperCase() + "@" + domain) + "\n" + credit(bot + "@ghe.com");
+    const found = attribute(builtin, sha, "", "", raw);
+    assert.equal(found.id, "shop-implementation-credit");
+    assert.equal(found.scope, "workflow");
+    assert.equal(found.contributors?.length, 1);
+    assert.equal(found.coAuthors?.unmatched, 0);
+    assert.equal(attribute(custom, sha, "", "", raw).id, "team");
+    assert.equal(attribute(parseAttribution({}), sha, "", "", raw).id, null);
+  }
+  for (const email of [
+    bot + "@ghe.com.invalid",
+    bot + "@fakegithub.com",
+    bot + "@host.invalid",
+    "other[bot]@ghe.com",
+    "shop-implementation@ghe.com",
+    "bad+" + bot + "@github.com",
+  ]) {
+    assert.equal(attribute(builtin, sha, "", "", bot + " <" + email + ">").id, null, email);
+    assert.equal(attribute(custom, sha, "", "", credit(email)).id, null, email);
+  }
+  for (const alias of [{ bot: "foo" }, { bot, email: "a@b" }, { bot, name: "someone" }])
+    assert.throws(() => parseAttribution({ coAuthors: [{ ...alias, factory: "build" }] }));
+});
+
+test("only newly merged branch trailers inform a single otherwise unassigned landing", (t) => {
+  const temp = temporary("branch-credits");
+  t.after(() => temp.close());
+  const repo = temp.path;
+  git(repo, ["init", "--quiet", "--initial-branch=main"]);
+  const data = (s: string) => "data " + Buffer.byteLength(s) + "\n" + s + "\n";
+  const tr = (email: string) => "Co-authored-by: " + credit(email);
+  function commit(n: number, parents: number[], msg = "", main = false) {
+    const time = 1800000000 + n;
+    return (
+      "commit refs/heads/" +
+      (main ? "main" : "side" + n) +
+      "\nmark :" +
+      n +
+      "\ncommitter Editor <person@example.invalid> " +
+      time +
+      " +0000\n" +
+      data("Change " + n + "\n\n" + msg + "\n") +
+      parents.map((p, i) => (i ? "merge" : "from") + " :" + p + "\n").join("") +
+      "M 100644 inline file" +
+      n +
+      ".ts\n" +
+      data("run();") +
+      "\n"
+    );
+  }
+  const input = [
+    commit(1, [], tr(jules), true),
+    commit(2, [1], tr(copilot)),
+    commit(3, [2], tr(cliCredit)),
+    commit(4, [1, 3], "", true),
+    commit(5, [3]),
+    commit(6, [4, 5], "", true),
+    commit(7, [6], tr(jules)),
+    commit(8, [7], tr(devin)),
+    commit(9, [6, 8], "", true),
+    commit(10, [9], "Factory: team\nFactory-Version: v2"),
+    commit(11, [9, 10], "", true),
+    commit(12, [11], tr(devin)),
+    commit(13, [11, 12], "Factory: own", true),
+    commit(14, [13], tr(devin)),
+    commit(15, [13, 14], "", true),
+    commit(16, [15], "Factory: bad label"),
+    commit(17, [15, 16], "", true),
+  ];
+  git(repo, ["fast-import", "--quiet"], Buffer.from(input.join("") + "done\n"));
+  const window = { from: 1800000004, to: 1800000017 };
+  const record = git(repo, ["rev-parse", "HEAD~1"]).toString().trim();
+  const map = parseAttribution({ commits: [{ commit: record, factory: "direct" }] }, { knownAgents });
+  const rows = history(repo, "HEAD", window, map, "attribution").rows;
+  const report = audit(repo, "HEAD", window, [], { attribution: map });
+  assert.deepEqual(
+    rows.map((r) => r.factory),
+    report.commits.map((r) => r.factory),
+  );
+  assert.deepEqual(
+    rows.map((r) => [r.factory?.source, r.factory?.id]),
+    [
+      ["branch", "Copilot-credit"],
+      ["unknown", null],
+      ["shared", null],
+      ["branch", "team"],
+      ["trailer", "own"],
+      ["record", "direct"],
+      ["conflict", null],
+    ],
+  );
+  assert.deepEqual(rows[0]!.factory!.branch, { commits: 2, credited: 2 });
+  assert.equal(rows[0]!.factory!.contributors?.length, 1);
+  assert.equal(rows[2]!.factory!.contributors?.length, 2);
+  assert.equal(rows[3]!.factory!.version, "v2");
+  assert.equal(report.commits[3]!.factoryConfidence, "inferred");
+  assert.equal(report.factories!.assignment.total, 7);
+  const stats = changeSizes(
+    repo,
+    rows.map((r) => r.commit),
+  );
+  for (const row of rows)
+    assert.equal(stats.get(row.commit)?.added, 1, "count only the merge diff against the first parent");
+  assert.doesNotMatch(JSON.stringify(report), /noreply|person@example/);
+  const plain = history(repo, "HEAD", window, parseAttribution({})).rows;
+  assert.equal(plain[0]!.factory?.source, "unknown");
+  assert.equal(plain[3]!.factory?.source, "branch");
+  assert.equal(history(repo, "HEAD", window).rows[3]!.factory, undefined);
 });
 
 test("lookalikes, Git author fields and ambiguous inputs do not identify agents", () => {

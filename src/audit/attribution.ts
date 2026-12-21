@@ -64,9 +64,26 @@ const coEmail = z
   .regex(/^[^<>@\s\x00-\x1f\x7f\uFFFD]+@[^<>@.\s\x00-\x1f\x7f\uFFFD]+(?:\.[^<>@.\s\x00-\x1f\x7f\uFFFD]+)*$/)
   .toLowerCase();
 const coAuthor = labels
-  .extend({ name: coName.optional(), email: coEmail.optional() })
-  .refine((r) => r.name !== undefined || r.email !== undefined);
-const records = z.array(landing).optional();
+  .extend({
+    name: coName.optional(),
+    email: coEmail.optional(),
+    bot: z
+      .string()
+      .regex(/^[a-z0-9][a-z0-9_-]{0,79}\[bot\]$/i)
+      .toLowerCase()
+      .optional(),
+  })
+  .refine((r) => (r.bot ? !r.name && !r.email : r.name !== undefined || r.email !== undefined));
+const validation = z.enum(["passed", "failed", "missing", "unknown"]);
+export type Validation = z.infer<typeof validation>;
+const records = z
+  .array(
+    z.union([
+      landing.extend({ validation: validation.optional() }),
+      z.strictObject({ commit: gitSha, validation }),
+    ]),
+  )
+  .optional();
 const pulls = z.array(pullRequest).optional();
 const inputMap = z.strictObject({
   commits: z.array(landing).default([]),
@@ -116,8 +133,11 @@ export type AttributionMap = {
   commits: ReadonlyMap<string, Labels>;
   authors: ReadonlyMap<string, Labels>;
   coAuthors: ReadonlyMap<string, CoAuthorRule>;
+  knownAgents?: boolean;
   ci: ReadonlyMap<string, Labels>;
+  validation?: ReadonlyMap<string, Validation>;
   github: ReadonlyMap<string, PrMatch>;
+  policyCleanups?: ReadonlySet<string>;
   markers?: string[];
 };
 export type Attribution = {
@@ -130,6 +150,7 @@ export type Attribution = {
     | "conflict"
     | "unknown"
     | "co-author"
+    | "branch"
     | "shared"
     | "ci"
     | "github-author"
@@ -142,6 +163,7 @@ export type Attribution = {
   disputed?: boolean;
   contributors?: Contributor[];
   coAuthors?: { trailers: number; unmatched: number; ambiguous: number };
+  branch?: { commits: number; credited: number };
   supporting?: Contributor[];
 };
 type Contributor = Pick<Attribution, "id" | "source" | "version" | "task" | "scope">;
@@ -188,6 +210,7 @@ function matchPullRequest(pr: z.infer<typeof pullRequest>, rules: z.infer<typeof
 export function parseAttribution(
   input: unknown,
   feeds: { github?: unknown; ci?: unknown; knownAgents?: boolean } = {},
+  cleanupLabels: string[] = [],
 ): AttributionMap {
   const parsed = inputMap.safeParse(input);
   const external = feedsInput.safeParse(feeds);
@@ -203,15 +226,23 @@ export function parseAttribution(
   const byCommit = new Map(commits.map(({ commit, ...entry }) => [commit, entry]));
   const byAuthor = new Map(authors.map(({ email, ...entry }) => [email, entry]));
   const byCoAuthor = new Map<string, CoAuthorRule>(
-    coAuthors.map(({ name, email, ...entry }) => [JSON.stringify([name, email]), entry]),
+    coAuthors.map(({ name, email, bot, ...entry }) => [bot ?? JSON.stringify([name, email]), entry]),
   );
-  const byCI = new Map(ci.map(({ commit, ...entry }) => [commit, entry]));
+  const byCI = new Map<string, Labels>();
+  const checks = new Map<string, Validation>();
+  for (const { commit, validation, ...entry } of ci) {
+    if (validation) checks.set(commit, validation);
+    if ("factory" in entry) byCI.set(commit, entry);
+  }
   const byMerge = new Map<string, PrMatch>();
+  const policyCleanups = new Set<string>();
   if (prs) {
     requireThat(distinct(prs.map((p) => p.number)), "duplicate-attribution");
     for (const pr of prs) {
       requireThat(!byMerge.has(pr.mergeCommit.oid), "duplicate-attribution");
       const match: PrMatch = matchPullRequest(pr, github?.rules ?? []);
+      if (pr.labels.some((label) => cleanupLabels.includes(label.name)))
+        policyCleanups.add(pr.mergeCommit.oid);
       if (external.data.knownAgents && match.source === "unknown" && pr.author) {
         const login = pr.author.login;
         match.knownPublisher = agents.find((agent) => agent.logins.includes(login))?.id;
@@ -223,7 +254,7 @@ export function parseAttribution(
     byCommit.size === commits.length &&
       byAuthor.size === authors.length &&
       byCoAuthor.size === coAuthors.length &&
-      byCI.size === ci.length &&
+      distinct(ci.map((c) => c.commit)) &&
       (!markers || distinct(markers.map((s) => s.toLowerCase()))),
     "duplicate-attribution",
   );
@@ -244,8 +275,11 @@ export function parseAttribution(
     commits: byCommit,
     authors: byAuthor,
     coAuthors: byCoAuthor,
+    ...(external.data.knownAgents && { knownAgents: true }),
     ci: byCI,
+    ...(checks.size && { validation: checks }),
     github: byMerge,
+    ...(policyCleanups.size && { policyCleanups }),
     markers,
   };
 }
@@ -286,6 +320,17 @@ function contradicts(chosen: Attribution, other?: Attribution) {
   );
 }
 
+// Compare bot login local parts only on GitHub and Enterprise Cloud mail
+// domains. Never match a display name, arbitrary domain or partial login.
+function loginCredit(email: string | undefined) {
+  return (
+    email &&
+    /^(?:[1-9]\d{0,19}\+)?([a-z0-9][a-z0-9_-]{0,79}\[bot\])@(?:users\.noreply\.|noreply\.)?(?:github\.com|(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)?ghe\.com)$/.exec(
+      email,
+    )?.[1]
+  );
+}
+
 function coAuthorHints(map: AttributionMap, raw: string) {
   const unique = new Map<string, Contributor>();
   const credits = new Set<Contributor>();
@@ -302,17 +347,23 @@ function coAuthorHints(map: AttributionMap, raw: string) {
       continue;
     }
     const matches = new Map<string, Contributor>();
-    for (const key of [
-      [name, email],
-      [name, undefined],
-      [undefined, email],
+    const bot = loginCredit(email);
+    for (const rule of [
+      map.coAuthors.get(JSON.stringify([name, email])),
+      map.coAuthors.get(JSON.stringify([name, undefined])),
+      bot ? map.coAuthors.get(bot) : undefined,
+      map.coAuthors.get(JSON.stringify([undefined, email])),
     ]) {
-      const rule = map.coAuthors.get(JSON.stringify(key));
       // An explicit name or composite alias takes precedence over the final
       // email-only lookup when that lookup is a built-in fallback.
       if (!rule || (rule.fallback && matches.size) || (rule.names && !rule.names.includes(name))) continue;
       const hint = assigned({ ...rule, scope: rule.scope ?? "factory" }, "co-author");
       if (rule.fallback) credits.add(hint);
+      matches.set(JSON.stringify(hint), hint);
+    }
+    if (!matches.size && map.knownAgents && bot?.endsWith("-implementation[bot]")) {
+      const hint = assigned({ factory: bot.slice(0, -5) + "-credit", scope: "workflow" }, "co-author");
+      credits.add(hint);
       matches.set(JSON.stringify(hint), hint);
     }
     if (matches.size === 0) stats.unmatched++;
@@ -399,4 +450,59 @@ export function attribute(
     if (pr) result.pr = pr.pr;
   }
   return result;
+}
+
+// Branch commits supply hints only. A merge remains a single observation,
+// and records, author mappings and PR rules keyed to other SHAs never travel.
+export function branchAttribution(
+  merge: Attribution,
+  map: AttributionMap,
+  commits: { trailers: string; credits: string }[],
+): Attribution {
+  if (merge.source !== "unknown" || merge.coAuthors) return merge;
+  const choices = new Map<string, Contributor>();
+  const contributors = new Map<string, Contributor>();
+  let credited = 0,
+    conflict = false;
+  for (const { trailers, credits } of commits) {
+    const claim = fromTrailers(trailers);
+    const hints = coAuthorHints(map, credits);
+    if (!claim && !hints.contributors.length && !hints.stats.ambiguous) continue;
+    credited++;
+    if (claim?.source === "conflict" || hints.stats.ambiguous) conflict = true;
+    for (const c of hints.contributors) contributors.set(JSON.stringify(c), c);
+    if (claim?.id) {
+      if (hints.contributors.some((c) => !hints.credits.has(c) && contradicts(claim, c))) conflict = true;
+      choices.set(JSON.stringify(claim), claim);
+    } else {
+      for (const c of hints.contributors) choices.set(JSON.stringify(c), c);
+    }
+  }
+  if (!credited) return merge;
+  const detail = {
+    ...merge,
+    branch: { commits: commits.length, credited },
+    ...(contributors.size && {
+      contributors: [...contributors].sort(([a], [b]) => a.localeCompare(b)).map(([, c]) => c),
+    }),
+  };
+  const byId = Map.groupBy(choices.values(), (c) => c.id);
+  const disagree = [...byId.values()].some(
+    (group) =>
+      new Set(group.map((c) => c.scope ?? "factory")).size > 1 ||
+      new Set(group.map((c) => c.version).filter(Boolean)).size > 1 ||
+      new Set(group.map((c) => c.task).filter(Boolean)).size > 1,
+  );
+  if (conflict || disagree) return { ...detail, source: "conflict" };
+  if (byId.size > 1) return { ...detail, source: "shared", supporting: [...choices.values()] };
+  const group = [...choices.values()];
+  const first = group[0]!;
+  return {
+    ...detail,
+    id: first.id,
+    source: "branch",
+    version: group.every((c) => c.version === first.version) ? first.version : null,
+    ...(first.scope && { scope: first.scope }),
+    ...(first.task && group.every((c) => c.task === first.task) && { task: first.task }),
+  };
 }

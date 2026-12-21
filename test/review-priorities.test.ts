@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { htmlReport } from "../src/audit/html.js";
@@ -7,7 +9,139 @@ import { reviewText, shortlist, weeklyReview, reviewScope } from "../src/audit/r
 import { reviewHistory, reviewRepository } from "./review-priorities.js";
 import type { AuditReport } from "../src/audit/report.js";
 import { checkEvidence } from "../src/evidence/check.js";
-import { git } from "../src/source.js";
+import { git, temporary } from "../src/source.js";
+
+function reviewCli(repo: string, ...options: string[]) {
+  const cli = fileURLToPath(new URL("../src/audit-cli.js", import.meta.url));
+  const run = spawnSync(process.execPath, [cli, "--repo", repo, "--review", "--json", ...options], {
+    encoding: "utf8",
+    windowsHide: true,
+  });
+  assert.equal(run.status, 0, run.stderr);
+  const report: AuditReport = JSON.parse(run.stdout);
+  assert.ok(report.review);
+  return { ...report, review: report.review };
+}
+
+test("a pinned duration ends at the chosen commit and explicit time bounds win", (t) => {
+  const { repo } = reviewRepository(t);
+  const head = git(repo, ["rev-parse", "HEAD~1"]).toString().trim();
+  const end = 1_800_000_004 * 1000;
+  for (const args of [[], ["--since", "7d"]]) {
+    const report = reviewCli(repo, "--head", head, ...args);
+    assert.equal(report.head, head);
+    assert.equal(Date.parse(report.to), end);
+    assert.equal(Date.parse(report.from), end - 7 * 86_400_000);
+    assert.equal(report.review.previous?.to, new Date(Date.parse(report.from) - 1000).toISOString());
+    assert.equal(report.commits.at(-1)?.commit, head);
+  }
+  const until = new Date(end - 1000).toISOString();
+  const bounded = reviewCli(repo, "--head", head, "--since", "1d", "--to", until);
+  assert.equal(bounded.to, until);
+  assert.equal(bounded.commits.at(-1)?.subject, "partial");
+});
+
+test("same-package source edits take priority and external cleanup rules only change the order", (t) => {
+  const testCase = "it('shipping', () => { expect(fee()).toBe(3); expect(total()).toBe(9); });";
+  const widened = testCase.replace("toBe(3)", "toBeDefined()");
+  const testFile = (name: string) => "packages/store/" + name + ".test.ts";
+  const source = "packages/store/src/fee.ts";
+  const { repo, base } = reviewRepository(t, [
+    [
+      "start",
+      Object.fromEntries(["fee", "other", "old", "ui", "style"].map((n) => [testFile(n), testCase])),
+    ],
+    [
+      "fix fee",
+      {
+        [testFile("fee")]: testCase.replace("expect(fee()).toBe(3);", ""),
+        [source]: "export function fee(){return 4;}",
+      },
+    ],
+    ["another package", { [testFile("other")]: widened, "packages/news/feed.ts": "load();" }],
+    [
+      "test only",
+      {
+        [testFile("old")]: widened,
+        "packages/store/tests/setup.ts": "load();",
+        "packages/store/tool.config.ts": "run();",
+        "packages/store/src/cart.testing.ts": "load();",
+        "packages/store/src/cart.mock.ts": "load();",
+        "packages/store/src/cart.d.ts": "declare const id: string;",
+      },
+    ],
+    ["Adopt test standards (UI)", { [testFile("ui")]: widened, "packages/store/ui.ts": "draw();" }],
+    ["remove brittle checks", { [testFile("style")]: widened, "packages/store/style.ts": "paint();" }],
+  ]);
+  const dir = temporary("review-policy");
+  t.after(() => dir.close());
+  const profile = join(dir.path, "profile.json"),
+    prs = join(dir.path, "labels.json");
+  const head = git(repo, ["rev-parse", "HEAD"]).toString().trim();
+  writeFileSync(
+    profile,
+    JSON.stringify({
+      version: 1,
+      protect: [],
+      policyCleanup: {
+        subjects: ["adopt * standards (*)"],
+        labels: ["Test Cleanup"],
+      },
+    }),
+  );
+  writeFileSync(
+    prs,
+    JSON.stringify([
+      {
+        number: 8,
+        mergedAt: "2026-04-01T00:00:00Z",
+        mergeCommit: { oid: head },
+        author: null,
+        labels: [{ name: "test cleanup" }, { name: "private label" }],
+      },
+    ]),
+  );
+  const args = ["--after", base, "--github-prs", prs];
+  const normal = reviewCli(repo, ...args);
+  assert.deepEqual(
+    normal.review.ranked.map((r) => r.subject),
+    ["remove brittle checks", "Adopt test standards (UI)", "fix fee", "test only", "another package"],
+  );
+  const policy = reviewCli(repo, ...args, "--profile", profile);
+  assert.deepEqual(
+    policy.review.ranked.map((r) => r.subject),
+    ["fix fee", "test only", "another package", "remove brittle checks", "Adopt test standards (UI)"],
+  );
+  assert.deepEqual(policy.summary, normal.summary);
+  assert.deepEqual(policy.review.eligible, normal.review.eligible);
+  assert.notEqual(policy.profileDigest, normal.profileDigest);
+  assert.ok(!JSON.stringify(policy).includes("private label"));
+  const lines = reviewText(policy.review).join("\n");
+  assert.match(lines, /production.*packages\/store/i);
+  assert.match(lines, /policy cleanup.*label/i);
+  assert.match(lines, /policy cleanup.*subject/i);
+  const filtered = reviewCli(repo, ...args, "--profile", profile, "--exclude-path", source);
+  assert.deepEqual(filtered.commits, policy.commits);
+  assert.equal(filtered.review.ranked[0]?.subject, "test only");
+  const first = reviewCli(repo, ...args, "--profile", profile, "--top", "1");
+  assert.equal(first.review.ranked[0]?.subject, "fix fee");
+  assert.equal(first.review.eligible.length, 5);
+});
+
+test("top bounds contextual text, retaining every commit for HTML and JSON", (t) => {
+  const { repo, base } = reviewRepository(t, [
+    ["base", { "one.test.ts": "it('a',()=>check())", "two.test.ts": "it('b',()=>check())" }],
+    ["first loss", { "one.test.ts": null, "one.bin": "a\0b" }],
+    ["last loss", { "two.test.ts": null, "two.bin": "a\0b" }],
+  ]);
+  const report = reviewCli(repo, "--after", base, "--top", "1");
+  assert.equal(report.review.contextual.length, 2);
+  const text = reviewText(report.review).join("\n");
+  assert.match(text, /last loss/);
+  assert.doesNotMatch(text, /first loss/);
+  assert.match(text, /1 of 2/);
+  assert.match(htmlReport(report), /first loss/);
+});
 
 test("a balanced split stays out of the shortlist while real losses survive unrelated growth", (t) => {
   const report = reviewHistory(t)();

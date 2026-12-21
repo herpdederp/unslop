@@ -2,7 +2,13 @@ import { z } from "zod";
 import { gitSha, parseManifest, requireThat } from "../core.js";
 import { git, gitBlobId, gitTreeId, readBlobs } from "../source.js";
 import type { Change } from "../analysis/evidence.js";
-import { attribute, type Attribution, type AttributionMap } from "./attribution.js";
+import {
+  attribute,
+  branchAttribution,
+  type Attribution,
+  type AttributionMap,
+  type Validation,
+} from "./attribution.js";
 
 export type Window = { from: number; to: number; after?: string };
 
@@ -43,13 +49,14 @@ type Revision = {
   author: string;
   subject: string;
   factory?: Attribution;
+  validation?: Validation;
   files: FileDelta[];
 };
 export type Omission = { path: string; reason: "not-regular" | "oversize" | "binary" | "invalid-manifest" };
 export const iso = (timestamp: number) => new Date(timestamp * 1000).toISOString();
 const offline = ["--no-lazy-fetch", "-c", "core.fsmonitor=false"];
 
-function resolveHead(repo: string, head: string) {
+export function resolveHead(repo: string, head: string) {
   requireThat(head && !head.startsWith("-") && !/[\0\r\n]/.test(head), "invalid-audit-head");
   return gitSha.parse(
     git(repo, [...offline, "rev-parse", "--verify", "--end-of-options", head + "^{commit}"])
@@ -173,6 +180,7 @@ function deltas(fields: string[], i: number) {
 function revisions(repo: string, raw: Buffer, window: Window, attribution?: AttributionMap) {
   const fields = raw.toString("utf8").split("\0");
   const rows: Revision[] = [];
+  const candidates = new Set<string>();
   const encoded = new Map<string, number>();
   let i = 0;
   while (i < fields.length - 1) {
@@ -206,12 +214,90 @@ function revisions(repo: string, raw: Buffer, window: Window, attribution?: Attr
       const present = new Set(fields[i++]!.toLowerCase().split("\n"));
       factory.markers = attribution.markers.filter((key) => present.has(key.toLowerCase()));
     }
+    if (parents.length > 1 && factory?.source === "unknown" && !factory.coAuthors) candidates.add(commit);
     const { files, next } = deltas(fields, i);
     i = next;
-    rows.push({ commit, parent, committedAt, author, subject, files, ...(factory && { factory }) });
+    const validation = attribution?.validation && (attribution.validation.get(commit) ?? "unknown");
+    rows.push({
+      commit,
+      parent,
+      committedAt,
+      author,
+      subject,
+      files,
+      ...(factory && { factory }),
+      ...(validation && { validation }),
+    });
   }
   verifyEncodedTimes(repo, encoded);
+  if (attribution && candidates.size) inferMerges(repo, rows, candidates, attribution);
   return rows;
+}
+
+const trailerOptions = ["-c", "trailer.separators=:", "-c", "core.commentChar=#"];
+const factoryKeys = "%(trailers:key=Factory,key=Factory-Version,only,unfold)";
+const creditKeys = "%(trailers:key=Co-authored-by,only,unfold,valueonly)";
+
+// Read a contiguous slice once, including the side branches. Consume the
+// graph in first-parent order so a shared ancestor belongs only to its first
+// landing. A time-filtered gap needs a new range with its own exclusion.
+function inferMerges(repo: string, rows: Revision[], candidates: Set<string>, map: AttributionMap) {
+  if (
+    git(repo, [...offline, "rev-parse", "--is-shallow-repository"])
+      .toString()
+      .trim() === "true"
+  )
+    return;
+  for (let start = 0; start < rows.length; start++) {
+    const first = rows[start]!;
+    if (!candidates.has(first.commit)) continue;
+    let end = start;
+    for (let i = start + 1; i < rows.length && rows[i]!.parent === rows[i - 1]!.commit; i++)
+      if (candidates.has(rows[i]!.commit)) end = i;
+    const fields = git(repo, [
+      ...offline,
+      ...trailerOptions,
+      "log",
+      "--no-patch",
+      "--no-notes",
+      "--no-show-signature",
+      "--encoding=UTF-8",
+      "--format=%H%x00%P%x00" + factoryKeys + "%x00" + (map.coAuthors.size ? creditKeys : ""),
+      "-z",
+      first.parent + ".." + rows[end]!.commit,
+      "--",
+    ])
+      .toString()
+      .split("\0");
+    type Node = { parents: string[]; trailers: string; credits: string };
+    const graph = new Map<string, Node>();
+    requireThat(fields.pop() === "" && fields.length % 4 === 0, "invalid-branch-history");
+    for (let i = 0; i < fields.length; i += 4) {
+      graph.set(gitSha.parse(fields[i]), {
+        parents: fields[i + 1]!.split(" ").filter(Boolean),
+        trailers: fields[i + 2]!,
+        credits: fields[i + 3]!,
+      });
+    }
+    for (let i = start; i <= end; i++) {
+      const row = rows[i]!;
+      const landing = graph.get(row.commit);
+      requireThat(landing && landing.parents[0] === row.parent, "invalid-branch-history");
+      graph.delete(row.commit);
+      const stack = landing.parents.slice(1);
+      const side: Node[] = [];
+      while (stack.length) {
+        const sha = stack.pop()!;
+        const node = graph.get(sha);
+        if (!node) continue;
+        graph.delete(sha);
+        side.push(node);
+        for (const parent of node.parents) stack.push(parent);
+      }
+      if (candidates.has(row.commit)) row.factory = branchAttribution(row.factory!, map, side);
+    }
+    start = end;
+  }
 }
 
 export function history(
@@ -251,8 +337,9 @@ export function history(
   const extra = attribution
     ? "%x00" +
       (attribution.authors.size ? "%ae" : "") +
-      "%x00%(trailers:key=Factory,key=Factory-Version,only,unfold)" +
-      (attribution.coAuthors.size ? "%x00%(trailers:key=Co-authored-by,only,unfold,valueonly)" : "") +
+      "%x00" +
+      factoryKeys +
+      (attribution.coAuthors.size ? "%x00" + creditKeys : "") +
       (keys ? "%x00%(trailers:" + keys + ",only,keyonly)" : "")
     : "";
   const rows = revisions(
@@ -260,7 +347,7 @@ export function history(
     run(
       // Git skips lines that start with the comment character, so a repository's
       // own choice could hide a trailer or accept a block that contains prose.
-      ...(attribution ? ["-c", "trailer.separators=:", "-c", "core.commentChar=#"] : []),
+      ...(attribution ? trailerOptions : []),
       "log",
       "--first-parent",
       // Decode the landings as UTF-8 whatever Git's i18n settings say.

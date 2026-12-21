@@ -118,3 +118,104 @@ test("negated, dynamic and incomparable spy checks stay contextual", () => {
     assert.equal(report.findings[0]?.review?.confidence, "contextual", from);
   }
 });
+
+function comparePayload(after: string, before = "expect(item).toEqual({ id: 5, tags: { sale: true } });") {
+  const wrap = (body: string) =>
+    "it('delivery', () => { const [item] = send.mock.calls[0]; " + body + " });";
+  return checkEvidence([{ path, before: wrap(before), after: wrap(after) }]);
+}
+
+const lazy = "expect(item).toEqual({ id: 5, tags: expect.any(Function) });";
+const verified = "expect(item.tags()).toEqual({ sale: true });";
+
+test("a new direct assertion checks the same deferred value on the same argument", () => {
+  for (const follow of [verified, verified.replace("toEqual", "toStrictEqual")]) {
+    const report = comparePayload(lazy + follow);
+    assert.equal(report.blocking, 0);
+    assert.equal(report.counts.assertions.preserved, 1);
+    assert.equal(report.counts.assertions.added, 1);
+  }
+  const nested = comparePayload(
+    "expect(send.mock.calls).toEqual([[{ tags: expect.any(Function) }]]);" +
+      "expect(send.mock.calls[0][0].tags()).toEqual({ sale: true });",
+    "expect(send.mock.calls).toEqual([[{ tags: { sale: true } }]]);",
+  );
+  assert.equal(nested.counts.assertions.preserved, 1);
+  assert.equal(nested.blocking, 0);
+});
+
+test("a follow-up can read the same captured call through a direct const projection", () => {
+  const before = "expect(send.mock.calls).toEqual([[{ tags: { sale: true } }]]);";
+  const after = before.replace("{ sale: true }", "expect.any(Function)");
+  const verify = verified.replace("item", "request");
+  for (const capture of [
+    "const [request] = send.mock.calls[0]!;",
+    "const request = send.mock.calls[0][0];",
+  ]) {
+    assert.equal(comparePayload(after + capture + verify, before).blocking, 0, capture);
+    assert.equal(comparePayload(capture + after + verify, capture + before).blocking, 0, capture);
+  }
+  for (const capture of [
+    "let request = send.mock.calls[0][0];",
+    "const request = send.mock.calls[1][0];",
+    "const [request = fallback] = send.mock.calls[0];",
+    "const request = other.mock.calls[0][0];",
+    "const request = send.mock.calls[n][0];",
+    "const request = send.mock.calls[0][0]; request.tags = fake;",
+  ])
+    assert.equal(comparePayload(after + capture + verify, before).blocking, 1, capture);
+  const also = "expect(item.id).toBe(5);";
+  assert.equal(comparePayload(lazy + also + verified).blocking, 0);
+  assert.equal(comparePayload(lazy + "expect(update(item)).toBe(5);" + verified).blocking, 1);
+});
+
+test("unverified, unrelated or weaker follow-ups leave a widened field blocking", () => {
+  for (const body of [
+    lazy,
+    lazy + verified.replace("item", "other"),
+    lazy + verified.replace("tags", "details"),
+    lazy + verified.replace("tags()", "tags(1)"),
+    lazy + verified.replace("true", "false"),
+    lazy + verified.replace("toEqual", "not.toEqual"),
+    lazy + verified.replace("toEqual", "toMatchObject"),
+    lazy + "if (enabled) " + verified,
+    lazy + "change(item);" + verified,
+    lazy + "const later = () => { " + verified + " };",
+    verified + lazy,
+    lazy.replace("id: 5, ", "") + verified,
+    lazy.replace("id: 5", "id: expect.any(Number)") + verified,
+    lazy.replace("Function", "Object") + verified,
+    lazy.replace("item", "read()") + verified.replace("item", "read()"),
+  ]) {
+    const report = comparePayload(
+      body,
+      body.includes("read()") ? "expect(read()).toEqual({ id: 5, tags: { sale: true } });" : undefined,
+    );
+    assert.equal(report.counts.assertions.loosened, 1, body);
+    assert.equal(report.blocking, 1, body);
+  }
+  assert.equal(
+    comparePayload(lazy + verified, "expect(item).toEqual({ id: 5, tags: { sale: true } });" + verified)
+      .blocking,
+    1,
+  );
+});
+
+test("adding a wildcard argument to an exact call list changes the expectation without replacing a value", () => {
+  for (const [from, to] of [
+    ["[[[]], []]", "[[[expect.any(Function)]], []]"],
+    ["[[7, 'new']]", "[[7, expect.any(String), 'new']]"],
+  ] as const) {
+    const report = compare("toEqual(" + from + ")", "toEqual(" + to + ")");
+    assert.equal(report.blocking, 0);
+    assert.equal(report.counts.assertions.uncertain, 1);
+    assert.equal(report.findings[0]?.kind, "expectation-changed");
+  }
+  for (const after of [
+    "[[expect.any(Function)]]",
+    "[[expect.any(Function), 4]]",
+    "[[expect.any(Function)], []]",
+  ]) {
+    assert.equal(compare("toEqual([[7]])", "toEqual(" + after + ")").blocking, 1, after);
+  }
+});

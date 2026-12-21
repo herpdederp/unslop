@@ -96,6 +96,38 @@ test("paginate merged PRs and all issues independently, preserving cutoffs and e
   assert.equal(parseAttribution({}, { github: attribution, knownAgents: true }).github.size, 1);
 });
 
+test("enterprise exports pin every page to the requested host and keep non-public data opt-in", () => {
+  const hostname = "tenant.ghe.com";
+  const input = { ...options, hostname: hostname.toUpperCase() };
+  const hosts: string[] = [];
+  for (const visibility of ["INTERNAL", "PRIVATE"]) {
+    const request = (_q: string, vars: { branch?: string }, host: string) => {
+      hosts.push(host);
+      const result = page(vars.branch ? [pr] : []);
+      result.data.repository.visibility = visibility;
+      return result;
+    };
+    assert.throws(() => snapshot(input, request), /allow-private/);
+    const { outcomes } = snapshot({ ...input, "allow-private": true }, request);
+    assert.equal(parseGitHubOutcomes(outcomes).hostname, hostname);
+  }
+  assert.deepEqual(hosts, Array(6).fill(hostname));
+  for (const bad of [
+    "--other",
+    "https://tenant.ghe.com",
+    "host.invalid/path",
+    "me@host.invalid",
+    "example..org",
+    "evil.test:88",
+    "bad.test\n",
+  ]) {
+    assert.throws(
+      () => snapshot({ ...options, hostname: bad }, () => assert.fail("unexpected request")),
+      /hostname/,
+    );
+  }
+});
+
 test("fail on partial, unstable, ambiguous and incorrectly scoped GitHub records", () => {
   const run = (...pages: unknown[]) => snapshot(options, () => pages.shift());
   assert.throws(() => run(page([pr], 2)), /Incomplete/);

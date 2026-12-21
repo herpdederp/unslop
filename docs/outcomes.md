@@ -32,7 +32,7 @@ All outcome sources enable factory analysis. They cannot be combined with `--att
 
 ## Find leads in GitHub PRs and issues
 
-Use the [optional exporter](github-export.md) to capture a public repository's merged PRs and issues. Only this separate step contacts GitHub. Pin local history through the observation period. Keep the export with the audit inputs because descriptions can change.
+Use the [optional exporter](github-export.md) to capture merged PRs and issues. Pass `--hostname HOST` for GitHub Enterprise and explicitly opt in with `--allow-private` for internal or private data. Only this separate step contacts GitHub. Pin local history through the observation period. Keep the export with the audit inputs because descriptions can change.
 
 ~~~sh
 node scripts/export-outcomes.mjs --repo owner/project --branch main \
@@ -51,7 +51,7 @@ Markdown PR links and nearby inline identifiers are supported. Explicit timing o
 
 The audit also lists chains from a mature PR to an issue mentioning it, then to a later merged PR containing an explicit closing directive. Inspect `outcomes.github.issueTrails`, use `--all` or expand the links in HTML. Both later steps must fall within follow-up. The closing PR must be on the pinned first-parent chain. Multiple PRs can be mentioned by one issue. This list is separate from event counts. A supplied review for the target and issue or closing PR removes the chain from the list.
 
-Review the original evidence before confirming a link. GitHub discovery alone never confirms defects. JSON exposes stable source IDs such as `github:owner/project#456` and omits the GitHub bodies. A Git discovery and its corresponding merged PR share a key for the same target and event kind. A reviewed event can confirm or dismiss either alias. Duplicating both aliases in the reviewed feed is an error. An export with no issues can mean the project tracks bugs elsewhere.
+Review the original evidence before confirming a link. GitHub discovery alone never confirms defects. JSON exposes stable source IDs such as `github:owner/project#456` on GitHub.com and `github:git.example.org/owner/project#456` on another host and omits the GitHub bodies. A Git discovery and its corresponding merged PR share a key for the same target and event kind. A reviewed event can confirm or dismiss either alias. Duplicating both aliases in the reviewed feed is an error. An export with no issues can mean the project tracks bugs elsewhere.
 
 ## Supply independent evidence
 
@@ -136,3 +136,16 @@ Use `outcomes.overall.weakening.defect` for three mutually exclusive groups. The
 The shift scan requires an absolute change of at least five percentage points and a conservative uncertainty threshold. A rise from 0.2% to 0.8% would escape it. For rare outcomes, inspect the actual event counts and the fixed-period `adjustment.rates` estimates for comparable work before and after `--compare-from`. These are descriptive. No alert does not establish that the rate stayed constant.
 
 Pin the audit revision, cohort bounds, follow-up period, detector, maps and outcome feed. Choose a primary outcome and signal before inspecting results. If the analysis guides rule changes, evaluate them on a separate later cohort with complete follow-up. An association does not establish that a signal caused a defect or that a publisher changed its internal process.
+
+## Compare against change size
+
+For each outcome, check whether a signal adds predictive information beyond the number of changed lines. With any outcome source, the audit measures additions plus deletions against each landing's first parent. It counts the whole diff, including tests, generated files and both sides of a rename. Any binary file with unknown line counts makes the landing unmeasured. It remains in the ordinary outcome comparisons.
+
+Inspect `outcomes.overall.sizeBaseline` and the corresponding result for each group. `bands` shows counts by size (0–10, 11–50, 51–200, 201–1000 and 1001+ lines). `byValidation` shows the outcomes by [CI status](factories.md#bring-github-and-ci-data) across mature landings when supplied. An unreported status joins `unknown`. A confirmed missing run stays separate.
+
+- `outcomes.defect.signals.blocked.sizeAdjusted` inside that baseline compares flagged and unflagged landings within size bands. `validationAdjusted` uses both band and CI status. Both apply the overlap and sample thresholds described above. These estimates use the mature cohort and describe associations.
+- For a forward prediction, set `--compare-from` to the first held-out date. By default the audit uses the midpoint. `training` counts earlier measured landings whose follow-up ended strictly before the split. `embargoed` counts earlier landings whose follow-up overlapped the split. `heldOut` counts measured landings from the split onward with complete follow-up.
+- `outcomes.defect.sizeBrier` is the average squared error when predicting the held-out outcomes with the training rate in each band. Lower scores are better. A band with fewer than five training landings falls back to the overall training rate. The comparison needs at least 30 training and 30 held-out landings and at least five training observations of each outcome class.
+- The signal's `brier` splits the training rates again by presence of that signal in bands with at least five flagged and five unflagged examples. Other predictions stay at the size estimate. `supported` counts held-out rows in those qualifying bands. Both scores use the same held-out rows. `lift` subtracts the signal score from the size score. A positive value improves prediction, zero leaves error unchanged and a negative value increases error. A null score or lift indicates insufficient data.
+
+Check source completeness and the supported count before interpreting a gain. With incomplete labels the model predicts documented events. Small samples, selection of a signal after inspecting results and changes in reporting practices can all distort the comparison.

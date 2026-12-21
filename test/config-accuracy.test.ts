@@ -17,6 +17,149 @@ const config = (text: string) =>
 const alias = 'resolve:{alias:{cart:"./cart"}}';
 const check = (after?: string, before?: string, protect: string[] = []) =>
   checkEvidence([{ path, before, after }], [], false, protect);
+
+function wrapped(entries: string, options = "setupFiles:['./support.ts'], resolve:{alias}") {
+  return (
+    'import {join} from "node:path"; import {defineWebPackageConfig} from "./config"; ' +
+    "const alias = {" +
+    entries +
+    "}; export default defineWebPackageConfig({" +
+    options +
+    "});"
+  );
+}
+const first = "store:join(import.meta.dirname,'src','store')";
+const aliases = first + ",prices:join(import.meta.dirname,'src/prices')";
+
+test("initial package setup is informational and later changes or explicit protection still block", () => {
+  for (const after of [config("setupFiles:['./setup.ts']"), wrapped(aliases)]) {
+    const result = check(after);
+    assert.equal(result.blocking, 0);
+    assert.match(result.findings[0]!.review!.reason, /new.*package/i);
+    assert.equal(check(after, undefined, ["packages/**"]).blocking, 1);
+    assert.equal(check(after.replace(/\.ts'/, ".js'"), after).blocking, 1);
+    assert.equal(check(undefined, after).blocking, 1);
+  }
+  for (const body of [
+    "setupFiles:makeSetup()",
+    "setupFiles:['a'],allowOnly:true",
+    "setupFiles:['a'],exclude:['**']",
+    "setupFiles:[...files]",
+    "setupFiles:['a'], passWithNoTests:true",
+  ]) {
+    assert.equal(check(config(body)).blocking, 1, body);
+  }
+  assert.equal(
+    checkEvidence([{ path: "rstest.config.ts", after: config("setupFiles:['./setup.ts']") }]).blocking,
+    1,
+  );
+});
+
+test("Rstest alias-only comparisons follow the imported path helper and a single top-level table", () => {
+  for (const use of [
+    "alias",
+    "resolve:{alias}",
+    "source:{alias:alias}",
+    "include:['src'],resolve:{alias,extensions:['.ts']}",
+  ]) {
+    const result = check(wrapped(aliases, use), wrapped(first, use));
+    assert.equal(result.blocking, 0, use);
+    assert.match(result.findings[0]!.review!.reason, /alias/i);
+  }
+  assert.equal(check(wrapped(aliases), wrapped(first), ["**/rstest.config.*"]).blocking, 1);
+  for (const make of [
+    (s: string) =>
+      'import type {Aliases} from "./types"; ' +
+      wrapped(s).replace("const alias =", "const alias: Aliases ="),
+    (s: string) => 'import {setupFiles} from "./shared"; ' + wrapped(s, "setupFiles,alias"),
+    (s: string) => wrapped(s).replace("}; export", "} as const; export"),
+    (s: string) => wrapped(s).replace("}; export", "} satisfies Record<string, string>; export"),
+    (s: string) => wrapped(s).replace("{defineWebPackageConfig}", "defineWebPackageConfig"),
+    (s: string) =>
+      wrapped(s).replace("defineWebPackageConfig({", "defineWebPackageConfig(import.meta.dirname,{"),
+  ])
+    assert.equal(check(make(aliases), make(first)).blocking, 0);
+  for (const after of [
+    wrapped(aliases).replace("support.ts", "other.ts"),
+    wrapped(aliases).replace("./config", "./another"),
+    wrapped(aliases).replace("node:path", "./path"),
+    wrapped(aliases).replace("const alias", "let alias"),
+    wrapped(aliases).replace("resolve:{alias}", "resolve:{alias, fallback:true}"),
+    wrapped(aliases).replace("export default", "run(); export default"),
+    wrapped(aliases + ", ...others"),
+    wrapped(aliases + ", store:'x'"),
+    wrapped(aliases).replace("'src/prices'", "getPath()"),
+    wrapped(aliases).replace("import.meta.dirname", "cwd"),
+    wrapped(aliases).replace("import.meta.dirname", "import.meta.url"),
+  ])
+    assert.equal(check(after, wrapped(first)).blocking, 1, after);
+  for (const make of [
+    (s: string) => wrapped(s).replace("node:path", "other"),
+    (s: string) => wrapped(s).replace('import {join} from "node:path";', "const join = fake;"),
+    (s: string) => wrapped(s).replace("resolve:{alias}", "resolve:{alias:other}"),
+    (s: string) => wrapped(s).replace("resolve:{alias}", "setupFiles:alias"),
+  ])
+    assert.equal(check(make(aliases), make(first)).blocking, 1);
+});
+
+test("initial package commands must be direct and cannot disable or replace checks", () => {
+  const file = "packages/cart/package.json";
+  const make = (scripts: object) => JSON.stringify({ name: "cart", scripts });
+  const after = make({ test: "rstest run", typecheck: "tsc --noEmit -p tsconfig.type-check.json" });
+  const report = checkEvidence([{ path: file, after }]);
+  assert.equal(report.blocking, 0);
+  assert.equal(report.findings[0]?.kind, "protected");
+  assert.ok(checkEvidence([{ path: file, after, before: "{}" }]).blocking);
+  assert.ok(checkEvidence([{ path: file, after }], [], false, ["**/package.json"]).blocking);
+  assert.ok(checkEvidence([{ path: "package.json", after }]).blocking);
+  for (const scripts of [
+    { test: "echo passed" },
+    { test: "vitest --passWithNoTests" },
+    { test: "rstest run || true" },
+    { test: "jest", postinstall: "run" },
+    { test: "jest", pretest: "exit 0" },
+  ])
+    assert.ok(checkEvidence([{ path: file, after: make(scripts) }]).blocking);
+  assert.ok(
+    checkEvidence([{ path: file, after: after.replace('{"name"', '{"overrides":{},"name"') }]).blocking,
+  );
+});
+
+test("new package TypeScript configs and paths-only additions preserve all existing options", () => {
+  const name = "packages/store/tsconfig.type-check.json";
+  const paths = '{"@shop/*":["./shop/*"]}';
+  const prior = '{"compilerOptions":{"strict":true,"paths":' + paths + "}}";
+  const next = prior.replace("]}}}", '],"@price":["./price.ts"]}}}');
+  const run = (after: string, before?: string, protect: string[] = []) =>
+    checkEvidence([{ path: name, before, after }], [], false, protect);
+  for (const before of [prior, '{"compilerOptions":{ /* inherited paths */ "strict":true,}}']) {
+    const result = run(next, before);
+    assert.equal(result.blocking, 0);
+    assert.match(result.findings[0]!.review!.reason, /paths/i);
+    assert.equal(run(next, before, ["**/tsconfig*.json"]).blocking, 1);
+  }
+  assert.equal(run('{"extends":"../../tsconfig.json","include":["src"]}').blocking, 0);
+  assert.equal(run('{"compilerOptions":{"strict":true},"exclude":["node_modules","dist"]}').blocking, 0);
+  assert.equal(run('{"compilerOptions":{"strict":"no"}}').blocking, 1);
+  assert.equal(run('{"compilerOptions":{"unknownOption":42}}').blocking, 1);
+  assert.equal(run('{"compilerOptions":{"paths":' + paths + "}}", "{}").blocking, 0);
+  for (const after of [
+    next.replace("true", "false"),
+    next.replace("./shop/*", "./new/*"),
+    next.replace('"./price.ts"', "null"),
+    next.replace('"./price.ts"', '""'),
+    next.replace('"@price"', '"@shop/*"'),
+    next.replace('"paths"', '"strict":false,"paths"'),
+    next.replace('"paths"', '"baseUrl":".","paths"'),
+    next.replace('"./price.ts"', "compute()"),
+    next.slice(0, -1),
+    "{}",
+  ])
+    assert.equal(run(after, prior).blocking, 1, after);
+  assert.ok(run(prior, next).blocking);
+  for (const after of ["{", "{}", '{"compilerOptions":{"noCheck":true}}', '{"exclude":["**"]}'])
+    assert.equal(run(after).blocking, 1);
+});
 test("static config additions and literal Rstest alias edits retain a visible nonblocking explanation", () => {
   for (const [after, before] of [
     ["export default {};"],

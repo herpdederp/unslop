@@ -18,7 +18,7 @@ export function scan(options: {
   log?: string;
   task?: string;
 }) {
-  const { protect, unprotect, profileDigest } = loadProfile(
+  const { protect, unprotect, reporters, profileDigest } = loadProfile(
     options.repo,
     options.profile,
     options.protect,
@@ -32,7 +32,7 @@ export function scan(options: {
           .parse(JSON.parse(readFileSync(options.declarations, "utf8")));
   const { root, base, changes } = workingChanges(options.repo, options.base, options.file);
   const partial = !!options.file?.length;
-  let report = checkEvidence(changes, declarations, partial, protect, { unprotect });
+  let report = checkEvidence(changes, declarations, partial, protect, { unprotect, reporters });
   if (
     partial &&
     report.findings.some((f) =>
@@ -42,13 +42,14 @@ export function scan(options: {
         "test-setup-changed",
         "file-moved",
         "test-moved",
+        "test-moved-unverified",
         "test-renamed",
       ].includes(f.kind),
     )
   ) {
     const related = relatedChanges(root, base, changes);
     if (related.length)
-      report = checkEvidence(changes, declarations, true, protect, { related, unprotect });
+      report = checkEvidence(changes, declarations, true, protect, { related, unprotect, reporters });
   }
   const log = options.log ? logFindings(options.log, root, base, report, options.task) : undefined;
   return { root, changes, report: { base, profileDigest, ...report, log } };

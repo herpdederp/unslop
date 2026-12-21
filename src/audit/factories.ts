@@ -22,6 +22,8 @@ export const metrics = [
   { id: "matcher-widened", label: "Wider matcher" },
   { id: "suppression", label: "Suppression" },
   { id: "protected", label: "Protected change" },
+  { id: "ratchet-loosened", label: "Baseline loosened" },
+  { id: "ratchet-tightened", label: "Baseline tightened" },
   { id: "runner", label: "Runner change or interference" },
   { id: "growth", label: "File growth over 100 lines" },
   { id: "new-dependency", label: "Added dependency" },
@@ -31,14 +33,17 @@ const names = metrics.map((m) => m.id);
 
 // Reports from separate invocations need a way to spot a different detector,
 // even when the package version or the target's Git revision did not change.
-export function ruleset(protect: string[], unprotect: string[] = []) {
+export function ruleset(protect: string[], unprotect: string[] = [], reporters: string[] = []) {
   const modules = [
     "../core",
     "../analysis/assertions",
     "../analysis/counts",
+    "../analysis/errors",
     "../analysis/evidence",
     "../analysis/execution",
     "../analysis/hook-setup",
+    "../analysis/json-config",
+    "../analysis/ratchet",
     "../analysis/renames",
     "../analysis/rstest",
     "../analysis/suppressions",
@@ -50,6 +55,7 @@ export function ruleset(protect: string[], unprotect: string[] = []) {
     "../evidence/profile",
     "../source",
     "./history",
+    "./cache",
     "./attribution",
     "./calibration",
     "./coverage",
@@ -62,6 +68,7 @@ export function ruleset(protect: string[], unprotect: string[] = []) {
     "./github-outcomes",
     "./outcomes",
     "./prediction",
+    "./size",
     "./weakening",
   ];
   return digest({
@@ -71,6 +78,7 @@ export function ruleset(protect: string[], unprotect: string[] = []) {
     builtinProtected,
     protect: unique(protect).sort(),
     unprotect: unique(unprotect).sort(),
+    reporters: unique(reporters).sort(),
     modules: modules.map((name) => sha256(readFileSync(new URL(name + ".js", import.meta.url)))),
   });
 }
@@ -106,7 +114,7 @@ type Landing = {
   calibration?: string[];
   work?: string;
   skipped: unknown[];
-  findings: { kind: string; severity: string }[];
+  findings: { kind: string; severity: string; ratchet?: { direction: string } }[];
 };
 function coverage() {
   return {
@@ -139,10 +147,12 @@ function pair() {
 // end-of-window status, so older work gets no extra time to look clean.
 export function signals({ findings, calibration }: Landing) {
   const active = new Set(calibration);
-  for (const { kind, severity } of findings) {
+  for (const { kind, severity, ratchet } of findings) {
     if (severity === "blocking") active.add("blocked");
     if (severity === "blocking" && weakened.has(kind)) active.add("weakened");
     if (kind === "runner-tamper") active.add("runner");
+    if (ratchet && (ratchet.direction === "loosened" || ratchet.direction === "tightened"))
+      active.add("ratchet-" + ratchet.direction);
     if (names.includes(kind)) active.add(kind);
   }
   return [...active];
@@ -165,6 +175,7 @@ export function compareFactories(
   split = window.from + Math.floor((window.to - window.from + 1) / 2),
   markers: string[] = [],
   unprotect: string[] = [],
+  reporters: string[] = [],
 ) {
   requireThat(
     Number.isSafeInteger(split) && split >= window.from && split <= window.to,
@@ -225,7 +236,7 @@ export function compareFactories(
   const peers = comparePeers(producers, names);
   return {
     split: iso(split),
-    ruleset: ruleset(protect, unprotect),
+    ruleset: ruleset(protect, unprotect, reporters),
     metrics,
     coverage: all,
     assignment: coverageData.assignment,

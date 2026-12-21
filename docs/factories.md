@@ -36,7 +36,11 @@ node dist/src/audit-cli.js --repo /work/project --since 8w --known-agents \
 | `Copilot` | `app/copilot-swe-agent`, `Copilot`, `copilot-swe-agent[bot]` | `198982749+Copilot@users.noreply.github.com`, `223556219+Copilot@users.noreply.github.com` |
 | `Claude` | No built-in publisher | `noreply@anthropic.com` with the exact credit name `Claude`, `Claude Code` or `Claude Opus 5.5` |
 
-Matches are exact and case-insensitive. A PR match such as `Devin-publisher` has publisher scope. An email match such as `Devin-credit` has workflow scope. Both are inferred and excluded from producer comparisons. For the shared Claude address, the accompanying name must also match. A display name alone never qualifies. Commit subjects and Git author emails are ignored. List each trusted enterprise email explicitly in `coAuthors` to group known aliases under the same workflow. A credit can be self-reported and a publisher can submit work for other contributors. Neither establishes who produced every line or which model ran.
+Matches are exact and case-insensitive. A PR match such as `Devin-publisher` has publisher scope. An email match such as `Devin-credit` has workflow scope. Both are inferred and excluded from producer comparisons. For the shared Claude address, the accompanying name must also match. A display name alone never qualifies. Commit subjects and Git author emails are ignored by the built-in mappings. A credit can be self-reported and a publisher can submit work for other contributors. Neither establishes who produced every line or which model ran.
+
+With `--known-agents`, a co-author address for a bot whose login ends in `-implementation[bot]` groups under that login without the bracket suffix, followed by `-credit`. Each login is a separate inferred workflow. A map can also name a bot explicitly, for example `{"coAuthors":[{"bot":"build[bot]","factory":"build","scope":"workflow"}]}`. The entire mailbox login must match, with an optional numeric GitHub ID and plus sign. Supported domains are `github.com`, `ghe.com`, and a single tenant under `ghe.com`, including their `users.noreply.` and `noreply.` forms. Use exact `email` rules for other addresses.
+
+For an otherwise unassigned merge without its own mapped trailer or parsed co-author credit, attribution checks the trailers on commits newly reachable through the other parents. Commits already reachable from the first parent are excluded. Repeated matching credits count once. A single identity gets inferred source `branch`. Multiple identities are shared, and inconsistent claims are conflicts. The `branch` field reports the numbers of branch commits and commits with attribution evidence. A branch commit adds no extra landing or evidence findings. Shallow repositories skip this inference because the branch history can be incomplete.
 
 When both match, the publisher is the primary group and the credit remains in `factory.contributors`. Count each landing once. Several different credits alone produce a shared landing. Explicit PR rules and Git author mappings take precedence over built-in publisher guesses. Caller aliases override the built-in match for the same co-author. Keep custom IDs distinct from the built-in IDs to avoid mixing scopes. The usual duplicate, conflict and direct-record checks still apply. Pin the same flag and Unslop version across runs.
 
@@ -112,7 +116,7 @@ Add a `coAuthors` array to the caller's `--factory-map` file to recognize agents
 }
 ~~~
 
-Git supplies only the matching values from the final trailer block, and only when aliases are configured. A marker alone tracks key presence. Each alias requires a name, an email, or both. Matching is exact and case-insensitive. A rule with both fields requires both matches. A name can contain spaces. Use a complete address for email matches. Repeated lookup keys fail validation. Keep the map private. Reports include the mapped IDs and counts and omit raw co-author names and addresses. A commit's subject and Git author can still include personal data.
+Git supplies only the matching values from the final trailer block, and only when aliases are configured. A marker alone tracks key presence. Use a name, an email, both together or a standalone `bot` login as described [above](#recognize-known-agents). Matching is exact and case-insensitive. A rule with both fields requires both matches. A name can contain spaces. Use a complete address for email matches. Repeated lookup keys fail validation. Keep the map private. Reports include the mapped IDs and counts and omit raw co-author names and addresses. A commit's subject and Git author can still include personal data.
 
 Repeated mentions of one assignment count once in `factory.contributors`. Its `coAuthors` counts show the number of trailers, unmatched values and ambiguous matches. Different rules assigning the same trailer to incompatible identities produce a conflict. Distinct mapped producers produce a shared landing unless a stronger source identifies the primary group. Each contributor's total includes that commit once, so contributor totals can overlap. Repository and primary group totals count it only once.
 
@@ -124,7 +128,7 @@ Every attributed audit includes `factoryConfidence` per landing. The labels desc
 | --- | --- |
 | `direct` | An explicit SHA or CI record identifies the group. |
 | `self-reported` | The commit claims the factory identity in a trailer. |
-| `inferred` | A caller rule or enabled built-in mapping matched a GitHub, author or co-author alias. |
+| `inferred` | A GitHub, author or co-author mapping matched, or newly merged branch commits supplied the attribution. |
 | `disputed` | The chosen identity is retained alongside conflicting evidence. |
 | `unassigned` | Unknown, ambiguous or shared work has no single group. |
 
@@ -181,10 +185,13 @@ An example `landings.json` identifies the process that produced the landed outpu
   {
     "commit": "d32271b92a2be95e8601b3533b4eb5f635d7da32",
     "factory": "translation-engine",
+    "validation": "passed",
     "task": "translation"
   }
 ]
 ~~~
+
+`validation` is the result as of landing. Use `passed`, `failed`, `missing` for a confirmed absence of a validation run, or `unknown` when the result is unavailable. Omit it for an unreported result. A record containing only `commit` and `validation` is valid and leaves attribution to the other sources. Supply results from your own CI records. The audit does not look up checks or infer success from a merge. See [size and validation comparisons](outcomes.md#compare-against-change-size).
 
 Either feed can be embedded instead, under `github.pullRequests` or top-level `ci` in the map. Supply each feed once. Duplicate PR numbers, duplicate SHA keys in one feed and malformed inputs fail with exit 2. Lookup emails, PR bodies, raw label lists and marker values are omitted from reports. PR numbers, author names, subjects, paths and group names can still be sensitive.
 

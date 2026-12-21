@@ -62,6 +62,32 @@ function repository(t: TestContext) {
   return { repo, add };
 }
 
+test("enterprise references stay scoped to their own host and repository", () => {
+  const hostname = "tenant.ghe.com";
+  const issues = [
+    issue(12, "Broken by https://tenant.ghe.com/example/project/pull/11"),
+    issue(13, "Broken by https://github.com/example/project/pull/11"),
+    issue(14, "Broken by https://tenant.ghe.com.invalid/example/project/pull/11"),
+    issue(15, "Broken by [#11](https://tenant.ghe.com/example/project/pull/11)"),
+    issue(16, "Broken by https://tenant.ghe.com/other/project/pull/11"),
+    issue(17, "Broken by #11"),
+    issue(18, "Broken by [#11](https://github.com/example/project/pull/11)"),
+  ];
+  const report = trackOutcomes(
+    "",
+    "",
+    window,
+    [landing()],
+    outcomeOptions(undefined, false, undefined, { ...snapshot, hostname, issues }),
+  );
+  assert.equal(report.github?.hostname, hostname);
+  assert.deepEqual(
+    report.records[0]!.events.map((e) => e.source),
+    [12, 15, 17].map((n) => "github:" + hostname + "/Example/project#" + n),
+  );
+  assert.throws(() => parseGitHubOutcomes({ ...snapshot, hostname: "host.example/other" }));
+});
+
 test("local PR references, qualified URLs and full SHA identify provisional reports without leaking text", () => {
   const issues = [
     issue(12, "Regression from PR #11", "Bisected to " + sha + ".\nPrivate reporter name"),

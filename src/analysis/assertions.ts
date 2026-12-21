@@ -86,6 +86,7 @@ export function assertion(call: ts.CallExpression) {
     // Name simple subjects without putting argument values or literals in reports.
     subjectLabel: subject && subjectName(subject),
     literal: !!subject && isLiteral(subject),
+    subjectNode: subject,
     subject: subject && syntaxKey(subject),
     argument: call.arguments[0],
     negated: members.includes("not"),
@@ -162,7 +163,7 @@ function asymmetric(expr: ts.Expression) {
 // can change the value of a field that appears identical on the two sides.
 function fields(expr: ts.Expression) {
   if (!ts.isObjectLiteralExpression(expr)) return;
-  const result = new Map<string, string>();
+  const result = new Map<string, ts.Expression>();
   for (const prop of expr.properties) {
     if (
       !ts.isPropertyAssignment(prop) ||
@@ -171,7 +172,7 @@ function fields(expr: ts.Expression) {
       result.has(prop.name.text)
     )
       return;
-    result.set(prop.name.text, syntaxKey(prop.initializer));
+    result.set(prop.name.text, prop.initializer);
   }
   return result;
 }
@@ -199,7 +200,14 @@ function impliesArgument(a: ts.Expression, b: ts.Expression) {
     source?.name === "objectContaining" && source.args.length === 1 ? source.args[0]! : a,
   );
   const required = fields(target.args[0]!);
-  return !!actual && !!required && [...required].every(([key, value]) => actual.get(key) === value);
+  return (
+    !!actual &&
+    !!required &&
+    [...required].every(([key, value]) => {
+      const field = actual.get(key);
+      return !!field && syntaxKey(field) === syntaxKey(value);
+    })
+  );
 }
 
 function impliesCalls(a: Calls, b: Calls) {
@@ -225,6 +233,173 @@ function receiver(call: ts.CallExpression) {
   return;
 }
 
+// A new argument changes the expected arity. Only discount a wildcard if
+// removing that one array element reconstructs the entire old expectation.
+function addedArgument(a: ts.Expression, b: ts.Expression): boolean {
+  if (!ts.isArrayLiteralExpression(a) || !ts.isArrayLiteralExpression(b)) return false;
+  const old = a.elements,
+    next = b.elements;
+  if (
+    next.length < old.length ||
+    next.length > old.length + 1 ||
+    next.some((n) => ts.isSpreadElement(n) || ts.isOmittedExpression(n))
+  )
+    return false;
+  const i = next.findIndex((item, j) => !old[j] || syntaxKey(item) !== syntaxKey(old[j]!));
+  if (i < 0) return false;
+  if (old.length < next.length)
+    return partial.test(asymmetric(next[i]!)?.name ?? "") && syntaxKey(a) === syntaxKey(b, next[i]!);
+  return (
+    addedArgument(old[i]!, next[i]!) &&
+    old.slice(i + 1).every((item, j) => syntaxKey(item) === syntaxKey(next[i + j + 1]!))
+  );
+}
+
+function literalData(expr: ts.Expression): boolean {
+  if (isLiteral(expr)) return true;
+  if (ts.isArrayLiteralExpression(expr)) return expr.elements.every(literalData);
+  const entries = fields(expr);
+  return !!entries && [...entries.values()].every(literalData);
+}
+
+function access(expr: ts.Expression) {
+  const path: string[] = [];
+  let node = unwrap(expr);
+  while (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) {
+    if (node.questionDotToken) return;
+    if (ts.isPropertyAccessExpression(node)) path.unshift(node.name.text);
+    else {
+      const key = node.argumentExpression;
+      if (!ts.isStringLiteralLike(key) && !ts.isNumericLiteral(key)) return;
+      path.unshift(key.text);
+    }
+    node = unwrap(node.expression);
+  }
+  if (ts.isIdentifier(node)) return [node.text, ...path];
+  return;
+}
+
+function fieldAt(expr: ts.Expression, path: string[]) {
+  let current: ts.Expression | undefined = expr;
+  for (const key of path) {
+    const wrapper = asymmetric(current);
+    if (wrapper?.name === "objectContaining" && wrapper.args.length === 1) current = wrapper.args[0]!;
+    if (ts.isArrayLiteralExpression(current)) {
+      if (!/^(0|[1-9]\d*)$/.test(key) || current.elements.some(ts.isSpreadElement)) return;
+      current = current.elements[Number(key)];
+    } else current = fields(current)?.get(key);
+    if (!current) return;
+  }
+  return current;
+}
+
+// Resolve a single const projection next to the check. Dynamic indexes,
+// defaults and reassignment would make the connection ambiguous.
+function projection(statement: ts.Statement | undefined, name: string) {
+  if (!statement || !ts.isVariableStatement(statement)) return;
+  const list = statement.declarationList;
+  const decl = list.declarations[0];
+  if (!(list.flags & ts.NodeFlags.Const) || list.declarations.length !== 1 || !decl?.initializer) return;
+  const source = access(decl.initializer);
+  if (!source || source[0] === name) return;
+  if (ts.isIdentifier(decl.name)) return decl.name.text === name ? source : undefined;
+  if (!ts.isArrayBindingPattern(decl.name) || decl.name.elements.length !== 1) return;
+  const first = decl.name.elements[0]!;
+  if (
+    ts.isBindingElement(first) &&
+    !first.dotDotDotToken &&
+    !first.initializer &&
+    ts.isIdentifier(first.name) &&
+    first.name.text === name
+  )
+    return [...source, "0"];
+  return;
+}
+
+function followUp(b: Assertion, added: ReadonlyMap<ts.CallExpression, Assertion>) {
+  const statement = b.call.parent,
+    block = statement.parent;
+  if (!ts.isExpressionStatement(statement) || !(ts.isBlock(block) || ts.isSourceFile(block))) return;
+  const index = block.statements.indexOf(statement);
+  let capture: ts.VariableStatement | undefined;
+  for (let i = index + 1; i < block.statements.length; i++) {
+    const s = block.statements[i]!;
+    if (i === index + 1 && ts.isVariableStatement(s)) {
+      capture = s;
+      continue;
+    }
+    if (!ts.isExpressionStatement(s) || !ts.isCallExpression(s.expression)) return;
+    const call = s.expression;
+    const check = added.get(call) ?? assertion(call);
+    if (!check?.subjectNode || !receiver(call) || call.arguments.length !== 1) return;
+    const read = check.subjectNode;
+    if (!ts.isCallExpression(read)) {
+      // A direct literal check on another field may precede the new check.
+      if (
+        /^(toBe|toEqual|toStrictEqual)$/.test(check.matcher) &&
+        access(read) &&
+        literalData(check.argument!)
+      )
+        continue;
+      return;
+    }
+    if (!added.has(call) || read.questionDotToken || read.arguments.length) return;
+    const target = access(read.expression);
+    if (!target) return;
+    const root = projection(capture ?? block.statements[index - 1], target[0]!);
+    if (capture && !root) return;
+    return { check, target, projected: root && [...root, ...target.slice(1)] };
+  }
+  return;
+}
+
+// Match the receiver, full property path, original literal data and all
+// siblings. A previous assertion cannot count as a newly added replacement.
+export function checksDeferredValue(
+  a: Assertion,
+  b: Assertion,
+  added: ReadonlyMap<ts.CallExpression, Assertion>,
+) {
+  if (
+    !added.size ||
+    !/^(toEqual|toStrictEqual|toMatchObject)$/.test(a.matcher) ||
+    b.matcher !== a.matcher ||
+    !receiver(a.call) ||
+    receiver(a.call) !== receiver(b.call) ||
+    a.call.arguments.length !== 1 ||
+    b.call.arguments.length !== 1 ||
+    !b.subjectNode
+  )
+    return false;
+  const later = followUp(b, added);
+  if (!later) return false;
+  const { check: follow, target, projected } = later;
+  if (
+    !/^(toEqual|toStrictEqual)$/.test(follow.matcher) ||
+    (a.matcher === "toStrictEqual" && follow.matcher !== a.matcher)
+  )
+    return false;
+  const base = access(b.subjectNode);
+  const result = base?.[0] === target[0] ? target : projected;
+  if (!base || !result || result.length <= base.length || base.some((key, i) => result[i] !== key))
+    return false;
+  const path = result.slice(base.length);
+  const old = fieldAt(a.argument!, path),
+    next = fieldAt(b.argument!, path);
+  if (!old || !next || !literalData(old) || syntaxKey(old) !== syntaxKey(follow.argument!)) return false;
+  const any = asymmetric(next);
+  const type = any?.args[0];
+  return (
+    any?.name === "any" &&
+    any.args.length === 1 &&
+    !!type &&
+    ts.isIdentifier(type) &&
+    type.text === "Function" &&
+    !lexicalBinding(type) &&
+    syntaxKey(a.argument!) === syntaxKey(b.argument!, undefined, new Map([[next, old]]))
+  );
+}
+
 // Test for implication in both directions before applying the generic
 // wildcard heuristic. Adding a partial constraint can strengthen a spy check.
 export function matcherDirection(a: Assertion, b: Assertion) {
@@ -243,6 +418,16 @@ export function matcherDirection(a: Assertion, b: Assertion) {
     return forward ? "loosened" : reverse ? "tightened" : "uncertain";
   }
   if (direct && tighterPredicate(a, b)) return "tightened";
+  if (
+    direct &&
+    a.matcher === b.matcher &&
+    /^(toEqual|toStrictEqual)$/.test(a.matcher) &&
+    a.call.arguments.length === 1 &&
+    b.call.arguments.length === 1 &&
+    b.wildcards.length > a.wildcards.length &&
+    addedArgument(a.argument!, b.argument!)
+  )
+    return "uncertain";
   return widerPredicate(a, b) ? "loosened" : "uncertain";
 }
 

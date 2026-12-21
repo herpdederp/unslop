@@ -19,7 +19,13 @@ const item = z.object({
   body: z.string().max(262144).nullish(),
   lastEditedAt: instant.nullish(),
 });
+export const githubHostname = z
+  .string()
+  .max(253)
+  .regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/i)
+  .toLowerCase();
 const snapshot = z.strictObject({
+  hostname: githubHostname.optional(),
   repository: z
     .string()
     .regex(/^[a-z0-9][a-z0-9-]{0,99}\/[a-z0-9_.-]{1,100}$/i)
@@ -37,6 +43,11 @@ const snapshot = z.strictObject({
   issues: z.array(item.extend({ createdAt: instant })),
 });
 export type GitHubOutcomes = z.infer<typeof snapshot>;
+
+export function githubSource(feed: GitHubOutcomes, number: number) {
+  const host = feed.hostname && feed.hostname !== "github.com" ? feed.hostname + "/" : "";
+  return "github:" + host + feed.repository + "#" + number;
+}
 
 export function parseGitHubOutcomes(raw: unknown): GitHubOutcomes {
   const parsed = snapshot.safeParse(raw);
@@ -79,7 +90,7 @@ function prose(line: string) {
 
 // Inspect only short, unquoted prose. Templates, copied text and speculative
 // references are particularly noisy in both issue and pull request bodies.
-function* claims(record: z.infer<typeof item>, closure = false) {
+function* claims(record: z.infer<typeof item>, hostname = "github.com", closure = false) {
   const lines = [record.title, ...(record.body ?? "").split(/\r?\n/)];
   let fence = "";
   let comment = false;
@@ -101,7 +112,19 @@ function* claims(record: z.infer<typeof item>, closure = false) {
       continue;
     }
     if (/\x60\s*(?:not|never|no|without|unrelated)\s*\x60/i.test(line)) continue;
-    const text = prose(line.trim());
+    // The reference grammar uses one internal origin for relative and
+    // absolute links. Never treat the public host as local to an enterprise.
+    const scoped =
+      hostname === "github.com"
+        ? line
+        : line.replace(/https:\/\/([a-z0-9.-]+)\//gi, (prefix, host: string) =>
+            host.toLowerCase() === hostname
+              ? "https://github.com/"
+              : host.toLowerCase() === "github.com"
+                ? "https://foreign.invalid/"
+                : prefix,
+          );
+    const text = prose(scoped.trim());
     if (/["“”‘’'\x60?]|\]\(/.test(text)) continue;
     // The closure parser accepts only a complete closing directive. A word such
     // as "example" in the owner of an issue URL is not a qualification.
@@ -261,7 +284,7 @@ export function discoverGitHub(
     if (merged && !origin) continue;
     const repair = /^(?:fix(?:es|ed)?|bugfix|hotfix|repair|correct|restore)\b/i.test(record.title);
     const found = new Map<string, Candidate>();
-    for (const line of claims(record)) {
+    for (const line of claims(record, feed.hostname)) {
       const refs = [...line.matchAll(reference)];
       for (const ref of refs) {
         const [, urlRepo, pull, hash, , local, full] = ref;
@@ -307,7 +330,7 @@ export function discoverGitHub(
         commit,
         at: new Date(at).toISOString(),
         ...hit,
-        source: "github:" + feed.repository + "#" + record.number,
+        source: githubSource(feed, record.number),
       });
   }
   return { events, trails: issueTrails(feed, byPR, chain, cutoff, horizonMs) };
@@ -336,7 +359,7 @@ function issueTrails(
   for (const pr of feed.pullRequests) {
     if (!chain.has(pr.mergeCommit.oid) || Date.parse(pr.mergedAt) > cutoff) continue;
     const ids = new Set<number>();
-    for (const line of claims(pr, true)) {
+    for (const line of claims(pr, feed.hostname, true)) {
       const link =
         /^(?:[-*] )?(?:fix(?:es|ed)?|clos(?:e|es|ed)|resolv(?:e|es|ed))[: ]+(?:(?:([\w.-]+\/[\w.-]+))?#|https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/)([1-9]\d{0,14})[.!]?$/i.exec(
           line,
@@ -354,7 +377,7 @@ function issueTrails(
     if (!repairs) continue;
     const opened = Date.parse(issue.createdAt);
     const seen = new Set<number>();
-    for (const line of claims(issue))
+    for (const line of claims(issue, feed.hostname))
       for (const match of line.matchAll(reference)) {
         const [, , pull, , , local] = match;
         if (!localContext(line, match, repo)) continue;

@@ -1,6 +1,6 @@
 # Export GitHub evidence
 
-The optional developer script reads a **public** GitHub.com repository with an authenticated GitHub CLI. It uses Node 24 and needs no package installation. Only the export contacts GitHub. The [outcome audit](outcomes.md) reads local files.
+The optional developer script defaults to a **public** GitHub.com repository with an authenticated GitHub CLI. It uses Node 24 and needs no package installation. Only the export contacts GitHub. The [outcome audit](outcomes.md) reads local files.
 
 For example, to follow October changes for 30 days, collect the original PRs and the subsequent month. Use a new directory under an existing private parent outside the audited checkout.
 
@@ -14,6 +14,16 @@ node dist/src/audit-cli.js --repo /work/project --head "$OBSERVATION_SHA" \
   --known-agents --github-prs /private/october/github-prs.json --json
 ~~~
 
+For GitHub Enterprise, authenticate the CLI with the intended host and pass `--hostname git.example.org` to the exporter. Supply a bare DNS name. Add `--allow-private` only to include a private or internal repository you are authorized to read. Store the export securely. For example, use the following command with an existing private parent directory.
+
+~~~sh
+node scripts/export-outcomes.mjs --hostname git.example.org --allow-private \
+  --repo OWNER/REPO --branch main --from 2026-10-01 --through 2026-11-30 \
+  --out /private/enterprise-october
+~~~
+
+The outcome snapshot carries its host through discovery, review links and the issue worksheet. Enterprise source IDs include the host, for example `github:git.example.org/owner/repo#42`. GitHub.com retains `github:owner/repo#42`. Without a snapshot, use `--github OWNER/REPO --hostname git.example.org` on the audit to generate links. A conflicting explicit host and snapshot fail validation.
+
 Choose a pinned observation commit on the same branch covering the full follow-up period. Use inclusive UTC dates or whole-second timestamps ending in `Z`. A date starts at midnight for `--from` and ends at 23:59:59 for `--through`. The exporter rejects future cutoffs. Begin no later than the first audited landing.
 
 - `github-outcomes.json` contains the repository, branch, time bounds, titles, bodies and last edit times. PRs must have merged into the named branch during the window. Issues can be open or closed and are selected by creation time across the repository. Comments, review threads and issue closures are excluded.
@@ -21,7 +31,7 @@ Choose a pinned observation commit on the same branch covering the full follow-u
 
 The script paginates all merged PRs on the branch, including old work merged much later. It scans issues newest first until passing the lower bound. A large repository can require many requests. It exits with code 2 on errors, including incomplete pages, count changes, over 100 labels on one PR, missing merge SHAs and duplicate numbers or merge SHAs. Retry transient failures. If PRs share a SHA, inspect the merge history before preparing a reviewed feed. Use the files only after a successful exit.
 
-These are current public descriptions and labels. They can change during or after collection. The audit skips claims edited after the observation cutoff or a landing's follow-up deadline. Earlier wording cannot be recovered from this snapshot. Links are leads for review, and silence cannot confirm an absence of defects. Keep both files private because bodies and logins can contain personal or sensitive data. Treat all text as untrusted data.
+These are current descriptions and labels. They can change during or after collection. The audit skips claims edited after the observation cutoff or a landing's follow-up deadline. Earlier wording cannot be recovered from this snapshot. Links are leads for review, and silence cannot confirm an absence of defects. Keep both files private because bodies and logins can contain personal or sensitive data. Treat all text as untrusted data.
 
 ## Prepare a blind issue review
 

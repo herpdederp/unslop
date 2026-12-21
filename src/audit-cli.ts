@@ -3,15 +3,25 @@ import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { LineError, requireThat } from "./core.js";
 import { countsText } from "./analysis/counts.js";
-import { auditInstant, auditWindow, history, iso, revisionWindow } from "./audit/history.js";
+import {
+  auditInstant,
+  auditWindow,
+  commitTime,
+  history,
+  iso,
+  resolveHead,
+  revisionWindow,
+} from "./audit/history.js";
 import { weeklyReview, reviewText, reviewScope } from "./audit/review.js";
 import { loadProfile } from "./evidence/profile.js";
 import { coverageReport, type CoverageReport } from "./audit/coverage.js";
 import { confidence, parseAttribution } from "./audit/attribution.js";
 import type { FactoryReport } from "./audit/factories.js";
-import { audit, type AuditReport } from "./audit/report.js";
+import { audit, type AuditReport, type AuditProgress } from "./audit/report.js";
+import { auditCache } from "./audit/cache.js";
 import { htmlReport } from "./audit/html.js";
 import { outcomeOptions, type OutcomeReport } from "./audit/outcomes.js";
+import { githubHostname } from "./audit/github-outcomes.js";
 
 const usage = [
   "unslop audit [--repo DIR] [--head REV] [--since 2d | --from DATE] [--to DATE]",
@@ -19,10 +29,14 @@ const usage = [
   "             [--exclude-commit SHA ...] [--exclude-path GLOB ...] (review only, both periods)",
   "             [--protect GLOB ...] [--unprotect GLOB ...] [--json | --html [--github OWNER/REPO] | --all]",
   "             [--factories] [--known-agents] [--factory-map FILE] [--compare-from DATE] [--fail-on-open]",
-  "             [--github-prs FILE] [--ci-records FILE] [--attribution-only]",
+  "             [--github-prs FILE] [--ci-records FILE] [--attribution-only] [--hostname HOST]",
   "             [--outcomes FILE] [--git-outcomes] [--github-outcomes FILE] [--follow-up-days 30]",
-  "Reads committed first-parent history only. Defaults to HEAD and the last 48 hours.",
+  "             [--cache DIR] [--progress | --no-progress]",
+  "Use a trusted directory outside the repository for --cache. Progress goes to stderr.",
+  "Audits first-parent landings. Attribution can read merged branch trailers. Defaults to HEAD and the last 48 hours.",
   "Use --after for an exclusive first-parent base instead of dates. --review defaults to 7d.",
+  "A duration with explicit --head ends at that commit's time unless --to is supplied.",
+  "--top limits ranked commits and contextual text. JSON and HTML keep the full contextual list.",
   "--net-loss-only ranks only complete commits with a net decrease in tests.",
   "Review compares the preceding time span or commit count. --previous-after pins its base.",
   "Use full 40-character SHAs and quoted repository-relative globs for review exclusions.",
@@ -179,26 +193,52 @@ function outcomeText(report: OutcomeReport, all: boolean) {
       ". The shift scan can miss changes below 5 percentage points.",
   ];
   const ratio = (x: number | null) => (x === null ? "n/a" : x.toFixed(2));
+  const score = (x: number | null) => (x === null ? "n/a" : x.toFixed(5));
   for (const group of [{ ...overall, id: "All landings", scope: "" }, ...report.groups]) {
     lines.push("", group.scope ? group.id + " · " + group.scope : group.id);
+    const size = group.sizeBaseline;
+    lines.push(
+      `  Size baseline · ${size.measured} measured · ${size.unmeasured} unknown · ${size.training} training · ${size.heldOut} held out`,
+    );
+    if (size.byValidation.length)
+      lines.push("  CI validation · " + size.byValidation.map((v) => v.result + " " + v.total).join(" · "));
     if (group.medianDaysToDefect !== null)
       lines.push("  Median time to first documented defect · " + ratio(group.medianDaysToDefect) + " days");
     for (const e of report.endpoints) {
       const trend = group.adjustment.rates[e.id]!;
+      const benchmark = size.outcomes[e.id]!;
       const percent = (v: number | null) => (v === null ? "n/a" : (100 * v).toFixed(2) + "%");
       lines.push(
         `  ${e.label} · ${group.baseline.counts[e.id]! + group.recent.counts[e.id]!}/${group.total}` +
           ` · ${percent(trend.rawBaseline)} → ${percent(trend.rawRecent)}` +
           ` · similar work ${percent(trend.baseline)} → ${percent(trend.recent)}`,
       );
+      if (all || e.id === "defect" || e.id === "reported") {
+        lines.push(
+          "    Size-only Brier score " +
+            score(benchmark.sizeBrier) +
+            " · Positive lift means lower prediction error",
+        );
+        if (all)
+          for (const band of size.bands)
+            lines.push("      " + band.band + " changed lines · " + rate(band.counts[e.id]!, band.total));
+      }
       for (const p of group.comparisons[e.id]!) {
         if (!all && p.metric !== "blocked") continue;
         const label = metrics.find((m) => m.id === p.metric)!.label;
+        const bySize = benchmark.signals[p.metric]!;
         const interval = p.interval95
           ? " (95% " + ratio(p.interval95.low) + "–" + ratio(p.interval95.high) + ")"
           : "";
         lines.push(
           `    ${label} · ${rate(p.flagged.positive, p.flagged.total)} vs ${rate(p.unflagged.positive, p.unflagged.total)} · RR ${ratio(p.relativeRisk)}${interval} · matched RR ${ratio(p.adjusted.relativeRisk)}` +
+            " · size RR " +
+            ratio(bySize.sizeAdjusted.relativeRisk) +
+            (bySize.validationAdjusted
+              ? " · size and CI RR " + ratio(bySize.validationAdjusted.relativeRisk)
+              : "") +
+            " · Brier lift " +
+            score(bySize.lift) +
             (p.complete ? ` · precision ${ratio(p.precision)} · recall ${ratio(p.recall)}` : ""),
         );
       }
@@ -250,6 +290,20 @@ function readable(report: AuditReport, all: boolean) {
       " unknown",
   ];
   lines.push("Profile " + report.profileDigest + " · Rules " + report.ruleset);
+  if (s.byKind.ratchet) {
+    const r = s.ratchets;
+    lines.push(
+      "Baselines · " +
+        r.tightened +
+        " tightened · " +
+        r.loosened +
+        " loosened · " +
+        r.unchanged +
+        " unchanged · " +
+        r.added +
+        " added",
+    );
+  }
   if (report.after) lines.push("Exclusive base " + report.after + " → inclusive head " + report.head);
   if (report.review) lines.push(...reviewText(report.review));
   if (s.skipped) lines.push("Partial coverage. See --json or --html for omitted paths.");
@@ -360,6 +414,24 @@ function readable(report: AuditReport, all: boolean) {
     .map((line) => line.replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, " "))
     .join("\n");
 }
+function progress(label: string, enabled: boolean, showCache: boolean): AuditProgress | undefined {
+  if (!enabled) return;
+  const start = Date.now();
+  let last = 0;
+  return (stage, done, total, cached) => {
+    const now = Date.now();
+    if (stage === "evidence" && done && done < total && now - last < 2000) return;
+    last = now;
+    const detail =
+      stage === "evidence"
+        ? " · " + done + "/" + total + " landings" + (showCache ? " · " + cached + " cached" : "")
+        : "";
+    console.error(
+      "[unslop] " + label + " · " + stage + detail + " · " + Math.floor((now - start) / 1000) + "s",
+    );
+  };
+}
+
 export function auditMain(args: string[]) {
   const string = { type: "string" } as const,
     flag = { type: "boolean" } as const;
@@ -388,6 +460,9 @@ export function auditMain(args: string[]) {
         "github-prs": string,
         "ci-records": string,
         "attribution-only": flag,
+        cache: string,
+        progress: flag,
+        "no-progress": flag,
         outcomes: string,
         "git-outcomes": flag,
         "github-outcomes": string,
@@ -396,12 +471,15 @@ export function auditMain(args: string[]) {
         json: flag,
         html: flag,
         github: string,
+        hostname: string,
         all: flag,
         help: flag,
         "fail-on-open": flag,
       },
     });
     if (v.help) return console.log(usage);
+    requireThat(!(v.progress && v["no-progress"]), "choose-one-progress-mode");
+    const showProgress = !!v.progress || (!!process.stderr.isTTY && !v["no-progress"]);
     requireThat([v.json, v.html, v.all].filter(Boolean).length <= 1, "choose-one-audit-format");
     requireThat(
       v.github === undefined ||
@@ -428,10 +506,14 @@ export function auditMain(args: string[]) {
     );
     const repo = resolve(v.repo ?? ".");
     const range = v.after === undefined ? undefined : revisionWindow(repo, v.head ?? "HEAD", v.after);
+    const pinned = !range && v.head !== undefined && v.to === undefined && v.from === undefined;
+    const head = range?.tip ?? (pinned ? resolveHead(repo, v.head!) : (v.head ?? "HEAD"));
     const window =
       range?.window ??
-      auditWindow({ ...v, since: v.since ?? (v.review && v.from === undefined ? "7d" : undefined) });
-    const head = range?.tip ?? v.head ?? "HEAD";
+      auditWindow(
+        { ...v, since: v.since ?? (v.review && v.from === undefined ? "7d" : undefined) },
+        pinned ? commitTime(repo, head) * 1000 : undefined,
+      );
     const map = v["factory-map"];
     const split = v["compare-from"] === undefined ? undefined : auditInstant(v["compare-from"]);
     requireThat(
@@ -440,11 +522,21 @@ export function auditMain(args: string[]) {
     );
     const input = (path?: string): unknown =>
       path === undefined ? undefined : JSON.parse(readFileSync(path, "utf8"));
-    const attribution = parseAttribution(map === undefined ? {} : input(map), {
-      github: input(v["github-prs"]),
-      ci: input(v["ci-records"]),
-      knownAgents: v["known-agents"],
-    });
+    const profile = loadProfile(
+      repo,
+      v["attribution-only"] ? undefined : v.profile,
+      v.protect,
+      v.unprotect,
+    );
+    const attribution = parseAttribution(
+      map === undefined ? {} : input(map),
+      {
+        github: input(v["github-prs"]),
+        ci: input(v["ci-records"]),
+        knownAgents: v["known-agents"],
+      },
+      profile.policyCleanup.labels,
+    );
     const outcomes =
       v.outcomes !== undefined ||
       v["git-outcomes"] ||
@@ -462,6 +554,15 @@ export function auditMain(args: string[]) {
       "github-outcome-repository-mismatch",
     );
     const github = v.github ?? outcomes?.github?.repository;
+    const hostname = v.hostname?.toLowerCase() ?? outcomes?.github?.hostname;
+    requireThat(
+      hostname === undefined || (github && githubHostname.safeParse(hostname).success),
+      "invalid-github-hostname",
+    );
+    requireThat(
+      !outcomes?.github || !hostname || hostname === (outcomes.github.hostname ?? "github.com"),
+      "github-outcome-hostname-mismatch",
+    );
     if (v["attribution-only"]) {
       requireThat(
         !v.html &&
@@ -469,11 +570,14 @@ export function auditMain(args: string[]) {
           !v.protect &&
           !v.unprotect &&
           v.profile === undefined &&
+          v.cache === undefined &&
           !v.review &&
           !outcomes,
         "attribution-only-skips-evidence",
       );
+      if (showProgress) console.error("[unslop] Attribution · history");
       const { tip, rows, shallowBoundary } = history(repo, head, window, attribution, "attribution");
+      if (showProgress) console.error("[unslop] Attribution · " + rows.length + " landings");
       const report = coverageReport(
         rows,
         window,
@@ -488,10 +592,11 @@ export function auditMain(args: string[]) {
         from: iso(window.from),
         to: iso(window.to),
         ...report,
-        landings: rows.map(({ commit, committedAt, factory }) => ({
+        landings: rows.map(({ commit, committedAt, factory, validation }) => ({
           commit,
           committedAt,
           factory,
+          ...(validation && { validation }),
           factoryConfidence: confidence(factory!),
         })),
       };
@@ -533,8 +638,12 @@ export function auditMain(args: string[]) {
       v["ci-records"] !== undefined
         ? { attribution, split, outcomes }
         : undefined;
-    const { protect, unprotect } = loadProfile(repo, v.profile, v.protect, v.unprotect);
-    const report: AuditReport = audit(repo, head, window, protect, factories, { scope, unprotect });
+    const cache = v.cache === undefined ? undefined : auditCache(repo, v.cache);
+    const options = { scope, ...profile, cache };
+    const report: AuditReport = audit(repo, head, window, profile.protect, factories, {
+      ...options,
+      progress: progress("Current", showProgress, !!cache),
+    });
     if (v.review)
       report.review = weeklyReview(
         report,
@@ -544,13 +653,23 @@ export function auditMain(args: string[]) {
           scope,
           top: Number(v.top ?? 10),
           github,
+          hostname,
           previousAfter: v["previous-after"],
           netLossOnly: v["net-loss-only"],
         },
-        (tip, range) => audit(repo, tip, range, protect, undefined, { scope, unprotect }),
+        (tip, range) =>
+          audit(repo, tip, range, profile.protect, undefined, {
+            ...options,
+            progress: progress("Previous", showProgress, !!cache),
+          }),
       );
+    if (showProgress) console.error("[unslop] Writing report");
     console.log(
-      v.json ? JSON.stringify(report) : v.html ? htmlReport(report, github) : readable(report, !!v.all),
+      v.json
+        ? JSON.stringify(report)
+        : v.html
+          ? htmlReport(report, github, hostname)
+          : readable(report, !!v.all),
     );
     if (v["fail-on-open"] && report.summary.blocking.outstanding) process.exitCode = 1;
   } catch (error) {

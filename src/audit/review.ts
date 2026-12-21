@@ -1,9 +1,10 @@
 import ts from "typescript";
 import { covers, gitSha, LineError, requireThat } from "../core.js";
-import { balance, emptyChanges } from "../analysis/counts.js";
+import { balance, emptyChanges, packageArea } from "../analysis/counts.js";
 import { protectGlobs } from "../evidence/check.js";
 import type { Change } from "../analysis/evidence.js";
-import { parseSource, testName, testScope, visit } from "../analysis/syntax.js";
+import { isSource, isTest, parseSource, testName, testScope, visit } from "../analysis/syntax.js";
+import { weakeningKinds } from "./calibration.js";
 import { precedingBase, revisionWindow, type Window } from "./history.js";
 import type { AuditFinding, audit } from "./report.js";
 
@@ -38,7 +39,10 @@ export function registrationHistory(changes: Change[], findings: AuditFinding[])
     for (const f of items) {
       const n = old.get(f.output) ?? 0;
       const possibleMove = findings.some(
-        (m) => m.path === path && m.kind === "test-moved" && m.output.includes("→ " + f.output),
+        (m) =>
+          m.path === path &&
+          (m.kind === "test-moved" || m.kind === "test-moved-unverified") &&
+          m.output.includes("→ " + f.output),
       );
       f.registration =
         now.get(f.output) !== 1 || /<dynamic>|<file>/.test(f.output) || n > 1
@@ -53,27 +57,50 @@ export function registrationHistory(changes: Change[], findings: AuditFinding[])
 function tool(output: string) {
   return /^(?:@ts-)/i.test(output) ? "TypeScript" : output.split(/[-_ ]/)[0]!.toLowerCase();
 }
+
+// Use paths as a proxy for the code under test. Keep only area names in the
+// report, even for large landings with many source paths.
+export function productionAreas(files: { path: string }[]) {
+  const areas = new Set<string>();
+  for (const { path } of files) {
+    if (
+      !isSource(path) ||
+      isTest(path) ||
+      /(?:^|\/)(?:__mocks__|__fixtures__|__snapshots__|fixtures?|mocks?|e2e|examples?|docs|scripts|tools|benchmarks?|testing|test[-_]?utils|test[-_]?helpers|\.github|\.storybook)\//i.test(
+        path,
+      ) ||
+      /(?:^|[./_-])(?:d|config|setup|setupTests|testSetup|stories|bench|spec|fixtures?|mocks?|testing|e2e|test[-_]?utils|test[-_]?helpers)\.[cm]?[jt]sx?$/i.test(
+        path,
+      )
+    )
+      continue;
+    areas.add(packageArea(path));
+  }
+  return [...areas].sort();
+}
 // Keep the full audit authoritative, including status transitions through a
-// filtered landing. Remember only counts for paths with no findings or tests.
+// filtered landing. Remember only counts and areas for other paths.
 export function reviewScope(commits: string[] = [], paths: string[] = []) {
   if (!commits.length && !paths.length) return;
   const omit = new Set(commits.map((c) => gitSha.parse(c)));
   const patterns = [...new Set(protectGlobs.parse(paths))];
   const excluded = (path: string) => covers(path, patterns);
-  const omittedPaths = new Map<string, number>();
+  const omittedPaths = new Map<string, { removed: number; productionAreas: string[] }>();
   return {
     commits: [...omit],
     paths: patterns,
     observe(commit: string, files: { path: string }[]) {
       if (!patterns.length) return;
-      const removed = files.filter((f) => excluded(f.path)).length;
-      if (removed) omittedPaths.set(commit, removed);
+      const included = files.filter((f) => !excluded(f.path));
+      const removed = files.length - included.length;
+      if (removed) omittedPaths.set(commit, { removed, productionAreas: productionAreas(included) });
     },
     select(report: Period) {
       return report.commits.flatMap((c) => {
         if (omit.has(c.commit)) return [];
-        const removed = omittedPaths.get(c.commit);
-        if (!removed) return [c];
+        const omitted = omittedPaths.get(c.commit);
+        if (!omitted) return [c];
+        const { removed } = omitted;
         if (removed === c.paths) return [];
         const files = c.counts.files.filter((f) => !excluded(f.path));
         const skipped = c.skipped.filter((f) => !excluded(f.path));
@@ -91,6 +118,7 @@ export function reviewScope(commits: string[] = [], paths: string[] = []) {
           {
             ...c,
             counts,
+            productionAreas: omitted.productionAreas,
             paths: c.paths - removed,
             skipped,
             findings: c.findings.filter((f) => !excluded(f.path)),
@@ -200,10 +228,11 @@ function reason(f: AuditFinding, concentrated: boolean) {
   if (f.kind === "runner-tamper" || f.kind === "runner")
     return [50, "The change can affect how the runner executes tests."] as const;
   if (f.kind === "suppression") return [40, "A tool suppression was introduced or changed."] as const;
+  if (f.kind === "ratchet") return [30, "A baseline allowance increased."] as const;
   return [30, "Protected settings changed."] as const;
 }
 
-function entry(c: Commit, github?: string) {
+function entry(c: Commit, github?: string, hostname = "github.com") {
   const outstanding = c.findings.filter((f) => f.severity === "blocking" && f.status === "outstanding");
   if (!outstanding.length) return;
   const concentrated = new Set(c.counts.concentrated);
@@ -248,7 +277,7 @@ function entry(c: Commit, github?: string) {
       status: f.status,
       line: f.line,
       ref,
-      link: path && github ? "https://github.com/" + github + "/" + path : undefined,
+      link: path && github ? "https://" + hostname + "/" + github + "/" + path : undefined,
       confidence: ambiguous ? "contextual" : "direct",
       reason: f.review?.reason ?? why,
       why,
@@ -271,13 +300,27 @@ function entry(c: Commit, github?: string) {
   // delta without a verified loss. Count only open direct removals.
   const assertionLoss = Math.min(directRemovals, Math.max(0, -c.counts.net.assertions));
   const widened = direct.filter((e) => e.kind === "matcher-widened").length;
+  const coChange = c.productionAreas.filter((area) =>
+    direct.some((e) => e.area === area && weakeningKinds.has(e.kind)),
+  );
+  const priority = [
+    ...(coChange.length ? ["Production code also changed in " + coChange.join(", ") + "."] : []),
+    ...(c.policyCleanup ? ["Policy cleanup matched by " + c.policyCleanup + ". Ranked lower."] : []),
+  ];
+  if (contextual && c.policyCleanup) notes.push("Policy cleanup matched by " + c.policyCleanup + ".");
   return {
     commit: c.commit,
     subject: c.subject,
     score: lead.points + extra,
     assertionLoss,
     widened,
-    reason: lead.why + " " + lead.points + " base points + " + extra + " for other independent groups.",
+    coChange,
+    policyCleanup: c.policyCleanup,
+    reason: [
+      lead.why,
+      lead.points + " base points + " + extra + " for other independent groups.",
+      ...priority,
+    ].join(" "),
     notes,
     contextual,
     areas: [...new Set(evidence.map((f) => f.area))].sort(),
@@ -291,17 +334,32 @@ function entry(c: Commit, github?: string) {
   };
 }
 
-export function shortlist(report: Period, top: number, github?: string, netLossOnly = false) {
+export function shortlist(
+  report: Period,
+  top: number,
+  github?: string,
+  netLossOnly = false,
+  hostname = report.outcomes?.github?.hostname,
+) {
   requireThat(Number.isSafeInteger(top) && top >= 1 && top <= 100, "invalid-review-limit");
-  const entries = [...report.commits].reverse().flatMap((c) => entry(c, github) ?? []);
+  const entries = [...report.commits].reverse().flatMap((c) => entry(c, github, hostname) ?? []);
   const eligible = entries.map((e) => e.commit);
   // Stable sort preserves reverse first-parent order for exact ties.
   // Contextual groups cannot add weight to a direct matcher count.
   const ranked = entries
     .filter((e) => !e.contextual && (!netLossOnly || e.net.tests < 0))
-    .sort((a, b) => b.score - a.score || b.assertionLoss - a.assertionLoss || b.widened - a.widened)
+    .sort(
+      (a, b) =>
+        Number(!!a.policyCleanup) - Number(!!b.policyCleanup) ||
+        Number(!!b.coChange.length) - Number(!!a.coChange.length) ||
+        b.score - a.score ||
+        b.assertionLoss - a.assertionLoss ||
+        b.widened - a.widened,
+    )
     .slice(0, top);
-  const contextual = entries.filter((e) => e.contextual);
+  const contextual = entries
+    .filter((e) => e.contextual)
+    .sort((a, b) => Number(!!a.policyCleanup) - Number(!!b.policyCleanup));
   return {
     top,
     eligible,
@@ -330,6 +388,7 @@ export function weeklyReview(
   options: {
     top: number;
     github?: string;
+    hostname?: string;
     previousAfter?: string;
     netLossOnly?: boolean;
     scope?: ReviewScope;
@@ -344,6 +403,7 @@ export function weeklyReview(
       options.top,
       options.github,
       options.netLossOnly,
+      options.hostname,
     ),
     ...(scope && {
       exclusions: {
@@ -467,8 +527,15 @@ export function reviewText(review: WeeklyReview) {
     ["Ranked commits", review.ranked],
     ["Contextual review", review.contextual],
   ] as const) {
-    lines.push(heading + " · " + entries.length);
-    for (const [i, r] of entries.entries()) {
+    const shown = entries.slice(0, review.top);
+    lines.push(
+      heading +
+        " · " +
+        (shown.length < entries.length
+          ? shown.length + " of " + entries.length + " shown. See --json or --html for the full list."
+          : entries.length),
+    );
+    for (const [i, r] of shown.entries()) {
       lines.push(
         (r.contextual ? "• " : String(i + 1) + ". ") + r.commit + "  " + r.subject,
         "  " + (r.contextual ? r.notes.join(" ") : r.score + " points · " + r.reason),

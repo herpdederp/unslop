@@ -59,8 +59,8 @@ export function importIdentity(id: ts.Identifier, decl = lexicalBinding(id)) {
 // An extracted fixture is still the same input if its declaration and the
 // values it closes over agree. Compare references by binding, never by
 // evaluating an initializer or following imports outside the changed files.
-type Value = ts.VariableDeclaration | ts.FunctionDeclaration;
-type Fixture = { value: Value; name: ts.Identifier };
+type Value = ts.VariableDeclaration | ts.FunctionDeclaration | ts.ClassDeclaration;
+type Fixture = { value: Value; name: ts.Identifier; issue?: string };
 function moduleVariable(node: ts.Node, flag: ts.NodeFlags): node is ts.VariableDeclaration {
   return (
     ts.isVariableDeclaration(node) &&
@@ -72,6 +72,26 @@ function moduleVariable(node: ts.Node, flag: ts.NodeFlags): node is ts.VariableD
 }
 function localValue(node: ts.Node): node is Value {
   if (ts.isFunctionDeclaration(node)) return !!node.body && ts.isSourceFile(node.parent);
+  // A plain class does not execute its methods on import. Computed names,
+  // decorators, base expressions and static initialization can run code.
+  if (ts.isClassDeclaration(node))
+    return (
+      ts.isSourceFile(node.parent) &&
+      !node.heritageClauses &&
+      !ts.getDecorators(node)?.length &&
+      node.members.every(
+        (member) =>
+          !ts.isClassStaticBlockDeclaration(member) &&
+          !(member.name && ts.isComputedPropertyName(member.name)) &&
+          !(
+            ts.isPropertyDeclaration(member) &&
+            member.initializer &&
+            has(member, ts.SyntaxKind.StaticKeyword)
+          ) &&
+          !(ts.canHaveDecorators(member) && ts.getDecorators(member)?.length) &&
+          !(ts.isFunctionLike(member) && member.parameters.some((p) => ts.getDecorators(p)?.length)),
+      )
+    );
   return moduleVariable(node, ts.NodeFlags.Const) && ts.isIdentifier(node.name) && !!node.initializer;
 }
 
@@ -118,28 +138,73 @@ function writtenOutsideHooks(decl: ts.VariableDeclaration) {
   return written.has(decl);
 }
 
-function hookState(node: ts.Node): node is ts.VariableDeclaration {
+function mutableSlot(node: ts.Node): node is ts.VariableDeclaration {
   return (
-    moduleVariable(node, ts.NodeFlags.Let) &&
-    ts.isIdentifier(node.name) &&
-    (!node.initializer || passive(node.initializer)) &&
-    !writtenOutsideHooks(node)
+    ts.isVariableDeclaration(node) &&
+    ts.isVariableDeclarationList(node.parent) &&
+    ts.isVariableStatement(node.parent.parent) &&
+    ts.isSourceFile(node.parent.parent.parent) &&
+    !(node.parent.flags & (ts.NodeFlags.Const | ts.NodeFlags.Using)) &&
+    ts.isIdentifier(node.name)
   );
 }
 
+function hookState(node: ts.Node): node is ts.VariableDeclaration {
+  return mutableSlot(node) && !writtenOutsideHooks(node);
+}
+
+// A module can contain independent fixtures. Propagate an untracked write
+// through its readers to the registrations, startup actions and exports that
+// depend on it. An uncalled function alone cannot invalidate another fixture.
+function stateIssues(source: ts.SourceFile, unsafe: Map<ts.Node, string>, values: Map<string, Fixture>) {
+  if (!unsafe.size) return;
+  const readers = new Map<ts.Node, Set<ts.Node>>();
+  function add(value: ts.Node, reader: ts.Node) {
+    let targets = readers.get(value);
+    if (!targets) readers.set(value, (targets = new Set()));
+    targets.add(reader);
+  }
+  function link(node: ts.Node, reader: ts.Node) {
+    visit(node, (n) => {
+      if (!reference(n)) return;
+      const binding = lexicalBinding(n);
+      if (binding) add(ts.isBindingElement(binding) ? binding.parent.parent : binding, reader);
+    });
+  }
+  for (const stmt of source.statements) {
+    if (ts.isFunctionDeclaration(stmt) || ts.isClassDeclaration(stmt)) link(stmt, stmt);
+    else if (ts.isVariableStatement(stmt)) {
+      for (const d of stmt.declarationList.declarations) {
+        if (!d.initializer) continue;
+        link(d.initializer, d);
+        if (!passive(d.initializer)) add(d, source);
+      }
+    } else if (ts.isExpressionStatement(stmt)) link(stmt, source);
+  }
+  // The iterator also visits newly reached declarations. Cycles are bounded
+  // by the number of declarations, independent of their order in the file.
+  for (const [node, issue] of unsafe)
+    for (const reader of readers.get(node) ?? []) if (!unsafe.has(reader)) unsafe.set(reader, issue);
+  for (const item of values.values()) {
+    const issue = unsafe.get(item.value);
+    if (issue) item.issue = issue;
+  }
+  return unsafe.get(source);
+}
+
+function literalFields(name: ts.BindingName, init: ts.Expression) {
+  return ts.isObjectBindingPattern(name)
+    ? ts.isObjectLiteralExpression(init) &&
+        init.properties.every((p) => ts.isPropertyAssignment(p) && !ts.isComputedPropertyName(p.name))
+    : ts.isArrayLiteralExpression(init) && !init.elements.some(ts.isSpreadElement);
+}
+
 function fixtureFields(decl: ts.VariableDeclaration) {
-  const init = decl.initializer;
-  if (!ts.isObjectBindingPattern(decl.name) || !moduleVariable(decl, ts.NodeFlags.Const) || !init) return;
-  const hoisted =
-    ts.isCallExpression(init) &&
-    ts.isPropertyAccessExpression(init.expression) &&
-    init.expression.name.text === "hoisted" &&
-    ts.isIdentifier(init.expression.expression) &&
-    /^(?:rstest|rs|vi)$/.test(frameworkName(init.expression.expression));
-  if (!hoisted && !comparableFactory(init)) return;
+  if (ts.isIdentifier(decl.name) || !moduleVariable(decl, ts.NodeFlags.Const) || !decl.initializer) return;
   const fields: ts.Identifier[] = [];
   for (const part of decl.name.elements) {
     if (
+      ts.isOmittedExpression(part) ||
       !ts.isIdentifier(part.name) ||
       part.initializer ||
       part.dotDotDotToken ||
@@ -176,7 +241,9 @@ function valueKey(decl: Value, depth = 0): string {
   valueKeys.set(decl, opaque);
   const syntax = boundKey(decl, depth);
   // VariableDeclaration does not include the enclosing let/const keyword.
-  const key = ts.isVariableDeclaration(decl) && hookState(decl) ? digest(["let", syntax]) : syntax;
+  const key = mutableSlot(decl)
+    ? digest([decl.parent.flags & ts.NodeFlags.Let ? "let" : "var", syntax])
+    : syntax;
   valueKeys.set(decl, key);
   return key;
 }
@@ -185,7 +252,7 @@ function boundKey(node: ts.Node, depth = 0) {
   const bindings = new Map<ts.Node, ts.Node | null>();
   let directory = false,
     file = false;
-  if (ts.isFunctionDeclaration(node)) {
+  if (ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node)) {
     for (const m of node.modifiers ?? []) if (m.kind === ts.SyntaxKind.ExportKeyword) bindings.set(m, null);
   }
   visit(node, (n) => {
@@ -312,12 +379,42 @@ export function initializedMock(decl: ts.VariableDeclaration) {
 
 function installerBody(decl: Value) {
   if (ts.isFunctionDeclaration(decl)) return decl;
+  if (ts.isClassDeclaration(decl)) return;
   const fn = decl.initializer;
   if (fn && (ts.isArrowFunction(fn) || ts.isFunctionExpression(fn))) return fn;
   return;
 }
 
-export type FixtureInitializer = { position: number; key: string; issue: string };
+export type FixtureInitializer = {
+  position: number;
+  key: string;
+  issue: string;
+  opaque?: boolean;
+  inlineImport?: boolean;
+};
+function externalSetup(stmt: ts.ImportDeclaration | ts.ExportDeclaration, base: string, position: number) {
+  const declaration = ts.isImportDeclaration(stmt) ? stmt.importClause : stmt.exportClause;
+  const kind = ts.isExportDeclaration(stmt)
+    ? "re-export"
+    : declaration
+      ? "setup module"
+      : "side-effect import";
+  return {
+    position,
+    key: digest([
+      "external setup",
+      kind,
+      !!stmt.moduleSpecifier &&
+        ts.isStringLiteral(stmt.moduleSpecifier) &&
+        relative(stmt.moduleSpecifier.text),
+      base,
+      declaration && syntaxKey(declaration),
+      stmt.attributes && syntaxKey(stmt.attributes),
+    ]),
+    issue: issueAt(stmt, "has an unresolved " + kind + " outside the changed files"),
+    opaque: true,
+  };
+}
 type ModuleSetup = Installer & {
   values: Map<string, Fixture>;
   initializers: FixtureInitializer[];
@@ -365,6 +462,19 @@ function runtimeImport(s: ts.ImportDeclaration) {
   );
 }
 
+function typeOnlyExport(stmt: ts.ExportDeclaration) {
+  const clause = stmt.exportClause;
+  return (
+    stmt.isTypeOnly ||
+    !!(
+      clause &&
+      ts.isNamedExports(clause) &&
+      clause.elements.length &&
+      clause.elements.every((spec) => spec.isTypeOnly)
+    )
+  );
+}
+
 function passive(node: ts.Node): boolean {
   if (ts.isArrowFunction(node) || ts.isFunctionExpression(node)) return true;
   // Creating a stand-alone spy does not register a module mock. Compare
@@ -401,7 +511,7 @@ function passive(node: ts.Node): boolean {
 // A constructor or imported factory can run code. Never discard it as a
 // passive declaration. Require the same bound initializer at the same point
 // between registrations on the other side, even when no test reads it.
-function comparableFactory(expr: ts.Expression): boolean {
+function comparableInitializer(expr: ts.Expression, nested = false): boolean {
   while (
     ts.isParenthesizedExpression(expr) ||
     ts.isAsExpression(expr) ||
@@ -410,30 +520,62 @@ function comparableFactory(expr: ts.Expression): boolean {
     ts.isNonNullExpression(expr)
   )
     expr = expr.expression;
-  if (!ts.isNewExpression(expr) && !ts.isCallExpression(expr)) return false;
-  if (
-    (ts.isCallExpression(expr) && (expr.questionDotToken || passive(expr))) ||
-    expr.arguments?.some((arg) => !passive(arg))
-  )
-    return false;
+  // Keep the entire declaration as one ordered step. An allocation in one
+  // field cannot vouch for a call, spread or computed key in another.
+  if (ts.isObjectLiteralExpression(expr))
+    return expr.properties.every((p) =>
+      ts.isShorthandPropertyAssignment(p)
+        ? !p.objectAssignmentInitializer
+        : ts.isPropertyAssignment(p) &&
+          !ts.isComputedPropertyName(p.name) &&
+          comparableInitializer(p.initializer, true),
+    );
+  if (ts.isArrayLiteralExpression(expr))
+    return expr.elements.every((item) => !ts.isSpreadElement(item) && comparableInitializer(item, true));
+  if (!ts.isNewExpression(expr) && !ts.isCallExpression(expr)) return nested && passive(expr);
+  if (ts.isCallExpression(expr) && expr.questionDotToken) return false;
+  if (ts.isCallExpression(expr) && passive(expr)) return nested;
   const target = expr.expression;
   const member = ts.isPropertyAccessExpression(target) && !target.questionDotToken ? target : undefined;
   const id = member?.expression ?? target;
   if (!ts.isIdentifier(id)) return false;
   const binding = lexicalBinding(id);
+  // Only fresh literals can be frozen or cloned here. Freezing an existing
+  // reference or transferring a buffer can change state outside the fixture.
+  if (
+    !binding &&
+    ts.isCallExpression(expr) &&
+    ((!member && id.text === "structuredClone") || (id.text === "Object" && member?.name.text === "freeze"))
+  ) {
+    const [arg] = expr.arguments;
+    return (
+      expr.arguments.length === 1 &&
+      !!arg &&
+      (ts.isObjectLiteralExpression(arg) || ts.isArrayLiteralExpression(arg)) &&
+      comparableInitializer(arg, true)
+    );
+  }
+  if (expr.arguments?.some((arg) => !passive(arg))) return false;
   if (binding) {
     return (
-      !!importIdentity(id, binding) ||
-      (ts.isNamespaceImport(binding) && !binding.parent.isTypeOnly && !!member)
+      !nested &&
+      (!!importIdentity(id, binding) ||
+        (ts.isNamespaceImport(binding) && !binding.parent.isTypeOnly && !!member))
     );
   }
   if (ts.isNewExpression(expr))
     return !member && /^(?:Map|Set|WeakMap|WeakSet|Date|URL|AbortController)$/.test(id.text);
-  return !!member && id.text === "Symbol" && member.name.text === "for";
+  if (id.text === "Symbol") return !member || member.name.text === "for";
+  return id.text === "Date" && member?.name.text === "UTC";
 }
 
 function fixtureInitializer(d: ts.VariableDeclaration, position: number): FixtureInitializer | undefined {
-  if (!moduleVariable(d, ts.NodeFlags.Const) || !d.initializer || !comparableFactory(d.initializer)) return;
+  if (
+    (!moduleVariable(d, ts.NodeFlags.Const) && !hookState(d)) ||
+    !d.initializer ||
+    !comparableInitializer(d.initializer)
+  )
+    return;
   const label = ts.isIdentifier(d.name) ? d.name.text : "the destructured fixture";
   return {
     position,
@@ -445,19 +587,33 @@ function fixtureInitializer(d: ts.VariableDeclaration, position: number): Fixtur
   };
 }
 
-// An opaque action cannot move into a verified helper. If it stays inline,
-// keep it in the comparison so that deleting it cannot prove a clean split.
+// Keep opaque actions in the ordered comparison. Matching syntax and bindings
+// can establish a possible relocation, but cannot prove what the action does.
 export function inlineEffect(node: ts.VariableDeclaration | ts.ExpressionStatement, position: number) {
   const expression = ts.isVariableDeclaration(node) ? node.initializer : node.expression;
-  if (!expression || passive(expression)) return;
+  if (!expression) return;
+  // Even an identifier can invoke a getter or iterator when destructured.
+  if (
+    passive(expression) &&
+    (!ts.isVariableDeclaration(node) || ts.isIdentifier(node.name) || literalFields(node.name, expression))
+  )
+    return;
   if (ts.isVariableDeclaration(node)) {
     const step = fixtureInitializer(node, position);
     if (step) return step;
   }
+  const label =
+    ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) ? " for " + node.name.text : "";
   return {
     position,
-    key: digest(["inline", boundKey(node)]),
-    issue: issueAt(node, "has an unmatched inline setup action"),
+    key: digest(["inline", ts.isVariableDeclaration(node) ? valueKey(node) : boundKey(node)]),
+    issue: issueAt(
+      node,
+      ts.isVariableDeclaration(node)
+        ? "has an unverified initializer" + label
+        : "has an unverified setup action",
+    ),
+    opaque: true,
   };
 }
 
@@ -474,6 +630,7 @@ export class HookSources {
   constructor(
     private readonly texts: Map<string, string>,
     private readonly candidate: (path: string) => boolean,
+    private readonly support: ReadonlySet<string>,
   ) {}
 
   cached(path: string) {
@@ -569,6 +726,7 @@ export class HookSources {
       initializers: FixtureInitializer[] = [],
       locals = new Map<string, Fixture>(),
       values = new Map<string, Fixture>(),
+      unsafe = new Map<ts.Node, string>(),
       exports: ts.ExportSpecifier[] = [];
     const error = (source as ts.SourceFile & { parseDiagnostics?: readonly ts.Diagnostic[] })
       .parseDiagnostics?.[0];
@@ -596,21 +754,35 @@ export class HookSources {
       if (ts.isImportDeclaration(stmt)) {
         if (!runtimeImport(stmt)) continue;
         const spec = stmt.moduleSpecifier;
-        if (!stmt.importClause || !ts.isStringLiteral(spec))
-          issue ??= issueAt(stmt, "has an unresolved side-effect import");
+        if (!ts.isStringLiteral(spec)) issue ??= issueAt(stmt, "has an unresolved side-effect import");
         else if (relative(spec.text) && this.resolve(posix.join(posix.dirname(path), spec.text)).length)
           issue ??= issueAt(stmt, "imports another changed module, possibly through a cycle");
+        else if (
+          !stmt.importClause ||
+          (relative(spec.text) && /\.(?:testing|setup)(?:\.[cm]?[jt]sx?)?$/.test(spec.text))
+        )
+          initializers.push(externalSetup(stmt, origin(source, spec.text).module, keys.length));
       } else if (ts.isExportDeclaration(stmt)) {
-        if (stmt.isTypeOnly) continue;
-        if (stmt.moduleSpecifier || !stmt.exportClause || !ts.isNamedExports(stmt.exportClause))
+        if (typeOnlyExport(stmt)) continue;
+        const spec = stmt.moduleSpecifier;
+        if (
+          spec &&
+          ts.isStringLiteral(spec) &&
+          (!relative(spec.text) || !this.resolve(posix.join(posix.dirname(path), spec.text)).length)
+        )
+          initializers.push(externalSetup(stmt, origin(source, spec.text).module, keys.length));
+        else if (spec || !stmt.exportClause || !ts.isNamedExports(stmt.exportClause))
           issue ??= issueAt(stmt, "has an unresolved re-export");
         else for (const spec of stmt.exportClause.elements) if (!spec.isTypeOnly) exports.push(spec);
       } else if (ts.isExpressionStatement(stmt) && ts.isCallExpression(stmt.expression)) {
         const key = registrationKey(stmt.expression);
         if (key) keys.push(key);
-        else issue ??= issueAt(stmt, "calls a function outside a recognized hook or mock registration");
+        else {
+          const step = inlineEffect(stmt, keys.length);
+          if (step) initializers.push(step);
+        }
       } else if (
-        ts.isFunctionDeclaration(stmt) &&
+        (ts.isFunctionDeclaration(stmt) || ts.isClassDeclaration(stmt)) &&
         localValue(stmt) &&
         !has(stmt, ts.SyntaxKind.DefaultKeyword)
       ) {
@@ -619,15 +791,11 @@ export class HookSources {
         for (const d of stmt.declarationList.declarations) {
           const key = initializedMock(d);
           if (key) keys.push(key);
-          if (!key && d.initializer && !passive(d.initializer)) {
-            const step = fixtureInitializer(d, keys.length);
-            if (step) initializers.push(step);
-            else {
-              const name = ts.isIdentifier(d.name) ? " for " + d.name.text : "";
-              issue ??= issueAt(d, "has an unverified initializer" + name);
-            }
-          }
-          const fields = localValue(d) || hookState(d) ? [d.name] : fixtureFields(d);
+          const step = !key && inlineEffect(d, keys.length);
+          if (step) initializers.push(step);
+          if (mutableSlot(d) && writtenOutsideHooks(d))
+            unsafe.set(d, issueAt(d, "has a fixture reassigned outside the compared hooks"));
+          const fields = localValue(d) || mutableSlot(d) ? [d.name] : fixtureFields(d);
           if (!fields) issue ??= issueAt(d, "has an unsupported or reassigned fixture declaration");
           else for (const name of fields) declare(d, name, exported(stmt));
         }
@@ -644,6 +812,7 @@ export class HookSources {
         );
     }
     for (const spec of exports) expose(spec.name, locals.get((spec.propertyName ?? spec.name).text));
+    issue ??= stateIssues(source, unsafe, values);
     const item = { source, values, keys, initializers, issue };
     this.modules.set(path, item);
     return item;
@@ -667,18 +836,44 @@ export class HookSources {
     let issue: string | undefined;
     for (const stmt of source.statements) {
       if (
+        ts.isExportDeclaration(stmt) &&
+        !typeOnlyExport(stmt) &&
+        stmt.moduleSpecifier &&
+        ts.isStringLiteral(stmt.moduleSpecifier)
+      ) {
+        const target = origin(source, stmt.moduleSpecifier.text);
+        if (!target.local || !this.resolve(target.module).length)
+          initializers.push(externalSetup(stmt, target.module, keys.length));
+        else issue ??= issueAt(stmt, "has an unresolved re-export from a changed module");
+        continue;
+      }
+      if (
         !ts.isImportDeclaration(stmt) ||
         !runtimeImport(stmt) ||
         !ts.isStringLiteral(stmt.moduleSpecifier)
       )
         continue;
       const spec = stmt.moduleSpecifier.text;
-      if (!relative(spec)) continue;
+      if (!relative(spec)) {
+        // A package import in a test is relevant when comparing a setup
+        // extraction. It alone does not identify a shared setup module.
+        if (!stmt.importClause)
+          initializers.push({ ...externalSetup(stmt, spec, keys.length), inlineImport: true });
+        continue;
+      }
       const base = posix.join(posix.dirname(source.fileName), spec);
       const paths = this.resolve(base);
       const clause = stmt.importClause;
       if (paths.length !== 1 || paths[0] === source.fileName) {
         if (
+          !paths.length &&
+          (!clause || /\.(?:testing|setup)(?:\.[cm]?[jt]sx?)?$/.test(spec)) &&
+          ![...hookModulePaths(base)].some((p) => this.candidate(p))
+        ) {
+          // The module may be unchanged and outside this diff. Account for
+          // its position and resolved path without claiming to know its hooks.
+          initializers.push(externalSetup(stmt, base, keys.length));
+        } else if (
           !clause ||
           paths.length ||
           [...hookModulePaths(base)].some((p) => this.candidate(p)) ||
@@ -697,10 +892,23 @@ export class HookSources {
       }
       const path = paths[0]!;
       if (clause && !this.candidate(path) && !called.has(base)) {
-        if (!/\.(?:testing|setup)\./.test(path)) continue;
+        const setup = /\.(?:testing|setup)\./.test(path);
+        if (!setup && !this.support.has(path)) continue;
         const helper = this.module(path);
+        // Only follow passive support files through used named exports.
+        // Their full declaration keys, captures and table data must match.
+        if (
+          !setup &&
+          (helper.issue ||
+            helper.initializers.length ||
+            clause.name ||
+            !clause.namedBindings ||
+            !ts.isNamedImports(clause.namedBindings) ||
+            !clause.namedBindings.elements.some((b) => !b.isTypeOnly && this.references(source).has(b)))
+        )
+          continue;
         issue ??= helper.issue;
-        if (!helper.initializers.length) continue;
+        if (!helper.initializers.length && !helper.values.size) continue;
       }
       const module = this.module(path);
       issue ??= module.issue;
@@ -719,6 +927,7 @@ export class HookSources {
             issue ??= issueAt(binding, "imports a value with no verified export in " + path);
             continue;
           }
+          issue ??= value.issue;
           loaded = true;
           fixtures = true;
           this.fixtures.set(binding, value);
@@ -728,14 +937,15 @@ export class HookSources {
           issue ??= issueAt(stmt, "does not use a verified runtime binding from " + path);
           continue;
         }
-      } else if (!module.keys.length)
+      } else if (!module.keys.length && !module.initializers.length)
         issue ??= issueAt(stmt, "loads " + path + " without a verified registration");
       if (seen.has(path)) continue;
       seen.add(path);
       for (const step of module.initializers)
         initializers.push({ ...step, position: keys.length + step.position });
       keys.push(...module.keys);
-      if (module.keys.length && !module.issue) installers.push(module.source);
+      if (module.keys.length && !module.issue && !module.initializers.some((s) => s.opaque))
+        installers.push(module.source);
     }
     return {
       keys,
@@ -749,8 +959,9 @@ export class HookSources {
 
   private read(path: string, name: string): Installer | undefined {
     const module = this.module(path);
-    const value = module.values.get(name)?.value;
-    if (module.issue || !value || !localValue(value)) return;
+    const fixture = module.values.get(name);
+    if (module.issue || !fixture || fixture.issue || !localValue(fixture.value)) return;
+    const value = fixture.value;
     const fn = installerBody(value);
     if (
       !fn?.body ||

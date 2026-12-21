@@ -32,27 +32,30 @@ The package binary `unslop audit` and `npm run --silent line -- audit` take the 
 | `--head REV` | Walk the first-parent ancestry of this local revision, defaulting to `HEAD`. Use a full commit SHA for a repeatable run. |
 | `--after SHA` | Exclude the full previous SHA and include the resolved head on the same first-parent chain. Replaces all date flags. Missing history or an incompatible base stops the audit. |
 | `--review` | Rank distinct commits with open blockers, show contextual changes separately and compare with the preceding period under the same rules. Defaults to seven days. |
-| `--top N` | With `--review`, show up to N ranked commits. Accepts 1 to 100, default 10. |
+| `--top N` | With `--review`, show up to N ranked commits and up to N contextual commits in text. JSON and HTML retain the full contextual list. Accepts 1 to 100, default 10. |
 | `--net-loss-only` | With `--review`, rank only complete commits with a net decrease in tests before applying `--top`. This can omit weakened assertions. The full audit and contextual review remain available. |
 | `--exclude-commit SHA` | With `--review`, omit a full landing SHA from both periods. Repeat for additional imports. |
 | `--exclude-path GLOB` | With `--review`, omit matching path changes from both periods. See [review exclusions](weekly-review.md#exclude-a-bulk-import) for how counts are computed. |
 | `--previous-after SHA` | With `--review --after`, pin the exclusive base of the previous period. By default it has the same number of commits as the current one. |
 | `--profile FILE` | Apply a caller-supplied [JSON profile](evidence.md#shared-profiles) outside the target and record the effective settings digest. |
-| `--since 2d` | A rolling duration ending at `--to` or now. Defaults to 48 hours outside review mode. Accepts positive whole hours, days or weeks such as `12h`, `2d`, `1w`. |
+| `--cache DIR` | Reuse checks for overlapping histories in a trusted external directory. Applies to both review periods. |
+| `--progress` | Show stages, completed landings, cache hits and elapsed seconds on stderr. By default progress appears when stderr is a terminal. Use `--no-progress` for a quiet run. |
+| `--hostname HOST` | Set the GitHub host for links with `--github OWNER/REPO`. An [outcome snapshot](github-export.md) supplies its own host. |
+| `--since 2d` | A rolling duration ending at `--to`, otherwise at an explicit `--head` commit’s time, otherwise now. Defaults to 48 hours outside review mode. Accepts positive whole hours, days or weeks such as `12h`, `2d`, `1w`. |
 | `--from DATE` | An explicit start instead of `--since`. |
 | `--to DATE` | An explicit end. A calendar date includes that entire UTC day. Timestamps require `Z` or an offset such as `-08:00`. |
 | `--unprotect GLOB` | Repeat to exclude built-in standalone path matches. Explicit protections and content checks still apply. |
 | `--protect GLOB` | Repeat for extra [protected paths](evidence.md#unattended-pipelines). Supply quoted repository-relative globs from the caller. The same list applies to each commit and every later recheck in this audit, regardless of historical repository settings. |
-| `--factories` | Enable [factory comparisons](factories.md) and a scan for sustained changes. Reads `Factory` and optional `Factory-Version` Git trailers from first-parent landings. |
+| `--factories` | Enable [factory comparisons](factories.md) and a scan for sustained changes. Reads `Factory` and optional `Factory-Version` Git trailers from first-parent landings and checks newly merged branch commits for otherwise unassigned merges. |
 | `--known-agents` | Enable [built-in mappings](factories.md#recognize-known-agents) for Factory Droid, Devin, Google Jules, GitHub Copilot and Claude credits. Reads co-author credits locally and matches publishers if given merged PR data. Enables `--factories`. |
 | `--factory-map FILE` | Supply [mapping rules](factories.md) for landed SHAs, co-author aliases, emails, GitHub authors or PR labels. Optionally monitor Git trailer keys. Enables `--factories`. |
 | `--github-prs FILE` | Read an array of merged PRs. Join by exact merge SHA. A PR match alone leaves the group unknown. Enables `--factories`. |
-| `--ci-records FILE` | Read an array of CI records keyed by final landing SHA. Enables `--factories`. |
+| `--ci-records FILE` | Read an array of [validation results and producer records](factories.md#bring-github-and-ci-data) keyed by final landing SHA. Enables `--factories`. |
 | `--outcomes FILE` | Compare signals at landing with [independent outcomes](outcomes.md) linked by SHA. Enables `--factories`. |
 | `--git-outcomes` | Look for explicit rollback and repair references up to `--head`, including after `--to`. Can be combined with reviewed records. Enables `--factories`. |
 | `--github-outcomes FILE` | Find provisional repair, regression and rollback links in [exported merged PRs and issues](github-export.md). Reads local JSON. Enables `--factories`. |
 | `--follow-up-days N` | Set the observation period per landing for either outcome option. Defaults to 30 days. |
-| `--attribution-only` | Check attribution coverage without scanning file contents. Text or JSON only. Incompatible with review, outcomes, `--fail-on-open`, `--protect`, `--profile` and `--html`. A successful run says nothing about the safety of the changes. |
+| `--attribution-only` | Check attribution coverage without scanning file contents. Text or JSON only. Incompatible with review, outcomes, `--cache`, `--fail-on-open`, `--protect`, `--profile` and `--html`. A successful run says nothing about the safety of the changes. |
 | `--compare-from DATE` | Start the recent period here instead of at the midpoint. Enables `--factories`. The drift scan still uses the whole audit window. |
 | `--all` | Full text including informational and resolved findings. The default shows totals and up to ten recent outstanding blockers. |
 | `--json` | One JSON object with the resolved head, UTC bounds, summary, and commits in first-parent order, oldest first. |
@@ -88,14 +91,27 @@ Use `--all` for package and file detail in text. In HTML, expand a commit and us
 | --- | --- |
 | Outstanding | The signal appeared in the period and no later recheck in the period removed it. |
 | Resolved | A later comparison with the introducing parent stopped producing this signal. `resolvedBy` identifies that commit. Inspect it to decide whether the behavior was restored. |
-| Event | A rename or move was observed. Such an event needs no resolution. |
-| Unknown | A later skipped file or change in test identity interrupted tracking. Inspect the change manually. |
+| Event | The audit observed a rename, a move, or an added, tightened or unchanged baseline. These events need no resolution. |
+| Unknown | A skipped file, incompatible baseline or change in test identity interrupted tracking. Inspect the change manually. |
 
 On a subsequent edit to the same path, the audit compares the new file with the file from the introducing commit's first parent. Line shifts and ordinary expression formatting are ignored when matching parsed syntax. Repeated identical findings within that comparison are counted separately. Unambiguous, identical source-file moves are followed, with `currentPath` recording the destination. A later reintroduction can open a fresh finding. Counts represent historical occurrences, so repeated changes to a configuration or expression can generate several findings.
 
 For a protected path, the audit can recognize a restoration even when it skips the file contents. It compares the Git entry type and object ID, normalizing CRLF to LF for text it can read. Changing only a regular file's executable bit produces no finding. Replacing a file with a symlink counts as a change even if both share a blob. Deleting a newly added protected binary resolves the addition and opens a separate finding for the deletion.
 
+A [protected upper-limit baseline](evidence.md#ratchet-baselines) reports a `ratchet` finding. JSON records `ratchet.direction`, `ratchet.before` when available and `ratchet.after`. The `summary.ratchets` counts distinguish added, unchanged, tightened and loosened baselines. Only increases open blockers. Each stays open until the total returns to or below its own starting value. An intervening unreadable or incompatible file can leave the status unknown. The audit records a tightening as an event even when the reduction only partially reverses a previous increase. With `--factories`, the `ratchet-tightened` and `ratchet-loosened` metrics each count at most once per landing.
+
 This measures signals introduced **during the selected window**. Older open issues and changes after the end are outside it. Rewriting, removing, splitting or relocating code can make a signal disappear even if the underlying problem persists. Unusual commit timestamps can create gaps in the selected history. The report cannot determine which changes were reviewed, which were generated by an agent, or whether the flags prevented rework. It runs no spec, surface budget, product tests or full-line approvals.
+
+## Repeat a large audit
+
+~~~sh
+unslop audit --repo /work/project --review --since 7d --progress \
+  --cache /private/audit-cache --json > weekly.json
+~~~
+
+The cache is optional. Only use a directory you control outside the checkout, Git directory and common Git directory. Entries include paths, test names, counts and diagnostics. Checksums detect accidental corruption. Anyone able to rewrite the cache can alter the analysis. Treat it as private and discard it to force a fresh scan.
+
+Unslop still reads local Git history and blobs. It reuses evidence checks by landing SHA, parent, changed entries, checker build, runtime and profile. Rechecks also include the original baseline and current file identities. Rankings, pending findings, attribution, CI status and outcomes are rebuilt for the requested range. A damaged entry is recomputed. Entries larger than 32 MiB are left uncached. Progress counts are on stderr so JSON and HTML stay usable on stdout.
 
 ## Coverage and privacy
 

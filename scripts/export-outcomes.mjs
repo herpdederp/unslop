@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 
 const usage =
-  "node scripts/export-outcomes.mjs --repo OWNER/REPO --branch NAME --from YYYY-MM-DD --through UTC_TIMESTAMP --out NEW_DIR";
+  "node scripts/export-outcomes.mjs [--hostname HOST] [--allow-private] --repo OWNER/REPO --branch NAME --from YYYY-MM-DD --through UTC_TIMESTAMP --out NEW_DIR";
 
 function requireThat(ok, message) {
   if (!ok) throw new Error(message);
@@ -42,9 +42,9 @@ function query(pr) {
   }`;
 }
 
-function github(document, variables) {
+function github(document, variables, hostname) {
   try {
-    const bytes = execFileSync("gh", ["api", "graphql", "--hostname", "github.com", "--input", "-"], {
+    const bytes = execFileSync("gh", ["api", "graphql", "--hostname", hostname, "--input", "-"], {
       input: JSON.stringify({ query: document, variables }),
       stdio: "pipe",
       timeout: 90000,
@@ -86,7 +86,17 @@ function publisher(pr) {
   };
 }
 
-export function snapshot({ repo, branch, from, through }, request = github) {
+export function snapshot(
+  { repo, branch, from, through, hostname = "github.com", "allow-private": allowPrivate = false },
+  request = github,
+) {
+  requireThat(
+    typeof hostname === "string" &&
+      hostname.length <= 253 &&
+      /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/i.test(hostname),
+    "Expected a GitHub hostname without a scheme, port or path",
+  );
+  hostname = hostname.toLowerCase();
   requireThat(
     /^[a-z0-9][a-z0-9-]{0,99}\/[a-z0-9_.-]{1,100}$/i.test(repo) &&
       !/\/\.{1,2}$/.test(repo) &&
@@ -112,20 +122,25 @@ export function snapshot({ repo, branch, from, through }, request = github) {
       count = 0,
       previous = Infinity;
     for (;;) {
-      const result = request(document, {
-        owner,
-        name,
-        ref: "refs/heads/" + branch,
-        ...(pr && { branch }),
-        cursor,
-      });
+      const result = request(
+        document,
+        {
+          owner,
+          name,
+          ref: "refs/heads/" + branch,
+          ...(pr && { branch }),
+          cursor,
+        },
+        hostname,
+      );
       const source = result?.data?.repository;
       requireThat(
         !result?.errors?.length &&
-          source?.visibility === "PUBLIC" &&
+          (source?.visibility === "PUBLIC" ||
+            (allowPrivate === true && ["PRIVATE", "INTERNAL"].includes(source?.visibility))) &&
           source.nameWithOwner.toLowerCase() === repo.toLowerCase() &&
           source.ref?.name === branch,
-        "GitHub did not return the requested public repository and branch",
+        "GitHub did not return the requested public repository and branch. For internal or private data, use --allow-private.",
       );
       const { totalCount, nodes, pageInfo } = source.records;
       total ??= totalCount;
@@ -189,6 +204,7 @@ export function snapshot({ repo, branch, from, through }, request = github) {
   const byNumber = (a, b) => a.number - b.number;
   const outcomes = {
     repository: repo,
+    ...(hostname !== "github.com" && { hostname }),
     branch,
     from: new Date(first).toISOString(),
     through: new Date(last).toISOString(),
@@ -202,7 +218,15 @@ if (import.meta.main) {
   try {
     const str = { type: "string" };
     const { values } = parseArgs({
-      options: { repo: str, branch: str, from: str, through: str, out: str },
+      options: {
+        repo: str,
+        branch: str,
+        from: str,
+        through: str,
+        out: str,
+        hostname: str,
+        "allow-private": { type: "boolean" },
+      },
     });
     requireThat(values.repo && values.branch && values.from && values.through && values.out, usage);
     requireThat(!existsSync(values.out), "Choose a new output directory");

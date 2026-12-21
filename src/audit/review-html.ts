@@ -20,7 +20,7 @@ export const reviewView = {
   script: `
 {
  const w=report.review;
- el('selectedCount').textContent=w.ranked.length+' selected from '+num(w.eligible.length)+' commits with open blockers. Ties favor net assertion loss, then widened matcher groups, then the later landing.';
+ el('selectedCount').textContent=w.ranked.length+' selected from '+num(w.eligible.length)+' commits with open blockers. Same-package weakening comes first and policy cleanups come last. Score ties favor net assertion loss, then widened matcher groups, then the later landing.';
  if(w.exclusions)add(el('shortlist'),'p',w.exclusions.notice,'side');
  if(w.filterNotice)add(el('shortlist'),'p',w.filterNotice,'side');
  if(!w.ranked.length)add(el('shortlist'),'p',w.netLossOnly?'No direct signals match the net-loss filter.':'No direct signals to rank in this period.');
@@ -34,6 +34,8 @@ export const reviewView = {
   add(m,'code',short(r.commit));
   if(!r.contextual){
    add(m,'span',r.score+' points','tag');
+   if(r.coChange.length)add(m,'span','Production change · '+r.coChange.join(' · '),'tag');
+   if(r.policyCleanup)add(m,'span','Policy cleanup · '+r.policyCleanup,'tag');
    add(m,'span','Verified net assertion loss '+num(r.assertionLoss)+' · widened matcher groups '+num(r.widened));
   }
   add(m,'span',r.areas.join(' · '));

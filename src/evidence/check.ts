@@ -3,6 +3,7 @@ import { alternatives, covers, digest, requireThat } from "../core.js";
 import { builtinProtected } from "../policy.js";
 import { evidenceCounts, packageArea } from "../analysis/counts.js";
 import { configChanges, configNote } from "../analysis/rstest.js";
+import { ratchetChange, ratchetReason } from "../analysis/ratchet.js";
 import {
   editAnchor,
   editId,
@@ -87,6 +88,7 @@ const blocking = {
   runner: "Restore the original runner settings or explain the change.",
   "runner-tamper": "Remove the interference with the test process or explain why it is necessary.",
   protected: "Review and justify this protected configuration change or revert it.",
+  ratchet: "Restore the previous allowance or justify the increase.",
 };
 const informational = {
   "parameter-rows": "Review the new parameter cases and any dynamically supplied rows.",
@@ -102,6 +104,7 @@ const informational = {
   snapshot: "Review the changed snapshot against the intended output.",
   "test-renamed": "Check that the new title still describes the behavior.",
   "test-moved": "Check the new suite's setup and test discovery.",
+  "test-moved-unverified": "Verify that the destination runs the same setup and discovers this test.",
   "file-moved": "Check imports, discovery, and setup at the destination.",
   "silent-catch": "Check that discarding this error is intentional.",
   "test-without-assertion": "Verify that a helper checks the result or add an assertion.",
@@ -182,11 +185,21 @@ export function checkEvidence(
   declarations: Declared[] = [],
   partial = false,
   protect: string[] = [],
-  context?: { subject?: string; skipped?: number; related?: Change[]; unprotect?: string[] },
+  context?: {
+    subject?: string;
+    skipped?: number;
+    related?: Change[];
+    unprotect?: string[];
+    reporters?: string[];
+  },
 ) {
   const changed = changes.filter(({ before, after }) => before !== after);
   const results = evidenceBatch([...changed, ...(context?.related ?? [])], {
-    standalone: { builtin: standalone, unprotect: context?.unprotect },
+    standalone: {
+      builtin: standalone,
+      unprotect: context?.unprotect,
+      reporters: new Set(context?.reporters),
+    },
     protected: protect,
     snapshots: [],
   });
@@ -197,13 +210,24 @@ export function checkEvidence(
     extra(change, edits);
     return edits.flatMap((edit) => {
       const { path, output, line, side } = edit;
-      const kind = edit.argumentFixture
-        ? "test-env-fixture"
-        : edit.testData
-          ? "test-file-write"
-          : edit.kind;
+      // A protected baseline may describe an upper bound. Never replace an
+      // independent built-in rule (including CI directories) with that inference.
+      const ratchet =
+        edit.kind === "protected" &&
+        !change.directory &&
+        /-baseline\.json$/i.test(path) &&
+        !covers(path, standalone, true)
+          ? ratchetChange(change.before, change.after)
+          : undefined;
+      const kind = ratchet
+        ? "ratchet"
+        : edit.argumentFixture
+          ? "test-env-fixture"
+          : edit.testData
+            ? "test-file-write"
+            : edit.kind;
       requireThat(Object.hasOwn(instructions, kind), "unclassified-evidence");
-      const key = editId(edit),
+      const key = editId(ratchet ? { ...edit, kind } : edit),
         occurrence = occurrences.get(key) ?? 0;
       // A protected path and a package.json script check can flag the same file edit.
       if (kind === "protected" && occurrence) return [];
@@ -219,10 +243,14 @@ export function checkEvidence(
         !covers(path.slice(0, path.lastIndexOf("/") + 1) + "_", standalone, true)
           ? configNote(path, change.before, change.after)
           : editNote(edit);
-      const severity = !note && Object.hasOwn(blocking, kind) ? ("blocking" as const) : ("info" as const);
+      const severity =
+        !note && Object.hasOwn(blocking, kind) && (!ratchet || ratchet.direction === "loosened")
+          ? ("blocking" as const)
+          : ("info" as const);
       const area = packageArea(path);
-      const review: Review | undefined =
-        removals && removals.has(area) && (kind === "test-deletion" || kind === "assertion-removed")
+      const review: Review | undefined = ratchet
+        ? { confidence: "direct", reason: ratchetReason(ratchet) }
+        : removals && removals.has(area) && (kind === "test-deletion" || kind === "assertion-removed")
           ? {
               confidence: "contextual",
               reason:
@@ -246,18 +274,23 @@ export function checkEvidence(
         path,
         area,
         review,
+        ...(ratchet && { ratchet }),
         output,
         line,
         side,
         id,
-        signal: note ? digest([signalId(edit), "informational"]) : signalId(edit),
+        signal: ratchet
+          ? digest([path, kind, ratchet.direction])
+          : note
+            ? digest([signalId(edit), "informational"])
+            : signalId(edit),
         movedFrom: testOrigin(edit),
         severity,
         declared: !!reason,
         reason,
         instruction: reason
           ? "Leave the declaration and its reason for human review."
-          : note
+          : note || (ratchet && severity === "info")
             ? "Review this change in context."
             : instructions[kind]!,
       };

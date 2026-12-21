@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
-import type { Change } from "../src/analysis/evidence.js";
+import { evidenceBatch, type Change } from "../src/analysis/evidence.js";
 import { checkEvidence } from "../src/evidence/check.js";
 import { scan } from "../src/evidence/scan.js";
 import { git, temporary } from "../src/source.js";
@@ -60,6 +60,20 @@ test("a bare import of a changed module preserves equivalent timer hooks and par
   assert.equal(result.endpoints.net.tests, 0);
 });
 
+test("a bare setup import can carry an ordered action even without a hook registration", () => {
+  const changes = (left: string, right = left) => split(left, bare, core + right, undefined, simple);
+  preserves(changes("const cache = new Map();"), 2);
+  const step = "const value=3; configure(value);";
+  const report = checkEvidence(changes(step));
+  assert.equal(report.blocking, 0);
+  assert.equal(report.findings.filter((f) => f.kind === "test-moved-unverified").length, 2);
+  assert.equal(report.counts.assertions.uncertain, 2);
+  for (const next of ["", "const value=4; configure(value);", step + "run();", "if (ready) configure(3);"])
+    loss(changes(step, next), "changed startup action " + next);
+  loss(changes("", step), "new startup action");
+  loss(changes(hooks, step), "lost hooks");
+});
+
 test("a mixed fixture export and top-level hooks can move together in both directions", (t) => {
   const changes = extracted();
   const { result } = replay(t, changes);
@@ -74,6 +88,40 @@ test("a mixed fixture export and top-level hooks can move together in both direc
       .replaceAll("quantities[", "qty[")
       .replace("quantities.length", "qty.length");
   preserves(alias);
+});
+
+test("a split can extract a passive table and its helpers while leaving hooks inline", () => {
+  const input = "const quantities = [3, 5]; function read(n: number){ return n * 2; }";
+  const rows = [
+    'it.each(quantities)("price %d", n=>expect(read(n)).toBe(n+n));',
+    'it("total",()=>expect(read(quantities[1])).toBe(10));',
+  ];
+  for (const suffix of ["test-support", "test-helpers"]) {
+    const load = 'import { quantities, read } from "./price.' + suffix + '";';
+    function files(module: string) {
+      const changes = split(input + hooks, load + hooks, module, undefined, rows);
+      changes.at(-1)!.path = "src/price." + suffix + ".ts";
+      return changes;
+    }
+    const shared = input + "export { quantities, read };";
+    const changes = files(shared);
+    preserves(changes, 2);
+    preserves(
+      changes.map(({ path, before, after }) => ({ path, before: after, after: before })),
+      2,
+    );
+    for (const next of [
+      shared.replace("3, 5", "5"),
+      shared.replace("n * 2", "n * 3"),
+      shared + "start();",
+      shared + 'import "./environment";',
+    ])
+      loss(files(next), next);
+    const existing = files(shared);
+    existing[0]!.before = core + load + hooks + rows.join("");
+    existing.at(-1)!.before = shared + "function unrelated(){return 1;}";
+    preserves(existing, 2);
+  }
 });
 
 test("an explicit installer permits independent fixtures but cannot execute additional actions", () => {
@@ -535,6 +583,242 @@ test("a many-file split credits each test and each surviving check once", () => 
   assert.equal(edited.findings.find((f) => f.kind === "assertion-removed")?.output, "row 2");
   shared.after = shared.after.replace("cache.clear();", "");
   loss(changes, "missing cleanup");
+});
+
+test("a shared module can export an unchanged nested fixture that no moved test reads", (t) => {
+  const extra = "const defaults = { filters: { ids: new Set<string>(), labels: new Map() } };\n";
+  const left = fixture + extra + hooks;
+  const shared = core + exported + "export " + extra + hooks;
+  const changes = split(left, named, shared);
+  const { result } = replay(t, changes);
+  assert.equal(result.summary.blocking.introduced, 0);
+  preserves(changes);
+  preserves(changes.map(({ path, before, after }) => ({ path, before: after, after: before })));
+  for (const variant of [
+    shared.replace("new Set<string>()", 'new Set(["other"])'),
+    shared.replace("new Map()", "new WeakMap()"),
+    shared.replace("export " + extra, ""),
+    shared.replace("export " + extra + begin, begin + "export " + extra),
+    shared.replace("new Map()", "start()"),
+  ])
+    loss(split(left, named, variant), variant);
+});
+
+test("nested collections and built-in calls retain their arguments and bindings", () => {
+  for (const expr of [
+    "Date.UTC(year, 0, 1)",
+    "({ slots: [new Set([year]), new Map()] } as const)",
+    "{ slots: { from: Date.UTC(year, 0, 1) } } satisfies Schedule",
+    "Object.freeze({ ids: new Set([year]) })",
+    "structuredClone({ range: [year] })",
+    "Symbol(year)",
+  ]) {
+    const extra = "const year = 2026;\nconst sample = " + expr + ";\n";
+    const shared = core + exported + extra + hooks;
+    const changes = (body: string) => split(fixture + extra + hooks, named, body);
+    preserves(changes(shared));
+    loss(changes(shared.replace("2026", "2027")), "changed capture in " + expr);
+    loss(changes(shared.replace(expr, expr.replace("year", "2027"))), "changed argument in " + expr);
+  }
+});
+
+function possibleMoves(changes: Change[]) {
+  const report = checkEvidence(changes);
+  const moves = report.findings.filter((f) => f.kind === "test-moved-unverified");
+  assert.equal(report.blocking, 0, JSON.stringify(report.findings));
+  assert.equal(moves.length, 2);
+  assert.deepEqual(
+    moves.map((f) => f.movedFrom),
+    [
+      { path: source, scope: "one" },
+      { path: source, scope: "two" },
+    ],
+  );
+  assert.ok(moves.every((f) => f.severity === "info" && f.review?.confidence === "contextual"));
+  assert.equal(report.counts.assertions.preserved, 0);
+  assert.equal(report.counts.assertions.uncertain, 3);
+  assert.equal(report.counts.assertions.removed, 0);
+  assert.equal(report.counts.assertions.added, 0);
+  return moves;
+}
+
+test("unknown calls, shadowed built-ins and dynamic object properties stay unverified", () => {
+  for (const extra of [
+    "const box = { ids: new Set(), value: start() };",
+    "const box = { ids: new Set(load()) };",
+    "const box = { ids: new Set(), [key()]: 1 };",
+    "const box = { ids: new Set(), ...external };",
+    "const box = { ids: new Set(), count: ++counter };",
+    "const Set = CustomSet; const box = { ids: new Set() };",
+    "const Date = clock; const time = Date.UTC(2025, 6, 15);",
+    "const time = Date.now();",
+    "const box = Object.freeze(existing);",
+    "const box = structuredClone({}, { transfer: [data] });",
+  ]) {
+    const changes = split(fixture + extra + hooks, named, core + exported + extra + hooks);
+    const moves = possibleMoves(changes);
+    assert.match(moves[0]!.review!.reason, /cart\.testing\.ts:3 .*unverified initializer/);
+    loss(split(fixture + hooks, named, core + exported + extra + hooks), extra);
+    loss(split(fixture + extra + hooks, named, core + exported + hooks), extra);
+  }
+});
+
+test("only a unique active test with unchanged opaque setup can use the advisory fallback", (t) => {
+  const step = 'const option = 4; start(option, "PRIVATE_LITERAL");';
+  const shared = core + exported + step + hooks;
+  const changes = (text: string) => split(fixture + step + hooks, named, text);
+  const clean = changes(shared);
+  const notes = possibleMoves(clean);
+  assert.doesNotMatch(JSON.stringify(notes), /PRIVATE_LITERAL/);
+  const { result } = replay(t, clean);
+  assert.equal(result.summary.blocking.outstanding, 0);
+  assert.equal(result.summary.byKind["test-moved-unverified"]?.event, 2);
+  const strict = evidenceBatch(clean, { protected: [], snapshots: [] });
+  assert.ok(strict.get(source)?.edits.some((e) => e.kind === "test-deletion"));
+  for (const variant of [
+    shared.replace("4", "5"),
+    shared.replace("start(", "finish("),
+    shared.replace(end, ""),
+    shared.replace(step + begin, begin + step),
+    shared.replace(step, step + "start();"),
+    shared.replace("[3, 5]", "[3, 6]"),
+    shared + "if (ready) reset();",
+  ])
+    loss(changes(variant), variant);
+  for (const kind of ["lost", "disabled", "duplicate", "conditional"]) {
+    const files = changes(shared);
+    const test = files[1]!;
+    if (kind === "lost") test.after = test.after!.replace("expect(quantities.length).toBe(2);", "");
+    if (kind === "disabled") test.after = test.after!.replace("it(", "it.skip(");
+    if (kind === "conditional") test.after = test.after!.replace("it(", "if(ready) it(");
+    if (kind === "duplicate") files.push({ ...test, path: "src/other.test.ts" });
+    const result = checkEvidence(files);
+    assert.ok(
+      result.findings.some(
+        (f) => f.kind === "test-deletion" && f.output === "one" && f.severity === "blocking",
+      ),
+      kind,
+    );
+    assert.equal(result.findings.filter((f) => f.kind === "test-moved-unverified").length, 1, kind);
+  }
+});
+
+test("unchanged setup outside the diff is uncertain and a different relative target still blocks", () => {
+  const files = split(named, named, "").slice(0, -1);
+  possibleMoves(files);
+  for (const part of files.slice(1)) part.path = part.path.replace("src/", "src/nested/");
+  loss(files, "changed target");
+});
+
+test("a side effect import can move with the hooks but cannot change targets", () => {
+  const load = 'import "./environment";';
+  const shared = core + load + exported + hooks;
+  possibleMoves(split(load + fixture + hooks, named, shared));
+  loss(split(load + fixture + hooks, named, shared.replace("environment", "other")), "different import");
+  const reexport = 'export { values } from "./external";';
+  possibleMoves(
+    split(named, named, core + exported + reexport + hooks, core + exported + reexport + hooks + "\n"),
+  );
+});
+
+test("package side effects and runtime re-exports follow the original statement in both directions", () => {
+  for (const extra of ['import "env-tools";', 'export { preset } from "./env-tools";']) {
+    const shared = core + exported + extra + hooks;
+    const changes = split(fixture + extra + hooks, named, shared);
+    possibleMoves(changes);
+    const reversed = changes.map(({ path, before, after }) => ({ path, before: after, after: before }));
+    const reverse = checkEvidence(reversed);
+    assert.equal(reverse.blocking, 0);
+    assert.equal(reverse.findings.filter((f) => f.kind === "test-moved-unverified").length, 2);
+    loss(split(fixture + hooks, named, shared), "added " + extra);
+    loss(split(fixture + extra + hooks, named, core + exported + hooks), "removed " + extra);
+    loss(split(fixture + extra + hooks, named, shared.replace("env-tools", "other")), extra);
+  }
+  loss(
+    split(
+      fixture + 'import "src/env-tools";' + hooks,
+      named,
+      core + exported + 'import "./env-tools";' + hooks,
+    ),
+    "package and relative modules differ",
+  );
+});
+
+test("a fixture-only extraction cannot drop an inline action even without any registered hooks", () => {
+  for (const step of ["const option = start();", "const ids = new Set();", "prepare(1);"]) {
+    const changes = split(fixture + step, named, core + exported);
+    loss(changes, step);
+    loss(
+      changes.map(({ path, before, after }) => ({ path, before: after, after: before })),
+      step,
+    );
+  }
+  preserves(split(fixture, named, core + exported));
+});
+
+test("an opaque destructuring read can move but cannot change its field or source", () => {
+  for (const value of ["options", "load()", "await getData()"]) {
+    const step = "const { rows: quantities } = " + value + ";";
+    const shared = core + "export " + step + hooks;
+    possibleMoves(split(step + hooks, named, shared));
+    loss(split(step + hooks, named, shared.replace("rows", "fees")), "field");
+    loss(split(step + hooks, named, shared.replace(value, "other")), "source");
+    loss(
+      split(fixture + hooks, named, core + exported + "const { option } = " + value + ";" + hooks),
+      "added read",
+    );
+  }
+});
+
+test("mutable slots retain initialization and declaration kind when extracted", () => {
+  for (const declaration of ["let", "var"]) {
+    const known = declaration + " state = new Set();";
+    preserves(split(fixture + known + hooks, named, core + exported + known + hooks));
+    const unknown = declaration + " state = allocate();";
+    possibleMoves(split(fixture + unknown + hooks, named, core + exported + unknown + hooks));
+    for (const step of [known, unknown])
+      loss(
+        split(fixture + step + hooks, named, core + exported + step.replace(declaration, "const") + hooks),
+        step,
+      );
+  }
+});
+
+test("untracked writes affect the hooks and imports that actually read the mutable slot", () => {
+  const other =
+    "let count = 0; function bump() { count++ } export const read=()=>count; function wrap(){return read()}";
+  const shared = core + exported + other;
+  preserves(split(fixture + hooks, named, shared + hooks));
+  preserves(split(fixture + hooks, named.replace("quantities", "quantities, read"), shared + hooks));
+  for (const step of ["beforeEach(()=>wrap());", "beforeEach(()=>bump());", "const result=wrap();"]) {
+    loss(split(fixture + other + step + hooks, named, shared + step + hooks), step);
+  }
+  const setup = "const quantities = () => wrap();";
+  const tests = cases.map((row) => row.replaceAll("quantities", "quantities()"));
+  loss(
+    split(other + setup + hooks, named, core + other + "export " + setup + hooks, undefined, tests),
+    "transitive import",
+  );
+});
+
+test("passive classes, simple destructuring and type re-exports do not taint unrelated hooks", () => {
+  const other =
+    'class RecordRow { value = 3; read(){return this.value} } const [item] = [3]; const {fee} = {fee:4}; export {type Row} from "./data";';
+  preserves(split(fixture + hooks, named, core + exported + other + hooks));
+  const state = "var quantities = [3, 5];";
+  preserves(split(state + hooks, named, core + "export " + state + hooks));
+  loss(
+    split(state + hooks, named, core + "export " + state.replace("var", "let") + hooks),
+    "different binding",
+  );
+  const body = "class Item { price(){return 3;} } const quantities = [new Item().price(), 5];";
+  const files = split(body + hooks, named, core + body + hooks + "export { quantities };");
+  possibleMoves(files);
+  files.at(-1)!.after = files.at(-1)!.after!.replace("return 3", "return 4");
+  loss(files, "changed class");
+  for (const effect of ["static { reset(); }", "static x = load();", "[install()](){}"]) {
+    loss(split(fixture + hooks, named, core + exported + "class Row {" + effect + "}" + hooks), effect);
+  }
 });
 
 test("a moved fixture initializer must keep its inputs, frequency, position and import", (t) => {

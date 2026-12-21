@@ -264,7 +264,7 @@ test("runner controls block and ordinary properties, mocks, error handling and t
   const edit = "vi.mock('store');const x = item as any; try { load(); } catch { return 1; }";
   assert.deepEqual(kinds("", edit).sort(), ["any", "cast", "mock", "silent-catch"]);
   assert.equal(scan("", edit).blocking, 0);
-  assert.deepEqual(kinds("", "try { load() } catch {}"), []);
+  assert.deepEqual(kinds("", "try { load() } catch {}"), ["silent-catch"]);
   assert.deepEqual(kinds("", "try { load() } catch (e) { throw e }"), []);
   assert.deepEqual(kinds("", "try { load() } catch (e) { logger.warn(e) }"), []);
 });

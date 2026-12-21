@@ -30,7 +30,12 @@ Keep a JSON profile in a trusted location outside the repository. Both `evidence
 ~~~json
 {
   "version": 1,
-  "protect": ["test/setup.ts", ".config/lint.json", "**/*-baseline.json"]
+  "protect": ["test/setup.ts", ".config/lint.json", "**/*-baseline.json"],
+  "reporters": ["reportFault"],
+  "policyCleanup": {
+    "subjects": ["*adopt test standards*"],
+    "labels": ["testing policy"]
+  }
 }
 ~~~
 
@@ -39,7 +44,11 @@ node dist/src/evidence-cli.js --repo /work/project --base HEAD --profile /privat
 node dist/src/audit-cli.js --repo /work/project --review --profile /private/project.json --json
 ~~~
 
-The profile requires `version` and `protect` and accepts an optional `unprotect` array. It must be a regular file of at most 1 MiB. The checker resolves symlinks and rejects files inside the target worktree, Git directory or common Git directory. Paths in the profile follow the same rules as `--protect`. Extra flags extend the profile. Repeat `--unprotect GLOB` to remove a built-in standalone path match. Explicit `protect` entries always take precedence. An exception applies only to the path rule. Content checks such as changed package scripts and missing assertions still run. Both commands record `profileDigest` for the effective version and sorted, deduplicated caller globs. Order, duplicate entries and file location do not affect the digest. Keep the profile with the report for reproduction.
+The profile requires `version` and `protect`. The optional fields are `unprotect`, `reporters` and `policyCleanup`. Use a regular file of at most 1 MiB. The checker resolves symlinks and rejects files inside the target worktree, Git directory or common Git directory. Paths follow the same rules as `--protect`. Extra flags extend the profile. Repeat `--unprotect GLOB` to remove a built-in standalone path match. Explicit protections take precedence. Content checks such as changed package scripts and missing assertions still run. Both commands record a `profileDigest` of the effective settings. Array order, duplicate entries and file location do not affect it.
+
+`reporters` lists exact, case-sensitive function or method names. For example, `reportFault` matches both `reportFault(e)` and `monitor.reportFault(e)`. It leaves `reportFaultLater(e)` alone. The same rules apply to the working tree and to later rechecks of historical findings.
+
+`policyCleanup` affects [review ordering](weekly-review.md) only. Either a subject pattern or an exact PR label can match. Subject patterns match the whole subject, ignoring case, with `*` for any sequence of characters. Other characters are literal. Labels use a case-insensitive exact match from the supplied `--github-prs` or factory-map snapshot, keyed by merge SHA. Without that data only subject patterns can match. Keep the profile and any input snapshots with the report.
 
 ## Unattended pipelines
 
@@ -58,9 +67,9 @@ Write brace choices together, as in `{pipeline,ci}/**`. Both commands exit with 
 
 Your patterns must match letter case exactly on every platform. Wildcards also match names that begin with a dot, so `pipeline/**` covers `pipeline/.env`. Square brackets form a character set, so `app/[id]/**` matches `app/i/page.tsx` and leaves the folder `app/[id]` unprotected. Put each literal bracket in brackets of its own, as in `app/[[]id[]]/**`. A leading `!` would exclude nothing, so it is rejected. For a path that begins with `!`, start the pattern with `?`.
 
-Each explicitly protected path with changed content gets one blocking `protected` finding, even when patterns overlap. The standalone defaults cover `.claude/settings*` and hook files, including nested settings and hooks. Skill scripts and documentation have no blanket path rule. Use `--protect '**/.claude/**'` to cover the entire directory. The separate protected-line policy retains full coverage. Built-in names match in any letter case, because Windows and macOS hand `Vitest.config.ts` to a tool that asks for `vitest.config.ts`. The working-tree scan ignores file mode changes and normalizes CRLF to LF, so changes to those alone produce no finding.
+Each explicitly protected path with changed content gets one blocking `protected` finding, even when patterns overlap, except for [recognized ratchets](#ratchet-baselines). The standalone defaults cover `.claude/settings*` and hook files, including nested settings and hooks. Skill scripts and documentation have no blanket path rule. Use `--protect '**/.claude/**'` to cover the entire directory. The separate protected-line policy retains full coverage. Built-in names match in any letter case, because Windows and macOS hand `Vitest.config.ts` to a tool that asks for `vitest.config.ts`. The working-tree scan ignores file mode changes and normalizes CRLF to LF, so changes to those alone produce no finding.
 
-An untracked file under a protected pattern blocks too. That includes a file the operating system or an editor leaves there, such as `.DS_Store` or a swap file. The check ignores your global Git ignore file, so list such names in the repository's `.gitignore` or in `.git/info/exclude`.
+The same rules apply to untracked files under protected patterns. That includes a file the operating system or an editor leaves there, such as `.DS_Store` or a swap file. The check ignores your global Git ignore file, so list such names in the repository's `.gitignore` or in `.git/info/exclude`.
 
 **Use the CLI exit code to decide what happens next.** Capture the JSON report on stdout for exits 0 and 1. Treat exit 2, a missing report or an unexpected failure as an incomplete check. If the engine ignores exit codes, wrap the command and map the result to the engine's own pass, retry or failure outcome. For example, the [Attractor tool handler](https://github.com/strongdm/attractor/blob/main/attractor-spec.md#410-tool-handler) leaves the mapping of shell exit codes to the implementation.
 
@@ -86,6 +95,8 @@ The standalone rules include Oxlint disable comments, Oxlint configuration, `pnp
 
 **Informational findings** cover changed expectations and snapshots, new mocks, casts, non-null assertions and `any`, test renames and moves, recognizable test data writes, discarded errors, tests without recognized assertions, added package dependencies, new ES module exports and net growth over 100 lines in a file.
 
+`silent-catch` includes empty catches, even with a comment, and inline rejection handlers such as `.catch(() => {})` and `.catch(() => undefined)`. Throwing, returning the caught error, calling a recognized reporter, setting a visible failure state or returning a recognized failure result such as `unavailable(...)` can account for the error. A report inside an uncalled nested function does not count. This is a syntax check. It cannot verify every runtime path or the behavior of a custom function.
+
 `test-file-write` indicates a write to a data-like filename such as `sample.txt` or `data.jsonl` in a test. This syntax heuristic cannot verify the actual destination. Inspect the path. Unknown targets, writes to runner settings and destructive operations such as `unlinkSync` remain blocking where detected. The full line still treats the recognized data writes as runner edits.
 
 `test-env-fixture` highlights changes to an existing application `process.env.*_ARGS` string inside a direct test. The identifier values must change together with matching string checks later in that test. Switches and the rest of the test structure must stay the same. Review the new arguments and expectations together. New assignments and recognized runner controls still block. The full line continues to treat these fixtures as runner edits.
@@ -96,13 +107,23 @@ Unslop first matches unique parsed test calls with the title removed. Exactly ma
 
 When a file splits, the checker compares the effective hooks on each side. It reads changed relative modules as source without executing them. A bare import or a used named import can load top-level hooks and mocks. The module can also export fixtures directly or through a local list such as `export { rows as samples }`. An explicit installer must be called once, unconditionally, and register its hooks synchronously.
 
-The comparison follows fixture bindings, including standalone spies, values captured by helpers, and `let` variables written only inside direct hooks. It checks the data passed to `it.each` as well as the callback. For simple imported factories and supported constructors, the initializer, inputs, number of calls and order relative to hook and mock registrations must agree, even if the test never reads the result.
+The comparison follows fixture bindings, including standalone spies, values captured by helpers, and `let` or `var` variables written only inside direct hooks. It checks the data passed to `it.each` as well as the callback. A write outside the hooks prevents verification for setup actions and exported fixtures that depend on the variable. An unused function that changes independent state leaves other fixtures alone.
 
-A changed teardown, mock target, binding or registration order can prevent a verified move even if the test file is identical. If a matching body has unverified setup, its test and assertion losses **still block** with contextual confidence. Look in the finding's review reason for the first unresolved operation and its file and line when available. For example, check for a re-export, a cycle, an ambiguous import or an unrecognized top-level call. Multiple findings can point to the same setup line.
+Unslop compares simple imported factory calls and supported built-ins even when no test reads the result. A fixture can contain nested objects and arrays with allocations such as `{ filters: { ids: new Set() } }`, calls to `Date.UTC` or `Symbol`, and `Object.freeze` or `structuredClone` on a fresh object or array literal. The entire initializer, its inputs, the number of calls and their order relative to hook and mock registrations must agree. An unrecognized call in another field still prevents a verified move.
+
+A plain class, a simple destructured literal or a type-only re-export can coexist with the hooks. The checker compares the values used by a test or its hooks. It also checks the order of actions that run when a module loads, including bare imports that carry startup code without registering a hook.
+
+If hooks stay in the test, an extracted or inlined `.test-support` or `.test-helpers` file can still supply the same named fixtures and parameter tables. This comparison requires a new or removed support file with no startup actions, matching declarations and the same captured inputs.
+
+A unique, enabled test that moves between files with the same checks, hooks, inputs and ordered setup actions can still depend on code the checker cannot inspect. Examples include an unchanged setup import outside the diff and an opaque initializer that moved with the test. In that case the standalone commands report one informational `test-moved-unverified` event per test. Its assertions count as uncertain. The diagnostic points to the operation to inspect. The separate protected-line comparison remains strict.
+
+Changed or missing setup actions, ambiguous destinations, changed teardowns, cycles and lost checks still block. An identical test body alone cannot establish that the destination runs the same checks.
 
 A uniquely matched test can lose a check during a move. The surviving checks must appear in their original order at the same points between actions. The report links the loss to its original line.
 
 For positive spy assertions, a call count and an argument list are separate constraints. Adding an argument check to an exact one-call count tightens the expectation. Dropping that argument check loosens it. Changing two calls to one while adding an argument check leaves the comparison uncertain. See [accuracy regression cases](accuracy-regressions.md).
+
+Adding a wildcard argument inside an otherwise unchanged expected array is an uncertain `expectation-changed`. Replacing an existing value with a wildcard can still widen the check. For a deferred field, a new direct equality assertion in the same block can preserve the original check. For example, after changing `tags: { sale: true }` to `tags: expect.any(Function)` in an expectation on `item`, add `expect(item.tags()).toEqual({ sale: true })`. The receiver, field path, expected data and other arguments must match. The check may use a direct `const` binding for the same call argument or follow simple literal checks on other fields. Conditional, unrelated or partial follow-ups do not qualify.
 
 Within one file and suite, a uniquely matched test can also be renamed while adding direct assertions or tightening a recognized matcher. The test must register directly, keep the same callback structure and setup, and preserve the order and number of occurrences of the original checks. For example, replacing `expect(ready).toBeTruthy()` with `expect(ready).toBe(true)` reports a rename and an expectation change. Newly introduced issues, such as an assertion on a literal, still appear.
 
@@ -151,7 +172,20 @@ Each `.each` or `.for` declaration counts once. `knownRows` counts literal rows,
 
 **Biome.** Suppression findings record the rule and scope of `biome-ignore`, `biome-ignore-all` and matching start/end ranges in source comments. A range counts once at its opening line. Unpaired markers are labeled separately. Quoted examples are ignored.
 
-Both commands protect root and nested `biome.json`, `biome.jsonc`, `rstest.config.*` and `rstest.setup.*` files. Supported Rstest suffixes are `ts`, `mts`, `cts`, `js`, `mjs` and `cjs`. When visible in the syntax, the report names changed project lists, discovery filters, setup and coverage settings. The checker never loads the target's configuration. New static Rstest, Vitest, Vite, Playwright and Jest default exports with no settings beyond optional literal aliases get an informational `protected` finding. An isolated change to literal Rstest aliases is also informational. Check resolution and inherited defaults. Changes to discovery, setup, coverage, runtime options or dynamic configuration remain blocking, as do deletions and caller-protected edits. For custom paths, pass additional globs from the caller.
+Both commands protect root and nested `biome.json`, `biome.jsonc`, `rstest.config.*` and `rstest.setup.*` files. Supported Rstest suffixes are `ts`, `mts`, `cts`, `js`, `mjs` and `cjs`. When visible in the syntax, the report names changed project lists, discovery filters, setup and coverage settings. The checker never executes the configuration.
+
+- A new static Rstest, Vitest, Vite, Playwright or Jest default export with only optional aliases gets an informational `protected` finding. In a package directory under `packages`, `apps` or `services`, a new config can also have ordinary static settings such as nonempty `setupFiles`. The directory convention identifies a package. It does not establish when the package itself was created.
+- Isolated Rstest alias changes can use a top-level `const alias`, a package config wrapper and `join(import.meta.dirname, "src")` imported from `node:path`. Every other part of the parsed file must match. Dynamic paths, spreads and changes to setup or test discovery stay blocking.
+- New package TypeScript configs with recognized settings and additions confined to `compilerOptions.paths` are informational. Check inherited defaults and alias precedence. Editing or removing an existing mapping, changing other compiler settings, deleting a config or explicitly protecting it keeps the blocker.
+- A new named package manifest can introduce conventional direct test, build, type-check or lint scripts such as `rstest run` and `tsc --noEmit`. Edits to existing scripts, lifecycle commands, shell fallbacks and other protected settings still block.
+
+### Ratchet baselines
+
+Pass `--protect '**/*-baseline.json'` to review upper limits. A recognized file gets one `ratchet` finding with its direction and numeric totals. An increased allowance blocks. A decrease earns a tightening event. An initial value and a change with an equal total are informational. Check equal totals for redistribution among files.
+
+Supported shapes include nonnegative safe integers, named counts or byte limits, counts by file, lists of distinct exception strings, import-cycle paths and named violation records. A record can specify a count. Location fields such as line numbers never contribute to the total. For example, changing `{"counts":{"a":4,"b":2}}` to `{"counts":{"a":3,"b":2}}` tightens the total from 6 to 5. A total and breakdown must agree. Unknown units, schema changes, inconsistent totals, duplicate keys, malformed data, deletions and independent built-in path protections retain ordinary protected review. The separate protected-line policy is unchanged.
+
+For custom paths, pass additional globs from the caller.
 
 ~~~sh
 node dist/src/evidence-cli.js --repo /work/project --base HEAD \

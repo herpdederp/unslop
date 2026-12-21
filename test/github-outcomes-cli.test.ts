@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { git, temporary } from "../src/source.js";
@@ -79,6 +79,9 @@ test("offline GitHub CLI discovers the qualified rollback and separates test wea
   const { outcomes, commits } = JSON.parse(result.stdout);
   assert.equal(commits.length, 1);
   assert.equal(outcomes.overall.total, 1);
+  assert.equal(outcomes.overall.sizeBaseline.measured, 1);
+  assert.equal(outcomes.records[0].size.lines, 2);
+  assert.match(run().stdout, /Size-only Brier score n\/a/);
   assert.equal(outcomes.overall.weakening.reported.weakening.positive, 1);
   assert.equal(outcomes.overall.weakening.defect.weakening.positive, 0);
   assert.equal(outcomes.overall.weakening.revert.weakening.positive, 0);
@@ -89,4 +92,15 @@ test("offline GitHub CLI discovers the qualified rollback and separates test wea
   assert.match(run().stdout, /Test weakening 1\/1 .*other blockers only no data/);
   assert.match(run("--html", "--github", "other/repo").stderr, /github-outcome-repository-mismatch/);
   assert.equal(run("--attribution-only").status, 2);
+  const snapshot = JSON.parse(readFileSync(feed, "utf8"));
+  snapshot.hostname = "tenant.ghe.com";
+  writeFileSync(feed, JSON.stringify(snapshot));
+  assert.match(run("--hostname", "github.com").stderr, /github-outcome-hostname-mismatch/);
+  const enterprise = run("--review", "--html");
+  assert.equal(enterprise.status, 0, enterprise.stderr);
+  assert.match(enterprise.stdout, /"hostname":"tenant.ghe.com"/);
+  assert.match(enterprise.stdout, /https:\/\/tenant\.ghe\.com\/example\/project\/blob\//);
+  assert.doesNotMatch(enterprise.stdout, new RegExp(secret));
+  assert.match(enterprise.stdout, /Brier lift/);
+  new Function(enterprise.stdout.split("<script>")[1]!.split("</script>")[0]!);
 });

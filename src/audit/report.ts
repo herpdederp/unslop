@@ -1,6 +1,6 @@
 import { checkEvidence, protectedEntry, type Report } from "../evidence/check.js";
-import { effectiveProfile } from "../evidence/profile.js";
-import { registrationHistory, type WeeklyReview, type ReviewScope } from "./review.js";
+import { cleanupSubject, effectiveProfile, type ProfileOptions } from "../evidence/profile.js";
+import { productionAreas, registrationHistory, type WeeklyReview, type ReviewScope } from "./review.js";
 import { balance, type FileEvidence } from "../analysis/counts.js";
 import { isSource } from "../analysis/syntax.js";
 import { confidence, type AttributionMap } from "./attribution.js";
@@ -8,10 +8,23 @@ import { calibrate } from "./calibration.js";
 import { compareFactories, workCategory, ruleset } from "./factories.js";
 import { endpointFiles, history, iso, landings, type Window } from "./history.js";
 import { trackOutcomes, type OutcomeOptions } from "./outcomes.js";
+import type { AuditCache } from "./cache.js";
+import { digest } from "../core.js";
+import { changeSizes } from "./size.js";
 
 export type AuditFinding = Pick<
   Report["findings"][number],
-  "id" | "kind" | "severity" | "path" | "line" | "side" | "output" | "instruction" | "area" | "review"
+  | "id"
+  | "kind"
+  | "severity"
+  | "path"
+  | "line"
+  | "side"
+  | "output"
+  | "instruction"
+  | "area"
+  | "review"
+  | "ratchet"
 > & {
   status: "outstanding" | "resolved" | "event" | "unknown";
   resolvedBy?: string;
@@ -26,7 +39,7 @@ type Baseline = {
   skipped?: boolean;
   open: Open[];
 };
-const events = new Set(["file-moved", "test-moved", "test-renamed"]);
+const events = new Set(["file-moved", "test-moved", "test-moved-unverified", "test-renamed"]);
 
 // When either comparison was skipped, the Git entry can still prove an exact
 // restoration, including a return to an absent path after an addition.
@@ -47,14 +60,29 @@ function revisit(
   commit: string,
   protect: string[],
   unprotect: string[],
+  reporters: string[],
+  afterId: string | undefined,
+  cache?: ReturnType<AuditCache>,
 ) {
   const counts = new Map<string, number>();
+  let unmeasured = false;
   if (baseline.before !== after && baseline.open.length) {
     const changes = [{ path: baseline.path, before: baseline.before, after }];
-    for (const { signal } of checkEvidence(changes, [], false, protect, { unprotect }).findings)
+    const compute = () =>
+      checkEvidence(changes, [], false, protect, { unprotect, reporters }).findings.map(
+        ({ signal, kind }) => ({ signal, kind }),
+      );
+    const signals = cache ? cache.revisit(baseline.path, baseline.beforeId, afterId, compute) : compute();
+    for (const { signal, kind } of signals) {
+      if (kind === "protected") unmeasured = true;
       counts.set(signal, (counts.get(signal) ?? 0) + 1);
+    }
   }
   baseline.open = baseline.open.filter(({ signal, finding }) => {
+    if (finding.ratchet && unmeasured) {
+      finding.status = "unknown";
+      return false;
+    }
     const count = counts.get(signal) ?? 0;
     if (count) {
       counts.set(signal, count - 1);
@@ -74,6 +102,7 @@ function summarize(commits: { paths: number; skipped: unknown[]; findings: Audit
     blocking = totals(),
     info = totals();
   const kinds = new Map<string, ReturnType<typeof totals>>();
+  const ratchets = { tightened: 0, loosened: 0, unchanged: 0, added: 0 };
   let blocked = 0,
     informationalOnly = 0,
     paths = 0,
@@ -84,6 +113,7 @@ function summarize(commits: { paths: number; skipped: unknown[]; findings: Audit
     if (c.findings.some((f) => f.severity === "blocking")) blocked++;
     else if (c.findings.length) informationalOnly++;
     for (const f of c.findings) {
+      if (f.ratchet) ratchets[f.ratchet.direction]++;
       const bucket = kinds.get(f.kind) ?? totals();
       kinds.set(f.kind, bucket);
       for (const t of [all, bucket, f.severity === "blocking" ? blocking : info]) {
@@ -102,6 +132,7 @@ function summarize(commits: { paths: number; skipped: unknown[]; findings: Audit
     all,
     blocking,
     info,
+    ratchets,
     byKind: Object.fromEntries([...kinds].sort(([a], [b]) => a.localeCompare(b))),
   };
 }
@@ -160,16 +191,43 @@ function endpoints(
   };
 }
 
+export type AuditProgress = (
+  stage: "history" | "size" | "evidence" | "summary" | "outcomes",
+  done: number,
+  total: number,
+  cached: number,
+) => void;
 export function audit(
   repo: string,
   head: string,
   window: Window,
   protect: string[] = [],
   factories?: { attribution: AttributionMap; split?: number; outcomes?: OutcomeOptions },
-  options: { scope?: ReviewScope; unprotect?: string[] } = {},
+  options: ProfileOptions & {
+    scope?: ReviewScope;
+    unprotect?: string[];
+    cache?: AuditCache;
+    progress?: AuditProgress;
+  } = {},
 ) {
-  const { profileDigest, unprotect } = effectiveProfile(protect, options.unprotect);
+  options.progress?.("history", 0, 0, 0);
+  const { profileDigest, unprotect, reporters, policyCleanup } = effectiveProfile(
+    protect,
+    options.unprotect,
+    options,
+  );
   const { tip, rows, shallowBoundary } = history(repo, head, window, factories?.attribution);
+  const rules = ruleset(protect, unprotect, reporters);
+  const namespace = digest([rules, profileDigest]);
+  if (factories?.outcomes) options.progress?.("size", 0, rows.length, 0);
+  const sizes = factories?.outcomes
+    ? changeSizes(
+        repo,
+        rows.map((row) => row.commit),
+      )
+    : undefined;
+  let cached = 0;
+  options.progress?.("evidence", 0, rows.length, 0);
   const last = new Map<string, string>();
   for (const row of rows) {
     options.scope?.observe(row.commit, row.files);
@@ -184,11 +242,16 @@ export function audit(
     const findings: AuditFinding[] = [];
     const opened = new Map<string, Open[]>();
     const moves = new Map<string, string>();
-    const checked = checkEvidence(changes, [], false, protect, {
-      unprotect,
-      subject: row.subject,
-      skipped: row.skipped.length,
-    });
+    const cache = options.cache?.(commit, namespace, [row.parent, row.subject, [...entries], row.skipped]);
+    if (cache?.checks) cached++;
+    const checked =
+      cache?.checks ??
+      checkEvidence(changes, [], false, protect, {
+        unprotect,
+        reporters,
+        subject: row.subject,
+        skipped: row.skipped.length,
+      });
     for (const item of checked.findings) {
       const { id, kind, path, line, side, output, severity, instruction, signal, review, area } = item;
       if (kind === "file-moved") moves.set(output, path);
@@ -215,7 +278,8 @@ export function audit(
         area,
         severity,
         instruction,
-        status: events.has(kind) ? "event" : "outstanding",
+        ...(item.ratchet && { ratchet: item.ratchet }),
+        status: events.has(kind) || (item.ratchet && severity === "info") ? "event" : "outstanding",
       };
       findings.push(finding);
       if (finding.status === "outstanding" && last.get(path) !== commit) {
@@ -294,7 +358,7 @@ export function audit(
           }
         }
         if (base.skipped) revisitProtected(base, entry.after, commit);
-        else revisit(base, after, commit, protect, unprotect);
+        else revisit(base, after, commit, protect, unprotect, reporters, entry.after, cache);
       }
       const keep = prior.filter((b) => b.open.length);
       const open = opened.get(path);
@@ -303,27 +367,41 @@ export function audit(
       else pending.delete(path);
     }
     for (const [path, bases] of transfers) pending.set(path, [...(pending.get(path) ?? []), ...bases]);
+    cache?.save({ counts: checked.counts, findings: checked.findings });
     const work = factories && !row.skipped.length && changes.length ? workCategory(changes) : undefined;
+    const cleanup = factories?.attribution.policyCleanups?.has(commit)
+      ? "label"
+      : cleanupSubject(row.subject, policyCleanup.subjects)
+        ? "subject"
+        : undefined;
     commits.push({
       ...row,
+      ...(sizes && { size: sizes.get(commit) }),
+      productionAreas: productionAreas(changes),
+      ...(cleanup && { policyCleanup: cleanup }),
       ...(row.factory && { factoryConfidence: confidence(row.factory) }),
       counts: checked.counts,
       findings,
       ...(work && { work, calibration: calibrate(changes, findings) }),
     });
+    options.progress?.("evidence", commits.length, rows.length, cached);
   }
+  options.progress?.("summary", commits.length, rows.length, cached);
+  const summary = summarize(commits);
+  const boundaries = endpoints(repo, rows, commits);
+  if (factories?.outcomes) options.progress?.("outcomes", commits.length, rows.length, cached);
   return {
     version: 1,
     head: tip,
     profileDigest,
-    ruleset: ruleset(protect, unprotect),
+    ruleset: rules,
     ...(window.after && { after: window.after }),
     from: iso(window.from),
     to: iso(window.to),
     firstParent: true,
     ...(shallowBoundary && { shallowBoundary }),
-    summary: summarize(commits),
-    endpoints: endpoints(repo, rows, commits),
+    summary,
+    endpoints: boundaries,
     ...(factories && {
       factories: compareFactories(
         commits,
@@ -332,6 +410,7 @@ export function audit(
         factories.split,
         factories.attribution.markers,
         unprotect,
+        reporters,
       ),
     }),
     ...(factories?.outcomes && {
