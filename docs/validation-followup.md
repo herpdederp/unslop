@@ -82,7 +82,7 @@ The new count agreed with the old one on 16,386 inputs. We compared full reports
 
 ## Repeat the scale check
 
-Use a complete local copy of [Kody](https://github.com/kody-hq/kody) and a new output directory outside it. The [benchmark](../scripts/benchmark-cache.mjs) reads local Git objects and does not execute the target project.
+Use a local copy of [Kody](https://github.com/kody-hq/kody) with the full history and blobs for the pinned ranges and a new output directory outside it. The [benchmark](../scripts/benchmark-cache.mjs) reads local Git objects and does not execute the target project.
 
 ~~~sh
 npm run build
@@ -99,9 +99,32 @@ Each result records `measuredSizes`, the number of mature landings with a known 
 
 ### Observed results
 
-**Historical measurements.** The run below computed outcomes after the audit and omitted changed-line counts from the outcome analysis. Its digests establish agreement between cached and uncached runs of that earlier benchmark. The current script collects those counts during the audit, so repeat the benchmark before using these timings or report sizes to estimate current CLI performance.
+**December 21, 2026 · Unslop `55c9286`.** The warm audit took **23 min 15 s** with all 3,000 landings cached. After advancing 50 commits, the audit took **21 min 30 s** with the existing cache. Compared with the uncached run at each respective head, elapsed time fell by **80.3%** and **48.7%**. Both full and compact JSON matched their uncached SHA-256 digests at each head. The [verified measurements](cache-benchmark.json) include the six revision pins, stage timings, sizes and digests.
 
-The Windows x64 run used Node 24.19.0. Each row is one fresh process. Other work ran on this machine during parts of the experiment. The elapsed times describe this run and depend on machine load and the history being scanned. In particular, a cold cache needs to compute and write the analyses.
+| Run | Elapsed seconds | Peak Node MiB | Landing hits | Landing misses | Reused finding checks |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Initial head, no cache | 7,096.3 | 2,820.8 | — | — | — |
+| Initial head, cold | 4,452.2 | 2,835.9 | 0 | 3,000 | 0 |
+| Initial head, warm | 1,394.9 | 2,113.8 | 3,000 | 0 | 80,287 |
+| Advanced 50, existing cache | 1,290.4 | 3,074.1 | 2,950 | 50 | 75,921 |
+| Advanced 50, no cache | 2,515.9 | 3,378.5 | — | — | — |
+
+**Warm repeat.** After the five passes, a separate fresh process reran the initial head using a copy of the final cache. It took **756.1 seconds (12 min 36 s)**, 45.8% less time than the first warm pass. Both runs had 3,000 hits, zero misses, 80,287 reused checks and identical full and compact digests. Even the quicker repeat took over 16 times the historical 45.9 seconds. The two observations show how much elapsed time can vary at the same hit count.
+
+The cache held 3,050 JSON files totaling 246.2 MiB after the advance, excluding filesystem overhead. Each file stores a landing analysis and its related finding checks. Even with all landings cached, the audit still reads Git history and blobs, checks the availability of requested source files, and rebuilds the report.
+
+| Current period | Mature with changed-line counts | Pending | Partial or empty | Full JSON bytes | Compact JSON bytes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Initial head | 469 of 469 | 980 | 51 | 42,206,747 | 389,574 |
+| Advanced 50 | 433 of 433 | 1,016 | 51 | 41,701,036 | 389,270 |
+
+The rerun used Node 24.19.0 and Git 2.55.0.windows.3 on Windows x64. The local shallow clone contained 3,159 first-parent commits at the supplied head, covering all 3,050 needed for these two windows. The six pins and default profile matched the earlier study.
+
+Each row is one fresh process. Available memory fell below 1 GiB during the initial uncached run. The cold pass finished sooner despite computing every landing, and the two uncached times differed substantially. Treat these as observations under varying load. The detector, cache implementation and outcome workload changed between studies, so the timings cannot isolate the cost of the changed-line calculation. The [three smaller replays](accuracy-regressions.md#measurement-and-repeat-audit-validation) measure weekly reviews without outcomes.
+
+### Historical results before changed-line collection
+
+The earlier Windows x64 run used Node 24.19.0 and the same Kody windows. It computed outcomes after the audit and omitted changed-line counts. Its warm pass took 45.9 seconds. Use the corrected run above for current performance estimates.
 
 | Run | Elapsed seconds | Peak Node MiB | Landing hits | Landing misses | Reused finding checks |
 | --- | ---: | ---: | ---: | ---: | ---: |
