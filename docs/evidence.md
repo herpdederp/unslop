@@ -211,6 +211,8 @@ When a loop skips cases with a leading `if (excluded.includes(row.id)) continue`
 
 ### Changes to checks and test execution
 
+A single new `const` immediately before a direct assertion can retain the same check. For example, extracting `const status = response.status` before `expect(status).toBe(201)` preserves the original observation when inlining the read reconstructs the original test. A simple throwing callback and a primitive literal in an argument can also qualify. The setup change stays visible. Reassigned or shared variables, intervening statements, changed matchers, ambiguous registrations and changes to the surrounding test prevent this adjustment.
+
 A literal `toMatchObject({ id: 7, paid: true })` narrowed to `{ id: 7 }` accepts receipts that previously failed. The `matcher-widened` finding names the lost field. Reordering keys preserves the check. Spreads, computed keys, negation and simultaneous changes to the retained values cannot establish this direction.
 
 An immediate `if (!receipt.paid) return` before `expect(receipt.paid).toBe(true)` skips the check in the very case it should reject. The standalone `assertion-bypassed` rule needs a matching local expression and a bare return. An unrelated guard or repeated function call cannot prove a bypass.

@@ -47,6 +47,7 @@ import {
 } from "./test-tables.js";
 import { testSupport, type TestLookup, type TestSupport } from "./test-support.js";
 import { changesState, testExtension, type Extension } from "./renames.js";
+import { subjectAlias } from "./subject-alias.js";
 import { mockCall, parameterTable, runtimeSkip, rstestUtility } from "./rstest.js";
 import { emptyChanges, emptyCounts, type AssertionChanges, type FileEvidence } from "./counts.js";
 import { suppressions } from "./suppressions.js";
@@ -1004,6 +1005,7 @@ function compare(
   const { edits, renamed } = testMoves(path, a, b, sourcePath);
   const setup = new Set<string>();
   const normalized = new Set<string>();
+  const aliases = new Map<ts.CallExpression, string>();
   const affected: { scope: string; line: number; reason: string }[] = [];
   for (const [key, facts] of a) {
     if (!key.startsWith('["test",')) continue;
@@ -1018,7 +1020,13 @@ function compare(
         normalized.add(scope);
         setup.add(scope);
       }
-      if (changedExecution(was, next) || registered(was) !== registered(next)) setup.add(scope);
+      if (changedExecution(was, next) || registered(was) !== registered(next)) {
+        setup.add(scope);
+        if (!file.incomplete && sourcePath === path && !renamed.has(scope) && !normalized.has(scope)) {
+          const alias = subjectAlias(was, next);
+          if (alias) aliases.set(alias.call, alias.key);
+        }
+      }
     }
   }
   for (const key of unique([...a.keys(), ...b.keys()])) {
@@ -1127,7 +1135,12 @@ function compare(
       }
       const shifted = matchAssertions(
         old,
-        current,
+        aliases.size
+          ? current.map((f) => {
+              const key = !f.ineffective && aliases.get(f.check!.call);
+              return key ? { ...f, key } : f;
+            })
+          : current,
         file.assertions,
         setup.has(output) || change === "setup",
         change === "result",

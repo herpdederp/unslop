@@ -43,6 +43,7 @@ export function ruleset(protect: string[], unprotect: string[] = [], reporters: 
   const modules = [
     "../core",
     "../analysis/assertions",
+    "../analysis/subject-alias",
     "../analysis/counts",
     "./rule-calibration",
     "../analysis/errors",
