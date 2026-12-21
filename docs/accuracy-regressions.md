@@ -11,7 +11,7 @@ npm test
 npm run test:accuracy
 ~~~
 
-The first command runs the full suite. The second runs the focused regression tests, including the additional shared-module, review, configuration, attribution and runner cases below. All cases live in ordinary `.test.ts` files so failures also break the default test run.
+The first command runs the full suite. The second runs the focused regression tests for detection, review, measurement, outcomes and repeat audits. All cases live in ordinary `.test.ts` files so failures also break the default test run.
 
 The first complete run of the synthetic suite passed all nine controls. Fourteen acceptance cases failed, with seven covering moves and confidence, five covering matcher direction and two covering review priorities. One of those two specifies a new filter. These are targeted examples, so the pass rate cannot estimate real-world accuracy.
 
@@ -30,6 +30,34 @@ All examples use synthetic source and disposable Git repositories. [The split fi
 | [Runner behavior](../test/runner-accuracy.test.ts) | Playwright annotations belong to their test. A positive per-test timeout can be reviewed without blocking. | Retain unconditional skips, deleted assertions, global controls and direct runner interference. |
 | [Call assertions](../test/call-matchers.test.ts) | A lost count constraint, a widened existing argument constraint or a changed spy still warrants review. | Compare call count and arguments together in both directions. |
 | [Review priorities](../test/review-priorities.test.ts) | Independent blockers remain visible even when the total test count holds steady or grows. | Remove spurious priority markers and filter the shortlist without deleting audit evidence. |
+| [Measurement](../test/measurement.test.ts) and [history](../test/audit.test.ts) | Compare rates only for the same landings and counting rules. | Exercise non-merge app changes, interior exclusions and mismatched SHA sets. Withhold trends across definition, unit or basis changes and incomplete periods. |
+| [Held-out labels](../test/evaluation.test.ts) | Balanced landings remain review candidates. | Draw independently of findings and compare agreed preserved splits with genuine losses. Withhold rates when labels disagree or support is too low. |
+| [Outcomes](../test/holdout.test.ts) | Keep a broken build separate from a production defect. | Enforce equal follow-up, purge training overlap and compare helpful and harmful signals against size and validation controls. Report weak support. |
+| [Export](../test/export-outcomes.test.ts) and [links](../test/github-outcomes-cli.test.ts) | Apply the selected GitHub host to paginated export, event identity and offline review. | Reject mismatched hosts, require opt-in for nonpublic data and keep progress off stdout. |
+| [Repeat audits](../test/audit-scale.test.ts) | Reuse immutable results while replaying status and ranking. | Compare cold, warm and uncached reports. Invalidate changed profiles, rules and damaged entries. Keep compact output consistent with the full review and exit code. |
+| [File growth](../test/growth-recheck.test.ts) | Reuse the line count when growth is the only finding for a file revision. | Check the 100-line threshold, final newlines, multiple earlier revisions, exact moves, deletions, unavailable files and findings that resolve in different orders. |
+| [Intentional deletions](../test/intentional-review.test.ts) | Approve individual findings for one landing. | Preserve the remaining evidence, score and exit policy. Reject invalid declarations and keep filtered reports out of evaluation. |
+| [Later test repairs](../test/same-test-fixes.test.ts) | Trace the same test across changes while keeping unconfirmed leads out of outcome rates. | Exercise duplicate and dynamic titles, runner changes, restorations, follow-up windows, intervening edits and dismissals. |
+| [Public studies](../test/followup.test.ts) and [retrospective](../test/retrospective-size.test.ts) | Bind blind packets to a fixed sample and keep comparisons reproducible. | Reject incomplete or rewritten windows, unsafe benchmark output, inconsistent cache results, duplicate data and overlap across training and evaluation. |
+
+### Additional reference examples
+
+These fixtures run in the same two suites. Each checks a concrete change alongside a control or a case where the evidence is incomplete.
+
+| Area | Expected result | Control or limit |
+| --- | --- | --- |
+| [Imported test data and helpers](../test/support-history.test.ts) | Removing the zero-price row reaches the unchanged caller in evidence, weekly audit, direct review and behavior planning. | Reordering rows preserves the checks. A cycle or multiple matching modules leaves the result uncertain. |
+| [Completion claims](../test/completion-claims.test.ts) | A matching, trusted run needs passing tests to support a pass claim. | An empty Node run can exit successfully. Entirely skipped and uncounted runs also leave the claim unverified. |
+| [Runner setup](../test/support-history.test.ts) | An explicit Vitest or Jest setup path exposes a new success exit. | Unrelated scripts, shadowed names and nonzero exits do not establish this finding. |
+| [Grouped losses](../test/review-priorities.test.ts) | The lost payment assertion stays visible alongside the ambiguous replacement test. | Score the group once and preserve the registration uncertainty. |
+| [Assertion strength](../test/assertion-execution.test.ts) | Dropping a literal field or returning early on the exact failed condition weakens the check. | Reordered fields and unrelated guards do not establish a loss. |
+| [Test selection](../test/ci-protections.test.ts) | Identify new project and test-name filters in scripts and workflow steps. | A reporter option carries no selection warning. Never infer a count of lost tests from a filter alone. |
+| [Mutation budgets](../test/behavior.test.ts) | Count eligible, selected, attempted, conclusive and pending trials, including truncated runs. | Distinguish zero budget, failed controls and timeouts from completed checks. |
+| [External snapshots](../test/snapshot-replay.test.ts) | A matched snapshot follows its suite across both implementations. | A missing or ambiguous owner leaves the replay unresolved. |
+| [Rule calibration](../test/audit.test.ts) | Count each affected commit once per rule. | Keep unknown comparisons separate. An empty eligible population has no rate. |
+| [Review discussions](../test/review-threads.test.ts) | Match unresolved discussions by merge commit and file, then show coverage for eligible commits. | Exclude unrelated threads and comment text. Declarations can change the shortlist while the audit retains the full evidence. |
+
+The separate [Docker worker tests](../test/worker.integration.ts) also run a real Vitest suite with an unchanged greeting test and two versions of its external snapshot. The four combinations show whether the earlier check still detects the behavior change.
 
 ## 1. Restore move detection without hiding changed setup
 
@@ -68,6 +96,28 @@ Normalize `toHaveBeenCalledOnce()` and `toHaveBeenCalledTimes(1)` to the same co
 - The [pinned benchmark](../scripts/benchmark-review.mjs) separates scanning, preceding-period replay, ranking, outcomes, sampling, rendering, compact bytes and peak memory. It alternates build order on identical inputs and reports medians. Setup and relative import resolution are cached separately for each side of a change. The checker indexes candidate groups and the offline page renders collapsed details on demand.
 - Keep the [clean-install checks](cli-install.md#verified-matrix) for both registries and supported Node versions. Diagnose hosted-service failures independently of scanner results.
 - Before expanding the rules, run the existing [Solid and Rstest replays](p0-validation.md) and [three-project benchmark](p1-validation.md). Review disagreements in both directions, including changes that lost their last blocker. Sample unflagged commits too. Compare per-rule precision, recall and false positives, then evaluate the shortlist with the [frozen review protocol](evaluation.md). Reserve fresh history for the final decision. Lower alert counts alone cannot establish improved accuracy.
+
+## Public validation follow-up
+
+The [follow-up study](validation-followup.md) records the larger cache benchmark, the public outcome comparisons and the reserved samples. The 22 new regressions bring the focused suite to 217 tests. All 217 passed with Node 24.19.0 on Windows and Linux. The full Windows run passed 608 tests and skipped a case-sensitive filename check that passed separately on Linux. All 11 seeded policy replays passed.
+
+Keep the benchmark and worksheet results separate from estimates of error rates. Two independent human reviewers still need to assess the reserved changes.
+
+## Measurement and repeat audit validation
+
+All 195 focused tests passed on both Windows and Linux with Node 24.19.0. This includes 20 new tests for the measurement and scale changes. The full Windows run passed 586 tests with zero failures. The temporary filesystem ignored letter case, so one case-sensitive filename check was skipped there and passed separately on Linux. All 11 seeded policy replays passed.
+
+We replayed the [pinned histories](p1-windows.json) against `155d3da`. Each project contributed 40 current first-parent landings and the preceding 40. All 240 retained the same findings, summary counts, endpoint changes and top-ten review results. For each project the new build produced identical full reports with the cache disabled, empty and warm.
+
+| Project | Reused landings on the warm run | Full JSON bytes | Summary JSON bytes |
+| --- | ---: | ---: | ---: |
+| Solid | 80 | 630,309 | 6,683 |
+| Rstest | 80 | 361,848 | 6,926 |
+| OpenClaw | 80 | 1,231,838 | 6,727 |
+
+Byte counts cover the current report with its preceding-period comparison, serialized as compact UTF-8 JSON without a trailing newline. These runs used the default profile and no external outcomes. The measurements describe output size. The audit still reads changed blobs and builds the report in memory.
+
+We installed the CLI archive from its shrinkwrap in a fresh directory and checked that all four direct dependencies resolved locally. A separate Solid replay compared two four-commit ranges and passed the compact review through [trend evaluation](measurement.md). GitHub host tests used offline fixtures. Independent [held-out labels](evaluation.md#measure-preserved-splits-and-real-losses) are still needed to estimate detection accuracy.
 
 ## Shared setup and review validation
 

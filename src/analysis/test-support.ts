@@ -1,9 +1,8 @@
-import { posix } from "node:path";
 import ts from "typescript";
 import type { Tree } from "../core.js";
 import { assertion } from "./assertions.js";
 import type { Change } from "./evidence.js";
-import { hookModulePaths } from "./hook-setup.js";
+import { aliasConfig, importedValue, runnerConfig, mayForward } from "./support-modules.js";
 import { parameterTable } from "./rstest.js";
 import { returnedCall } from "./test-helpers.js";
 import {
@@ -23,37 +22,27 @@ import { checkedIteration, literalTable, stableTable, tableExpression } from "./
 
 // The optional source supplies only context. It never adds a path to a diff,
 // to the inventory of changed tests, or to the caller's declaration file.
-export type TestLookup = (targets: ReadonlySet<string>) => {
+export type TestLookup = (
+  targets: ReadonlySet<string>,
+  purpose?: "setup" | "files",
+) => {
   tests: Change[];
   paths: ReadonlySet<string>;
   incomplete?: boolean;
+  uncertain?: (path: string) => void;
+  caller?: (path: string) => void;
 };
-// This only shortlists source files to parse. Strings and comments alone
-// can never establish that the named export was used.
-export function relativeSpecifiers(text: string) {
-  return [...text.matchAll(/["'](\.\.?\/[^"'\r\n]*)["']/g)].map((m) => m[1]!);
-}
-export function possibleImporter(targets: ReadonlySet<string>) {
-  const stem = (path: string) => path.replace(/\.[cm]?[jt]sx?$/i, "");
-  const wanted = new Set(
-    [...targets].flatMap((path) => {
-      const name = stem(path);
-      return posix.basename(name) === "index" ? [name, posix.dirname(name)] : [name];
-    }),
-  );
-  return (path: string, imports: string[]) => {
-    const dir = posix.dirname(path);
-    return imports.some((specifier) => wanted.has(stem(posix.join(dir, specifier).replace(/\/$/, ""))));
-  };
-}
 export function treeTests(before: Tree, after: Tree): TestLookup {
-  return (targets) => {
+  return (_targets, purpose) => {
     const paths = new Set([...Object.keys(before), ...Object.keys(after)]);
-    const matches = possibleImporter(targets);
     const relevant = (path: string) =>
-      isTest(path) &&
-      (matches(path, relativeSpecifiers(before[path] ?? "")) ||
-        (before[path] !== after[path] && matches(path, relativeSpecifiers(after[path] ?? ""))));
+      purpose === "files"
+        ? _targets.has(path)
+        : purpose === "setup"
+          ? runnerConfig(path)
+          : aliasConfig(path) ||
+            isTest(path) ||
+            (isSource(path) && [before[path], after[path]].some((text) => text && mayForward(text)));
     return {
       paths,
       tests: [...paths].filter(relevant).map((path) => ({
@@ -82,6 +71,26 @@ export type TestSupport = {
   prior: Map<string, Set<string>>;
   affected: Set<string>;
 };
+
+// Only swap a module outside test directories if its other code is unchanged.
+// Protected assertion rewrites keep tables in the comparison. Local suite
+// replay can also move literal data proven to feed tests on both sides.
+export function supportShape(side: Side, path: string, text?: string, includeTables = false) {
+  const omit = new Set<ts.Node>();
+  let file: ts.SourceFile | undefined;
+  for (const call of side.helpers.keys()) {
+    file = call.getSourceFile();
+    omit.add(ts.isExpressionStatement(call.parent) ? call.parent : call);
+  }
+  if (includeTables)
+    for (const table of side.tables.values()) {
+      file = table.getSourceFile();
+      omit.add(table);
+    }
+  if (!file && text !== undefined) file = parseSource(path, text);
+  return file && syntaxKey(file, omit);
+}
+
 function side(): Side {
   return { helpers: new Map(), tables: new Map() };
 }
@@ -188,9 +197,9 @@ function values(file: ts.SourceFile) {
 type Targets = Map<string, Map<string, Target>>;
 function consumers(
   file: ts.SourceFile,
-  targets: Targets,
-  paths: ReadonlySet<string>,
+  resolve: ReturnType<typeof importedValue<Target>>,
   phase: "prior" | "current",
+  caller?: (path: string) => void,
 ) {
   const imports = new Map<ts.Node, Target>();
   for (const s of file.statements) {
@@ -198,22 +207,18 @@ function consumers(
       !ts.isImportDeclaration(s) ||
       !s.importClause ||
       s.importClause.isTypeOnly ||
-      !ts.isStringLiteral(s.moduleSpecifier) ||
-      !/^\.\.?\//.test(s.moduleSpecifier.text)
+      !ts.isStringLiteral(s.moduleSpecifier)
     )
       continue;
-    const base = posix.join(posix.dirname(file.fileName), s.moduleSpecifier.text);
-    const candidates = [...hookModulePaths(base)].filter((p) => paths.has(p) || targets.has(p));
-    if (candidates.length !== 1) continue;
-    const exports = targets.get(candidates[0]!);
-    if (!exports) continue;
     const clause = s.importClause;
-    const primary = exports.get("default");
+    const primary = clause.name && resolve(file.fileName, s.moduleSpecifier.text, "default");
     if (clause.name && primary) imports.set(clause, primary);
     const named = clause.namedBindings;
     if (!named || !ts.isNamedImports(named)) continue;
     for (const spec of named.elements) {
-      const target = exports.get((spec.propertyName ?? spec.name).text);
+      const target =
+        !spec.isTypeOnly &&
+        resolve(file.fileName, s.moduleSpecifier.text, (spec.propertyName ?? spec.name).text);
       if (target && !spec.isTypeOnly) imports.set(spec, target);
     }
   }
@@ -227,6 +232,7 @@ function consumers(
     if (table) {
       if (!(target.before?.table || target.after?.table) || !stableTable(binding)) return;
     } else if (!(target.before?.checks || target.after?.checks)) return;
+    caller?.(file.fileName);
     target[phase].add(file.fileName + " > " + testScope(owner));
     if (phase !== "current") return;
     const affected = target.affected;
@@ -286,17 +292,24 @@ export function testSupport(files: Source[], lookup?: TestLookup) {
   const extra = lookup?.(new Set(targets.keys()));
   const paths = new Set(files.map((f) => f.path));
   const available = extra ? new Set([...extra.paths, ...paths]) : paths;
+  const sources = [...files, ...(extra?.tests ?? []).filter((f) => !paths.has(f.path))];
+  function bindings(side: "before" | "after") {
+    const present = new Set(available);
+    for (const f of sources) if (f[side] === undefined) present.delete(f.path);
+    return importedValue(targets, present, sources, side, extra?.uncertain);
+  }
+  const priorBindings = bindings("before"),
+    currentBindings = bindings("after");
   function inspect(change: Source) {
     if (!isTest(change.path)) return;
     const parse = (text?: string, cached?: ts.SourceFile) =>
       text && /\bimport\b/.test(text) ? (cached ?? parseSource(change.path, text)) : undefined;
     const old = parse(change.before, change.old);
     const next = change.before === change.after ? old : parse(change.after, change.next);
-    if (old) consumers(old, targets, available, "prior");
-    if (next) consumers(next, targets, available, "current");
+    if (old) consumers(old, priorBindings, "prior", extra?.caller);
+    if (next) consumers(next, currentBindings, "current", extra?.caller);
   }
-  for (const change of files) inspect(change);
-  for (const change of extra?.tests ?? []) if (!paths.has(change.path)) inspect(change);
+  for (const change of sources) inspect(change);
   for (const [path, exports] of targets) {
     const support: TestSupport = {
       before: side(),

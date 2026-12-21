@@ -365,6 +365,16 @@ export function runtimeSkip(call: ts.CallExpression, owner: ts.CallExpression) {
 
 // Keep the generic mock and timeout heuristics for other frameworks. For a
 // known Rstest receiver, check its binding before using a method name.
+export function mockCall(call: ts.CallExpression, utility = rstestUtility(call)) {
+  return (
+    utility === "mock" ||
+    (!utility &&
+      /(?:^|\.)(?:mock|doMock|mock\w+|spyOn|stub\w*|fake|replaceProperty|useFakeTimers|setMock|fn)$/.test(
+        call.expression.getText(),
+      ))
+  );
+}
+
 export function rstestUtility(call: ts.CallExpression) {
   const target = call.expression;
   if (!ts.isPropertyAccessExpression(target) || !ts.isIdentifier(target.expression)) return;

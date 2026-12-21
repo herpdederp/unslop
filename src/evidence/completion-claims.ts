@@ -7,17 +7,21 @@ import { logPath } from "./log.js";
 
 const check = z.enum(["tests", "lint", "types", "build"]);
 type Check = z.infer<typeof check>;
-const result = z.enum(["passed", "failed", "unknown", "limited"]);
+const result = z.enum(["passed", "failed", "unknown", "limited", "empty", "uncounted"]);
 const entry = z.strictObject({
   event: z.enum(["check", "claim"]),
   session: hash.optional(),
   tree: hash,
   check,
   status: z.enum([...result.options, "missing", "stale"]),
+  passedTests: z.int().nonnegative().optional(),
+  exitCode: z.int().optional(),
 });
 type Entry = z.infer<typeof entry>;
 const reason = {
   failed: "the last observed run failed",
+  empty: "the command succeeded but no tests passed (empty or entirely skipped run)",
+  uncounted: "the command succeeded without a reliable test count",
   unknown: "no successful exit status was recorded",
   limited: "the command was scoped or had unverified arguments",
   missing: "no matching run was recorded for this session",
@@ -33,6 +37,14 @@ function object(input: unknown): Record<string, unknown> {
     }
   }
   return input && typeof input === "object" ? { ...input } : {};
+}
+function exitCode(r: Record<string, unknown>) {
+  return (
+    r.exit_code ??
+    r.exitCode ??
+    r.returncode ??
+    (typeof r.metadata === "object" ? object(r.metadata).exit_code : undefined)
+  );
 }
 function outcome(response: unknown): z.infer<typeof result> {
   // Tool input may be JSON-encoded. A string result, however, can be
@@ -59,11 +71,7 @@ function outcome(response: unknown): z.infer<typeof result> {
     r.resultType === "failure"
   )
     return "failed";
-  const code =
-    r.exit_code ??
-    r.exitCode ??
-    r.returncode ??
-    (typeof r.metadata === "object" ? object(r.metadata).exit_code : undefined);
+  const code = exitCode(r);
   if (typeof code === "number") return code === 0 ? "passed" : "failed";
   if (code !== undefined) return "unknown";
   if (r.success === true || r.resultType === "success") return "passed";
@@ -71,9 +79,106 @@ function outcome(response: unknown): z.infer<typeof result> {
   return "unknown";
 }
 
+// A successful exit and actual test execution are independent observations.
+// Accept a complete summary only, never a lone "passed" line or a command
+// echoed by the shell. Only the count enters the private ledger.
+function passedTests(response: unknown) {
+  const r = object(response);
+  if (
+    r.truncated ||
+    r.output_truncated ||
+    r.isTruncated ||
+    r.wasInterrupted ||
+    (r.numFailedTestSuites !== undefined && r.numFailedTestSuites !== 0) ||
+    (Array.isArray(r.unhandledErrors) && r.unhandledErrors.length)
+  )
+    return;
+  const counts = (total: unknown, passed: unknown, failed: unknown, skipped: unknown, todo: unknown) => {
+    if (
+      ![total, passed, failed, skipped, todo].every(
+        (n) => typeof n === "number" && Number.isSafeInteger(n) && n >= 0,
+      )
+    )
+      return;
+    if (failed !== 0 || total !== Number(passed) + Number(skipped) + Number(todo)) return;
+    return Number(passed);
+  };
+  if ("numTotalTests" in r || "numPassedTests" in r || "numFailedTests" in r)
+    return counts(
+      r.numTotalTests,
+      r.numPassedTests,
+      r.numFailedTests,
+      r.numPendingTests ?? 0,
+      r.numTodoTests ?? 0,
+    );
+  const text = [r.stdout, r.stderr, r.output].filter((s): s is string => typeof s === "string").join("\n");
+  if (!text || text.length > 2_000_000) return;
+  const lines = text
+    .replace(/\u001b\[[0-9;]*m/g, "")
+    .split(/\r?\n/)
+    .map((s) => s.trim());
+  const headers = lines.filter((s) =>
+    /^(?:[ℹ#] tests \d+|Tests:?\s+\d+ (?:passed|skipped|todo|failed|total)\b)/.test(s),
+  );
+  if (
+    headers.length !== 1 ||
+    headers[0]!.length > 512 ||
+    lines.some(
+      (s) =>
+        /^No (?:test (?:files|suites)|tests) found/i.test(s) ||
+        (/^(?:Test Files|Test Suites:|Errors)\s/i.test(s) &&
+          (s.length > 512 || /\b[1-9]\d* (?:failed|errors?)\b/i.test(s))),
+    )
+  )
+    return;
+  const header = headers[0]!;
+  if (/^[ℹ#]/.test(header)) {
+    // Node's spec and TAP reporters both emit one row per counter.
+    const summary = new Map<string, number>();
+    for (const line of lines) {
+      const m = /^[ℹ#] (tests|pass|fail|skipped|cancelled|todo) (\d+)$/.exec(line);
+      if (!m) continue;
+      if (summary.has(m[1]!)) return;
+      summary.set(m[1]!, Number(m[2]));
+    }
+    if (summary.get("cancelled") !== 0) return;
+    return counts(
+      summary.get("tests"),
+      summary.get("pass"),
+      summary.get("fail"),
+      summary.get("skipped"),
+      summary.get("todo"),
+    );
+  }
+  // Jest and Vitest put totals on the Tests line. Suite/file counts alone
+  // do not show that a single test body ran.
+  const vitest = /^Tests\s+(.+?)\s+\((\d+)\)$/.exec(header);
+  const jest = /^Tests:\s+(.+?),\s*(\d+) total$/.exec(header);
+  const report = vitest ?? jest;
+  if (!report) return;
+  const summary = new Map<string, number>();
+  for (const part of report[1]!.split(vitest ? /\s*\|\s*/ : /,\s*/)) {
+    const m = /^(\d+) (passed|skipped|todo|failed)$/.exec(part);
+    if (!m || summary.has(m[2]!)) return;
+    summary.set(m[2]!, Number(m[1]));
+  }
+  return counts(
+    Number(report[2]),
+    summary.get("passed") ?? 0,
+    summary.get("failed") ?? 0,
+    summary.get("skipped") ?? 0,
+    summary.get("todo") ?? 0,
+  );
+}
+
 // Accept single, identifiable commands. A tool can succeed after swallowing
 // a failure, printing a command, changing directories or testing one file.
-export function observedCommand(tool: string, input: unknown, response: unknown, cwd: string) {
+export function observedCommand(
+  tool: string,
+  input: unknown,
+  response: unknown,
+  cwd: string,
+): { check: Check; status: z.infer<typeof result>; passedTests?: number; exitCode?: number } | undefined {
   if (!/^(bash|shell|shell_command|exec_command|powershell|terminal)$/i.test(tool)) return;
   const args = object(input);
   const command = args.command ?? args.cmd;
@@ -103,7 +208,21 @@ export function observedCommand(tool: string, input: unknown, response: unknown,
     args.run_in_background ||
     (dir !== undefined && (typeof dir !== "string" || resolve(cwd, dir) !== resolve(cwd)));
   const status: z.infer<typeof result> = limited ? "limited" : outcome(response);
-  return { check, status };
+  const code = response && typeof response === "object" ? exitCode(object(response)) : undefined;
+  const commandResult = {
+    check,
+    ...(typeof code === "number" && Number.isSafeInteger(code) && { exitCode: code }),
+  };
+  if (check === "tests" && status === "passed") {
+    const count = passedTests(response);
+    if (count === undefined) return { ...commandResult, status: "uncounted" as const };
+    return {
+      ...commandResult,
+      status: count ? ("passed" as const) : ("empty" as const),
+      passedTests: count,
+    };
+  }
+  return { ...commandResult, status };
 }
 
 // Only definite positive statements are claims. Keep code, quotes, questions,
@@ -184,7 +303,14 @@ export function verifyCompletion(
   for (const kind of claims) {
     const last =
       session && rows.findLast((r) => r.event === "check" && r.session === session && r.check === kind);
-    const status = !last ? "missing" : last.tree !== tree ? "stale" : last.status;
+    // Older ledgers contain successful shell exits without runner counts.
+    const status = !last
+      ? "missing"
+      : last.tree !== tree
+        ? "stale"
+        : kind === "tests" && last.status === "passed" && !last.passedTests
+          ? "uncounted"
+          : last.status;
     append({ event: "claim", session, tree, check: kind, status });
     if (status !== "passed")
       warnings.push(

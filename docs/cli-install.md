@@ -1,6 +1,10 @@
 # Install the local Unslop CLI
 
-Use Node 24.14 or later in the 24.x line, npm and a recent Git with `--no-lazy-fetch` and `--since-as-filter`. The standalone archive provides [working-tree checks](evidence.md), [history audits](audit.md) and [review evaluation](evaluation.md). It uses TypeScript, YAML, Zod and the SAX parser `saxes@6.0.0` with `xmlchars@2.2.0` for Cobertura XML. Builds that import `minimatch` also include the matcher and its three dependencies. The archive omits the hosted controller, database, sandbox and mutation tooling.
+Use Node 24.14 or later in the 24.x line, npm and a recent Git with `--no-lazy-fetch` and `--since-as-filter`. The standalone archive provides [working-tree checks](evidence.md), [history audits](audit.md), [review evaluation](evaluation.md), [behavioral verification](behavior-review.md) and [controlled comparisons](review-studies.md).
+
+The archive uses TypeScript, YAML, Zod and the SAX parser `saxes@6.0.0` with `xmlchars@2.2.0` for Cobertura XML. Builds that import `minimatch` also include the matcher and its three dependencies. The archive omits the hosted controller, database, sandbox, Stryker and Vitest. The optional local fault runner requires an existing Vitest 4 installation in the project or a directory specified with `--deps`.
+
+[Discovery](discovery.md) also runs from the standalone archive. Use `node cli.mjs discover --help` from the extracted package. Its generated examples use Node and the included TypeScript compiler. The local model adapter under `examples/discovery` is opt-in.
 
 ## Install from an archive
 
@@ -16,6 +20,12 @@ node cli.mjs --help
 node cli.mjs evidence --help
 node cli.mjs audit --help
 node cli.mjs evaluate --help
+node cli.mjs discover --help
+node cli.mjs behavior --help
+node cli.mjs gaps --help
+node cli.mjs review --help
+node cli.mjs compare --help
+node cli.mjs experiment --help
 ~~~
 
 The archive includes `npm-shrinkwrap.json` with the exact versions and integrity values from the full project lock. The first install still needs a registry or populated npm cache. After installation the commands read local files and Git history. They do not install the target project's dependencies.
@@ -51,7 +61,7 @@ npm run build
 node scripts/pack-cli.mjs
 ~~~
 
-The last command writes a versioned tarball and its `.sha256` file to `.work/packages/`. Pass an output directory as the first argument to change that location. Rebuild after source changes. The packager follows the imports of all three compiled entry points in `dist/` and preserves the module layout used to calculate the audit ruleset. It stops for a new dependency or an unpinned dependency graph so the smaller package can be reviewed. The pack step runs offline and never publishes.
+The last command writes a versioned tarball and its `.sha256` file to `.work/packages/`. Pass an output directory as the first argument to change that location. Rebuild after source changes. The packager follows imports from the CLI launcher into `dist/` and preserves the module layout used to calculate the audit ruleset. It stops for a new dependency or an unpinned dependency graph so the smaller package can be reviewed. The pack step runs offline and never publishes.
 
 The packager treats `minimatch/package.json`, used for the ruleset fingerprint, as part of `minimatch`. A build that imports either requires a direct pin to `minimatch@11.0.12` in both project manifests. The reviewed dependency tree includes `@isaacs/nonrecursive-glob-match@1.1.0`, `brace-expansion@5.1.4` and `balanced-match@4.0.4`. The packager checks the locked versions, dependency declarations, tarball URLs and SHA-512 integrity fields before copying the entries. If the tree changes, review it in [the packager](../scripts/pack-cli.mjs) and repeat the installation checks.
 
@@ -83,7 +93,7 @@ Run the full installation and build above with an empty npm cache. Then run the 
 node scripts/test-cli-install.mjs
 ~~~
 
-The test builds two archives and compares their bytes by SHA-256. It checks a clean full install through a local mirror restricted to public npm tarballs in the project lock. It then makes the locked `caniuse-lite` unavailable and verifies the smaller CLI still installs from both public npm and the mirror. Each install uses its own cache. The test exercises help, error status, a committed review with factory fingerprints, evaluation targets, a blank worksheet and a working-tree edit that disables a test. Temporary installations live under `.work/` and are cleaned up afterward.
+The test builds two archives and compares their bytes by SHA-256. It checks a clean full install through a local mirror restricted to public npm tarballs in the project lock. It then makes the locked `caniuse-lite` unavailable and verifies the smaller CLI still installs from both public npm and the mirror. Each install uses its own cache. The test exercises help, error status, a committed review with factory fingerprints, evaluation targets, a blank worksheet and a working-tree edit that disables a test. It also verifies the behavior plan, the short review and a sample paired comparison without installing Vitest. Temporary installations live under `.work/` and are cleaned up afterward.
 
 Use `node scripts/test-cli-install.mjs dist --standalone` to repeat just the archive and CLI checks. Repeat with the minimum and a newer supported Node 24 release. Compare hashes using the same source revision, compiler, npm version and platform. A loopback mirror exercises registry routing and missing packages. It cannot validate a particular company's authentication, certificate chain or cache policies.
 

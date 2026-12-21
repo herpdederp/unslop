@@ -35,7 +35,7 @@ test("feedback keeps project data in the local review and reuses checks for a wa
   const ci = join(dir.path, "ci.json");
   writeFileSync(ci, JSON.stringify([{ commit: head, validation: "passed", factory: "private-factory" }]));
   const out = join(dir.path, "result");
-  const run = feedback(repo, out, "--after", base, "--ci-records", ci, "--top", "1", "--warm");
+  const run = feedback(repo, out, "--after", base, "--ci-records", ci, "--top", "1", "--warm", "--flow");
   assert.equal(run.status, 0, run.stderr);
   const text = readFileSync(join(out, "summary.json"), "utf8");
   assert.doesNotMatch(text, /private-|privateFee|\bTester\b|test@example\.invalid|\.test\.ts/i);
@@ -46,6 +46,11 @@ test("feedback keeps project data in the local review and reuses checks for a wa
   assert.equal(summary.baseline, null);
   assert.equal(summary.comparison, null);
   assert.equal(summary.current.commits, 3);
+  assert.equal(summary.current.flow.lines.productAdded, 1);
+  assert.equal(summary.current.flow.coChange.landings, 1);
+  assert.equal(summary.current.flow.exports.noImporter, 1);
+  assert.equal(summary.current.flow.weekly, undefined);
+  assert.doesNotMatch(text, /\d{4}-\d{2}-\d{2}/);
   assert.equal(summary.current.blocked, 2);
   assert.equal(summary.current.byKind["matcher-widened"].blocking, 2);
   assert.equal(summary.current.attributed, 1);

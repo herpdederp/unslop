@@ -3,17 +3,13 @@
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { z } from "zod";
+import { githubSource, hostPattern, validHostname } from "../src/audit/github-host.ts";
 
 const number = z.int().positive();
 const time = z.iso.datetime({ offset: true }).transform(Date.parse);
 const sha = z.string().regex(/^[a-f0-9]{40}$/);
 const scope = z.object({
-  hostname: z
-    .string()
-    .max(253)
-    .regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/i)
-    .toLowerCase()
-    .default("github.com"),
+  hostname: z.string().refine(validHostname).toLowerCase().default("github.com"),
   repository: z.string().regex(/^[a-z0-9][a-z0-9-]{0,99}\/(?!\.{1,2}$)[a-z0-9_.-]{1,100}$/i),
   branch: z.string().min(1),
   from: time.optional(),
@@ -66,11 +62,11 @@ function check(ok) {
 export function worksheet(report, input) {
   const { outcomes, commits } = audit.parse(report);
   const feed = snapshot.parse(input);
-  const { repository, branch, from, through, hostname } = feed;
+  const { repository, branch, from, through } = feed;
   const meta = outcomes.github;
   check(
-    meta.repository === repository &&
-      meta.hostname === hostname &&
+    meta.hostname === feed.hostname &&
+      meta.repository === repository &&
       meta.branch === branch &&
       meta.from === from &&
       meta.through === through,
@@ -110,12 +106,8 @@ export function worksheet(report, input) {
     check(from === undefined || c.committedAt >= from);
     targets.set(c.commit, { pr, start: c.committedAt, due });
   }
-  const root = "https://" + hostname + "/" + repository;
-  const origin = hostname === "github.com" ? "" : hostname + "/";
-  const references = new RegExp(
-    mention.source.replace("github\\.com", hostname.replaceAll(".", "\\.")),
-    mention.flags,
-  );
+  const root = "https://" + feed.hostname + "/" + repository;
+  const refs = hostPattern(mention, feed.hostname);
   const rows = [];
   const seen = new Set();
   for (const issue of feed.issues) {
@@ -127,7 +119,7 @@ export function worksheet(report, input) {
       issue.title +
       "\n" +
       (issue.body ?? "")
-    ).matchAll(references)) {
+    ).matchAll(refs)) {
       if ((owner ?? qualified ?? repository).toLowerCase() !== repository.toLowerCase()) continue;
       const commit = (hash ?? full)?.toLowerCase() ?? byPR.get(Number(pull ?? local));
       const target = targets.get(commit);
@@ -147,7 +139,7 @@ export function worksheet(report, input) {
         issue: number,
         issueUrl: root + "/issues/" + number,
         at: new Date(createdAt).toISOString(),
-        source: "github:" + origin + repository + "#" + number,
+        source: githubSource(feed, number),
       });
     }
   }

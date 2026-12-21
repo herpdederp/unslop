@@ -18,13 +18,15 @@ import { temporary } from "../dist/src/source.js";
 import { indexHistory, selectCases, summarize } from "./feedback-data.mjs";
 import { renderFeedback } from "./feedback-html.mjs";
 
-const usage = `node scripts/feedback.mjs --repo DIR [--out NEW_DIRECTORY] [--compare] [--warm]
+const usage = `node scripts/feedback.mjs --repo DIR [--out NEW_DIRECTORY] [--compare] [--warm] [--flow]
   [--head REV] [--since 7d | --from DATE [--to DATE] | --after SHA] [--top 20]
   [--profile FILE] [--protect GLOB ...] [--factory-map FILE] [--github-prs FILE]
   [--ci-records FILE] [--outcomes FILE | --git-outcomes] [--follow-up-days N] [--compare-from DATE]
 
 Runs locally against a trusted Git checkout or bare repository. Uses first-parent history
 and known agent mappings. --compare uses the earlier checker bundled in the offline kit.
+--flow measures debt, test changes and 7, 14 and 30 day line survival on the current build.
+Choose an older date range with a later head for follow-up.
 --warm repeats the current audit with a temporary cache. The default output directory
 is ./unslop-feedback. Keep review.html private. Inspect summary.json before sharing.`;
 
@@ -52,6 +54,7 @@ function options() {
       "compare-from": value,
       compare: flag,
       warm: flag,
+      flow: flag,
       help: { ...flag, short: "h" },
     },
   }).values;
@@ -126,9 +129,19 @@ async function worker() {
     { attribution, outcomes, split },
     {
       ...profile,
+      flow: !baseline && v.flow,
+      flowDetails: false,
       cache: cachePath ? auditCache(repo, cachePath) : undefined,
       progress(stage, done, total, cached) {
-        cacheHits = cached;
+        if (stage === "evidence") cacheHits = cached;
+        if (stage === "source" && (!done || done === total || performance.now() - last > 5000)) {
+          last = performance.now();
+          console.error("[feedback] Initial source index · " + done + "/" + total + " files");
+        }
+        if (stage === "survival" && (!done || done === total || performance.now() - last > 5000)) {
+          last = performance.now();
+          console.error("[feedback] Line survival · " + done + "/" + total + " files");
+        }
         if (stage === "evidence" && (done === total || !done || performance.now() - last > 5000)) {
           last = performance.now();
           console.error("[feedback] " + done + "/" + total + " landings · " + cached + " cached");
@@ -150,6 +163,7 @@ async function worker() {
     fingerprint.update(row).update("\n");
   }
   stats.commitJsonBytes = bytes;
+  if (report.flow) fingerprint.update(JSON.stringify(report.flow));
   return { stats, ...selected, fingerprint: fingerprint.digest("hex") };
 }
 
@@ -198,6 +212,7 @@ function main() {
       schema: 1,
       top,
       settings: {
+        flow: !!v.flow,
         profile: v.profile !== undefined,
         protect: !!profile.protect.length,
         ci: v["ci-records"] !== undefined,

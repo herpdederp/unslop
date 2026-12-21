@@ -8,6 +8,50 @@ const path = "test/cart.test.ts";
 const wrap = (body: string) =>
   "import { test, expect } from 'vitest';\ntest('cap', async () => {\n" + body + "\n});";
 const check = "expect(price(175)).toBe(100);";
+
+test("partial receipt matchers distinguish field removal from reorder, addition and uncertain edits", () => {
+  const receipt = (body: string, negated = false) =>
+    "expect(cart())." + (negated ? "not." : "") + "toMatchObject({" + body + "});";
+  const was = receipt("id:7,paid:true");
+  const narrowed = inspect(receipt("id:7"), was);
+  assert.equal(narrowed.blocking, 1);
+  assert.equal(narrowed.counts.assertions.loosened, 1);
+  assert.match(narrowed.findings.find((f) => f.kind === "matcher-widened")!.review!.reason, /paid/);
+  assert.equal(inspect(receipt("paid:true,id:7"), was).counts.assertions.preserved, 1);
+  assert.equal(inspect(was, receipt("id:7")).counts.assertions.tightened, 1);
+  assert.equal(inspect(receipt("cost:{id:7}"), receipt("cost:{id:7,paid:true}")).blocking, 1);
+  for (const edit of ["id:8", "id:7,total:42", "...rest,id:7", "[key]:7", "id:n", "id:7,id:7"])
+    assert.equal(inspect(receipt(edit), was).blocking, 0, edit);
+  assert.equal(inspect(receipt("id:7", true), receipt("id:7,paid:true", true)).blocking, 0);
+});
+
+test("a return that bypasses the exact failing case is distinct from a general setup guard", () => {
+  const start = "const receipt=cart();\n";
+  const paid = "expect(receipt.paid).toBe(true);";
+  const result = inspect(start + "if (!receipt.paid) return;\n" + paid, start + paid);
+  const item = result.findings.find((f) => f.kind === "assertion-bypassed")!;
+  assert.equal(item.severity, "blocking");
+  assert.equal(item.review?.subject, "paid");
+  assert.equal(result.counts.assertions.loosened, 1);
+  assert.equal(result.counts.net.assertions, 0);
+  for (const guard of [
+    "if (!receipt.id) return;",
+    "if (receipt.paid) return;",
+    "if (!receipt.paid) throw Error();",
+    "if (!receipt.paid) return fail();",
+    "if (!receipt.paid) return; refresh();",
+    "// if (!receipt.paid) return;",
+  ])
+    assert.equal(blocked(start + guard + "\n" + paid, start + paid).length, 0, guard);
+  const negative = "expect(receipt.paid).toBeFalsy();";
+  assert.ok(
+    blocked(start + "if(receipt.paid){return;}" + negative, start + negative).some(
+      (f) => f.kind === "assertion-bypassed",
+    ),
+  );
+  const read = "expect(paid()).toBe(true);";
+  assert.equal(blocked("if (!paid()) return;" + read, read).length, 0);
+});
 const inspect = (body: string, original = check) =>
   checkEvidence([{ path, before: wrap(original), after: wrap(body) }]);
 const blocked = (body: string, original?: string) =>

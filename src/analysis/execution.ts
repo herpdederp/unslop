@@ -5,6 +5,7 @@ import { parameterTable } from "./rstest.js";
 import { lexicalBinding, syntaxKey, testName, testScope, visit } from "./syntax.js";
 import { helperBody, helperOwners } from "./test-helpers.js";
 import {
+  deferredHook,
   hookRegistration,
   importIdentity,
   importedSetup,
@@ -29,6 +30,8 @@ type Setup = {
   installers: ts.SourceFile[];
   initializers: FixtureInitializer[];
   compareInitializers: boolean;
+  factoryOnlyHooks: boolean;
+  factory?: string;
   opaque?: string;
   issue?: string;
 };
@@ -76,7 +79,9 @@ function setup(scope: Scope) {
     installers,
     initializers,
     compareInitializers: !!imported?.fixtures || initializers.some((step) => !step.inlineImport),
-    opaque: initializers.find((step) => step.opaque && !step.inlineImport)?.issue,
+    factory: imported?.factory,
+    factoryOnlyHooks: imported?.factoryOnlyHooks ?? false,
+    opaque: imported?.factory ?? initializers.find((step) => step.opaque && !step.inlineImport)?.issue,
     issue,
   };
   setups.set(scope, result);
@@ -126,7 +131,23 @@ function compareInitializers(a: ts.SourceFile, b: ts.SourceFile) {
     const l = left[i],
       r = right[i];
     if (!r) return "Parent setup in " + l!.issue;
-    if (!l || l.position !== r.position || l.key !== r.key) return "Candidate setup in " + r.issue;
+    if (!l || l.key !== r.key) return "Candidate setup in " + r.issue;
+    if (l.position !== r.position) {
+      // In an advisory factory match, an empty collection can cross a
+      // deferred callback registration. All other effects stay ordered.
+      const safe = (file: ts.SourceFile) => {
+        const s = setup(file);
+        return (!s.prefix.length || s.factoryOnlyHooks) && [...s.hooks.keys()].every(deferredHook);
+      };
+      if (
+        !l.emptyCollection ||
+        !r.emptyCollection ||
+        !(setup(a).factory || setup(b).factory) ||
+        !safe(a) ||
+        !safe(b)
+      )
+        return "Candidate setup in " + r.issue;
+    }
   }
   return null;
 }
@@ -213,6 +234,7 @@ export function hookContext(call: ts.CallExpression) {
     issue: issue ?? opaque,
     uncertain: !!issue || !!opaque,
     comparable: !issue,
+    factory: scopes[0]?.factory,
     unresolved: scopes[0]?.unresolved ?? noImports,
     fixtures: scopes[0]?.fixtures ?? false,
     installers: scopes.flatMap((scope) => scope.installers),

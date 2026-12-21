@@ -20,9 +20,27 @@ export const reviewView = {
   script: `
 {
  const w=report.review;
- el('selectedCount').textContent=w.ranked.length+' potential test weakenings selected from '+num(w.eligible.length)+' commits with open blockers. Same-package weakening comes first and policy cleanups come last. Score ties favor net assertion loss, then widened matcher groups, then the later landing.';
+ const coverage=w.threadCoverage;
+ if(coverage)add(el('shortlist'),'p','Unresolved discussions at '+coverage.capturedAt+' · '+coverage.complete+'/'+coverage.eligible+' eligible commits fully checked · '+coverage.partial+' partial · '+coverage.unavailable+' unavailable · '+coverage.unmatched+' unmatched · '+coverage.observed+' threads inspected. Links match the merge commit and file. Thread state can change after merge.','muted');
+ el('selectedCount').textContent=w.ranked.length+' potential test weakenings selected from '+num(w.eligible.length)+' commits with '+(w.declarations?'undeclared ':'')+'open blockers. Same-package weakening comes first and policy cleanups come last. Score ties favor net assertion loss, then widened matcher groups, then the later landing.';
  if(w.exclusions)add(el('shortlist'),'p',w.exclusions.notice,'side');
  if(w.filterNotice)add(el('shortlist'),'p',w.filterNotice,'side');
+ if(w.declarations){
+   add(el('shortlist'),'p',w.declarations.notice,'side');
+   if(w.declarations.applied.length){
+     const details=add(el('shortlist'),'details','');
+     add(details,'summary','Intentional losses · '+num(w.declarations.applied.length));
+     onExpand(details,()=>{
+       for(const row of w.declarations.applied){
+         const info=add(details,'article','');
+         link(info,'Commit '+short(row.commit),'commit/'+row.commit);
+         add(info,'p',row.kind+' · '+row.test+' · '+row.path+(row.line?':'+row.line+' (parent)':''));
+         add(info,'code',row.edit);
+         add(info,'p',row.reviewer+' · '+row.reason);
+       }
+     });
+   }
+ }
  if(!w.ranked.length)add(el('shortlist'),'p',w.netLossOnly?'No direct signals match the net-loss filter.':'No direct evidence of test weakening in this period.');
  el('context').firstElementChild.textContent='Contextual review · '+num(w.contextual.length);
  el('context').hidden=!w.contextual.length;
@@ -60,7 +78,9 @@ export const reviewView = {
     else path.textContent=label;
     if(e.ref&&e.ref!==r.commit)add(path,'span',' · parent '+short(e.ref),'muted');
     add(line,'p',e.confidence+' · '+(e.subject?e.subject+' · ':'')+e.reason,'muted');
+    for(const a of e.assertions||[])add(line,'p','assertion-removed · '+a.confidence+(a.subject?' · '+a.subject:'')+(a.line?' · line '+a.line:'')+' · '+a.reason,'muted');
     if(e.findings.length>1)add(line,'small',e.findings.length+' grouped findings');
+    for(const t of e.discussions||[])link(add(line,'p',''),'Unresolved discussion on PR #'+t.pr+(t.outdated?' (outdated)':''),'pull/'+t.pr+'#discussion_r'+t.comment);
   }
   if(summary)summary.textContent=num(losses-3)+' more loss groups';
   add(add(d,'article',''),'button','Inspect all findings').onclick=()=>{

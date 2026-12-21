@@ -63,6 +63,12 @@ const kinds: Record<string, z.ZodType> = {
 };
 const help = `Anti-slop line v0.4.9
   stats                                  reproduce §§5.1–5.2
+  behavior [--execute]                compare original and changed tests against the same faults
+  gaps [--contracts FILE] [--execute] generate independent checks and test surviving faults
+  review [--input FILE]               show up to five priority findings with a full audit trail
+  discover [--execute] [--llm off]    find patterns and generate counterexamples at a commit
+  compare [template] --input FILE     compare measured outcomes on comparable tasks
+  experiment prepare | packets | run | blind | score     evaluate incremental review value
   replay --policy FILE [--input FILE]    run the seeded set and any extra regression cases
   probes --policy FILE --repo DIR --base SHA --input FILE --destination DIR
   ablate --input FILE                    compare individual and combined agent replays
@@ -77,10 +83,11 @@ const help = `Anti-slop line v0.4.9
   diff --policy FILE --spec FILE --repo DIR --base SHA --head SHA
   evidence --repo DIR --base REV [--file PATH ...] [--profile FILE] [--protect GLOB ...] [--unprotect GLOB ...]  see evidence --help
   audit [--repo DIR] [--since 2d | --from DATE] [--to DATE] [--head REV] [--protect GLOB ...] [--unprotect GLOB ...] [--json | --html]
+        [--flow] [--progress | --no-progress] [--summary] [--cache DIR | --cache-dir DIR] [--hostname HOST]
         [--profile FILE] [--after SHA] [--review [--top 10] [--net-loss-only] [--previous-after SHA]]
         [--factories] [--known-agents] [--factory-map FILE] [--compare-from DATE] [--github-prs FILE] [--ci-records FILE]
-        [--attribution-only] [--outcomes FILE] [--git-outcomes] [--github-outcomes FILE] [--follow-up-days 30]  see audit --help
-  evaluate targets | sample | score     evaluate a saved review with independent labels, see evaluate --help
+        [--attribution-only] [--outcomes FILE] [--git-outcomes [--same-test-fixes]] [--github-outcomes FILE] [--follow-up-days 30]  see audit --help
+  evaluate targets | sample | score | trends     compare a saved review with labels or external measurements
   edit [--policy FILE --base SHA] [--repo DIR] [--file PATH]  local feedback only
   select --policy FILE [--input FILE]    inspect latest product main in protected CI
   decoys --policy FILE --kind D1|D2|D3|D4   exercise a private shadow tree
@@ -100,7 +107,17 @@ const {
   positionals: [command, ...args],
   values: v,
 } = parseArgs({
-  args: ["evidence", "audit", "evaluate"].includes(process.argv[2] ?? "")
+  args: [
+    "evidence",
+    "audit",
+    "evaluate",
+    "behavior",
+    "gaps",
+    "review",
+    "compare",
+    "experiment",
+    "discover",
+  ].includes(process.argv[2] ?? "")
     ? process.argv.slice(2, 3)
     : process.argv.slice(2),
   allowPositionals: true,
@@ -129,6 +146,10 @@ const input = () => parse(read(needed(v.input, "input")), { maxAliasCount: 0 });
 async function main() {
   const root = resolve(v.repo ?? ".");
   if (!command || command === "help" || v.help) return console.log(help);
+  if (command === "discover")
+    return (await import("./discover-cli.js")).discoverMain(process.argv.slice(3));
+  if (["behavior", "gaps", "review", "compare", "experiment"].includes(command))
+    return (await import("./review-cli.js")).reviewMain(command, process.argv.slice(3));
   if (command === "evidence")
     return (await import("./evidence-cli.js")).evidenceMain(process.argv.slice(3));
   if (command === "audit") return (await import("./audit-cli.js")).auditMain(process.argv.slice(3));

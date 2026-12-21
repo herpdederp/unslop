@@ -151,6 +151,10 @@ If hooks stay in the test, an extracted or inlined `.test-support` or `.test-hel
 
 A unique, enabled test that moves between files with the same checks, hooks, inputs and ordered setup actions can still depend on code the checker cannot inspect. Examples include an unchanged setup import outside the diff and an opaque initializer that moved with the test. In that case the standalone commands report one informational `test-moved-unverified` event per test. Its assertions count as uncertain. The diagnostic points to the operation to inspect. The separate protected-line comparison remains strict.
 
+One supported split extracts setup into a named, synchronous function in a local helper. Each test file calls it once before registering tests. The function registers the same inline hooks and returns a plain object of local functions and constants. It can also expose mutable hook state through a getter that simply returns the matching variable. Reading that getter inside the test preserves a live read. Destructuring the getter during setup takes an early snapshot and prevents a match. An empty built-in Map or Set can move across a deferred hook registration when all other actions keep their order.
+
+For this split the checker follows a shared assertion through matching calls from active tests. It counts the helper's checks once. A copied but unused helper, a changed captured value, missing cleanup, a second construction or a lost caller can still produce a blocker. Inspect the original and destination hooks and run the affected tests before accepting an uncertain match.
+
 Changed or missing setup actions, ambiguous destinations, changed teardowns, cycles and lost checks still block. An identical test body alone cannot establish that the destination runs the same checks.
 
 A uniquely matched test can lose a check during a move. The surviving checks must appear in their original order at the same points between actions. The report links the loss to its original line.
@@ -188,7 +192,7 @@ The built-in protections include `.c8rc`, `.c8rc.json`, `.nycrc`, its JSON and Y
 
 ### Imported checks and test data
 
-When a helper or table changes, Unslop checks for tests that import it directly through a relative path. A finding names the export, points at its definition and lists the consuming test scopes. An unchanged test stays out of the changed-file totals. Several callers of the same helper do not multiply its assertion count.
+When a helper or table changes, `evidence`, `audit`, project `review` and the static portion of `behavior` check the same test consumers. A finding names the export, points at its definition and lists the consuming test scopes. An unchanged test stays out of the changed-file totals. Several callers of the same helper do not multiply its assertion count.
 
 | Change | What to expect |
 | --- | --- |
@@ -199,11 +203,23 @@ When a helper or table changes, Unslop checks for tests that import it directly 
 | A checked `.forEach()` input shrinks from three rows to two | Known losses identify the removed positions. A range selected by `.slice(1)` receives contextual review. An empty-argument `.slice()` keeps all rows. |
 | A test adds `const v = total(); expect(v).toBe(v)` | A blocking `self-comparison` finding asks for an independent expected value. Repeated calls and getter reads can differ and are excluded. |
 
-The comparison follows direct named and default imports, including aliases, and simple local helper delegation. It checks lexical bindings, skips ambiguous module paths and does not execute imports. Dynamic imports, package aliases, chains of re-exports and arbitrary callbacks are outside this analysis. A same-size replacement can still lose a boundary case. Check the input values and intent. Unslop reports row positions without printing fixture values.
+The comparison follows named and default imports, local renames, up to four explicit named re-exports and simple local helper delegation. It reads literal `compilerOptions.paths` mappings and `baseUrl` from the nearest `tsconfig.json` or `jsconfig.json`. It never executes imports or compiler plugins. Ambiguous or cyclic bindings encountered during resolution leave incomplete context. Star exports, inherited mappings, dynamic loading and arbitrary callbacks are outside this analysis. Reordering literal rows preserves the cases. A same-size replacement can still lose a boundary case. Check the input values and intent. Unslop reports row positions without printing fixture values.
 
 For a named-file scan, select the changed helper or data module. The scanner reads potential consumers from the base Git tree and accounts for edits to them. Unrelated findings on those consumers stay outside the selected report. In hosted criterion mapping, a test using a changed helper or table no longer counts as independently authored evidence. An ordinary application import alone does not change authorship.
 
 When a loop skips cases with a leading `if (excluded.includes(row.id)) continue`, adding a value to `excluded` can reduce the checks without editing the loop. The scanner also recognizes early returns in `.forEach`, negative membership filters and a literal `Set` with `.has`. It matches known primitive values or a direct property of a literal row. Only a proven reduction blocks. Unknown row counts leave an informational notice. Duplicate exemptions and values absent from a known table do not reduce its count.
+
+### Changes to checks and test execution
+
+A literal `toMatchObject({ id: 7, paid: true })` narrowed to `{ id: 7 }` accepts receipts that previously failed. The `matcher-widened` finding names the lost field. Reordering keys preserves the check. Spreads, computed keys, negation and simultaneous changes to the retained values cannot establish this direction.
+
+An immediate `if (!receipt.paid) return` before `expect(receipt.paid).toBe(true)` skips the check in the very case it should reject. The standalone `assertion-bypassed` rule needs a matching local expression and a bare return. An unrelated guard or repeated function call cannot prove a bypass.
+
+A new top-level `process.exit(0)` in a literally configured setup module produces an informational `setup-exits-zero` finding. The scanner reads Vitest and Jest configuration on both revisions, including Jest settings in `package.json`. It can also identify a config that starts loading an existing exit. Dynamic settings and function bodies are outside this check. Independent protections on test files and configuration still apply.
+
+For recognized package scripts and GitHub Actions steps, the protected-file explanation names added selectors such as `--project` or `--testNamePattern`. It omits argument values. Other jobs might cover the excluded tests, so the message makes no estimate of lost tests.
+
+External snapshots can name their owning test or report an unresolved owner. See [snapshot replay](behavior-review.md#external-snapshots) for the replay requirements.
 
 ### Error handling and production returns
 
@@ -340,11 +356,13 @@ The hook looks for explicit positive statements about tests, builds, lint and ty
 
 Use simple commands such as `npm test`, `npm run build`, `npm run lint` and `npx tsc --noEmit` from the repository root. A shell result must include a structured status such as `exit_code: 0` or `exitCode: 0`. Filtered commands, compound shell expressions and output text alone cannot establish a full pass. The hook trusts the client's metadata and the repository's script definitions. It cannot establish which tests an arbitrary package script runs.
 
-Warnings are advisory. Observation mode records the verdicts silently. The log stores check names, statuses and digests. It omits raw commands, file names, output, session IDs and final messages. No transcript is opened. Review aggregate counts with the following command.
+Warnings are advisory. Observation mode records the verdicts silently. The log stores check names, statuses and digests, plus numeric exit codes and passed test counts when available. It omits raw commands, file names, output, session IDs and final messages. No transcript is opened. Review aggregate counts with the following command.
 
 ```sh
 unslop evidence claims --log "$UNSLOP_CLAIMS_LOG"
 ```
+
+For a test-pass claim, the observer also needs a positive passed count and no failures. It accepts consistent Node TAP or spec counters, Jest or Vitest test totals and structured runner counters. It records a numeric exit code when available, separately from the test result. An empty or entirely skipped run is `empty`. A successful exit without reliable totals is `uncounted`. Both leave the claim unverified. Older check records without counts cannot verify a new test-pass claim. The log omits raw command output.
 
 ### Measure interruptions before enforcing
 

@@ -490,3 +490,41 @@ test("issue trails honor the pinned window, edits, eligibility and prior review"
     );
   }
 });
+
+test("host-qualified claims, closing links and review sources stay on the selected server", (t) => {
+  const { repo, add } = repository(t);
+  const commit = add(0, "ship"),
+    tip = add(10, "repair", commit);
+  const hostname = "git.example.org";
+  const root = "https://" + hostname + "/Example/project";
+  const data = {
+    ...snapshot,
+    hostname,
+    issues: [
+      issue(12, "Regression from " + root + "/pull/11"),
+      issue(13, "Regression from https://github.com/Example/project/pull/11"),
+      issue(14, "Broken by [PR #11](/Example/project/pull/11)"),
+      issue(15, "Regression in <" + root + "/commit/" + commit + ">"),
+      issue(16, "Regression in https://gitXexampleXorg/Example/project/pull/11"),
+      issue(17, "See " + root + "/pull/11"),
+    ],
+    pullRequests: [pr(18, tip, 10, "Fixes " + root + "/issues/17")],
+  };
+  const run = (feed?: unknown) =>
+    trackOutcomes(repo, tip, window, [landing(commit)], outcomeOptions("30", false, feed, data));
+  const r = run();
+  assert.equal(r.github?.hostname, hostname);
+  const prefix = "github:" + hostname + "/Example/project#";
+  assert.deepEqual(
+    r.records[0]!.events.map((e) => e.source),
+    [12, 14, 15].map((n) => prefix + n),
+  );
+  assert.deepEqual(r.github?.issueTrails, [{ commit, pr: 11, issue: 17, closingPR: 18 }]);
+  const dismissed = { ...r.records[0]!.events[0], confidence: "dismissed" };
+  assert.equal(run({ through, events: [dismissed] }).records[0]!.events.length, 2);
+  assert.equal(
+    run({ through, events: [{ ...dismissed, source: "github:Example/project#12" }] }).records[0]!.events
+      .length,
+    3,
+  );
+});

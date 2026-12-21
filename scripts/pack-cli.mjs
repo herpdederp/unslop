@@ -10,8 +10,8 @@ const read = (file) => readFileSync(join(root, file), "utf8");
 
 // Keep separate module files. Factory reports fingerprint the original JS
 // files relative to import.meta.url. Bundling or minifying changes that ID.
-function collectModules(dist) {
-  const files = new Map([["cli.mjs", read("packaging/cli.mjs")]]);
+function collectModules(dist, launcher) {
+  const files = new Map([["cli.mjs", readFileSync(launcher, "utf8")]]);
   const dependencies = new Set();
   for (const [name, text] of files) {
     const source = ts.createSourceFile(name, text, ts.ScriptTarget.Latest);
@@ -112,8 +112,8 @@ export function manifests(imports, pkg, lock) {
   return { manifest, shrinkwrap };
 }
 
-export function pack(output, dist = join(root, "dist")) {
-  const { files, dependencies: imports } = collectModules(dist);
+export function pack(output, dist = join(root, "dist"), launcher = join(root, "packaging/cli.mjs")) {
+  const { files, dependencies: imports } = collectModules(dist, launcher);
   const { manifest, shrinkwrap } = manifests(
     imports,
     JSON.parse(read("package.json")),
@@ -123,6 +123,9 @@ export function pack(output, dist = join(root, "dist")) {
   files.set("package.json", JSON.stringify(manifest, null, 2) + "\n");
   files.set("npm-shrinkwrap.json", JSON.stringify(shrinkwrap, null, 2) + "\n");
   files.set("LICENSE", read("LICENSE").replaceAll("\r\n", "\n"));
+  if (files.has("src/discover-cli.js"))
+    for (const file of ["docs/discovery.md", "examples/discovery/local-model.mjs"])
+      files.set(file, read(file).replaceAll("\r\n", "\n"));
   mkdirSync(output, { recursive: true });
   const stage = mkdtempSync(join(output, "pack-"));
   try {

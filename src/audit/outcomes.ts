@@ -6,17 +6,19 @@ import { detectDrift } from "./drift.js";
 import { metrics, signals } from "./factories.js";
 import {
   discoverGitHub,
-  githubSource,
   type IssueTrail,
   parseGitHubOutcomes,
   type GitHubOutcomes,
 } from "./github-outcomes.js";
 import { auditInstant, commitTime, iso, type Window } from "./history.js";
 import { gitOutcomeLinks, type OutcomeEvent } from "./outcome-links.js";
+import { sameTestFixes } from "./same-test-fixes.js";
 import { predict } from "./prediction.js";
+import { githubSource } from "./github-host.js";
+import { holdout, validationStates, type Validation } from "./holdout.js";
 import { blockingGroup, compareWeakening } from "./weakening.js";
 import { sizeBaseline, type ChangeSize } from "./size.js";
-import type { Validation } from "./attribution.js";
+import type { Validation as CiValidation } from "./attribution.js";
 
 const source = z
   .string()
@@ -28,41 +30,75 @@ const event = z.strictObject({
   commit: gitSha,
   at: timestamp,
   source,
-  kind: z.enum(["fix", "incident", "revert", "rework", "regression"]),
+  kind: z.enum(["fix", "incident", "revert", "rework", "regression", "ci-failure"]),
   confidence: z.enum(["confirmed", "probable", "possible", "dismissed"]),
 });
 const input = z.strictObject({
   through: timestamp,
   events: z.array(event),
+  validation: z
+    .array(
+      z.strictObject({
+        commit: gitSha,
+        status: z.enum(validationStates),
+        at: timestamp.optional(),
+      }),
+    )
+    .optional(),
   // Only explicit negative assessments through the entire horizon can
   // provide known negatives. Silence in a feed is never enough.
   noDefect: z.array(z.strictObject({ commit: gitSha, through: timestamp, source })).default([]),
 });
 type Feed = z.infer<typeof input>;
-export type OutcomeOptions = { days: number; git: boolean; feed?: Feed; github?: GitHubOutcomes };
+export type OutcomeOptions = {
+  days: number;
+  git: boolean;
+  feed?: Feed;
+  github?: GitHubOutcomes;
+  sameTestFixes?: boolean;
+};
 export function outcomeOptions(
   days: string | undefined,
   auto: boolean,
   raw?: unknown,
   github?: unknown,
+  sameTests = false,
 ): OutcomeOptions {
+  requireThat(!sameTests || auto, "same-test-fixes-requires-git-outcomes");
   requireThat(days === undefined || /^[1-9]\d{0,3}$/.test(days), "invalid-follow-up-days");
   const parsed = input.optional().safeParse(raw);
   const snapshot = github === undefined ? undefined : parseGitHubOutcomes(github);
   requireThat(parsed.success && (parsed.data || auto || snapshot), "invalid-outcome-feed");
-  return { days: Number(days ?? 30), git: auto, feed: parsed.data, ...(snapshot && { github: snapshot }) };
+  return {
+    days: Number(days ?? 30),
+    git: auto,
+    feed: parsed.data,
+    ...(snapshot && { github: snapshot }),
+    ...(sameTests && { sameTestFixes: true }),
+  };
 }
 type Landing = Parameters<typeof signals>[0] & {
   commit: string;
+  paths?: number;
+  counts?: { incomplete: boolean };
   size?: ChangeSize;
-  validation?: Validation;
+  validation?: CiValidation;
 };
+
+function preMergeValidation(ci?: CiValidation, outcome?: Validation): Validation {
+  const check = ci === "missing" ? "not-run" : ci;
+  if (!check || check === "unknown") return outcome ?? "unknown";
+  requireThat(!outcome || outcome === "unknown" || outcome === check, "conflicting-pre-merge-validation");
+  return check;
+}
+
 export const endpoints = [
   { id: "defect", label: "Confirmed defect" },
   { id: "reported", label: "Confirmed or probable defect" },
   { id: "regression", label: "Confirmed regression report" },
   { id: "fix", label: "Confirmed corrective fix" },
   { id: "incident", label: "Confirmed production incident" },
+  { id: "ci-failure", label: "Confirmed post-merge CI failure" },
   { id: "revert", label: "Explicit rollback" },
   { id: "rework", label: "Confirmed corrective rework" },
 ] as const;
@@ -90,7 +126,8 @@ function evidence(events: OutcomeEvent[]) {
 type Sample = {
   time: number;
   size?: ChangeSize;
-  validation?: Validation;
+  paths?: number;
+  validation: Validation;
   stratum: string;
   signals: string[];
   blocking: ReturnType<typeof blockingGroup>;
@@ -146,7 +183,16 @@ function summarize(rows: Sample[], window: Window, split: number, populations: n
       ]),
     ),
     adjustment: adjustRates(history, ids, split),
-    sizeBaseline: sizeBaseline(rows, metricNames, ids, split, days),
+    sizeBaseline: sizeBaseline(
+      rows.map((row) => ({
+        ...row,
+        validation: row.validation === "not-run" ? ("missing" as const) : row.validation,
+      })),
+      metricNames,
+      ids,
+      split,
+      days,
+    ),
     weakening: compareWeakening(rows, ids),
     drift: detectDrift(history, ids, populations),
   };
@@ -161,6 +207,7 @@ export function trackOutcomes(
   split = window.from + Math.floor((window.to - window.from + 1) / 2),
 ) {
   const { feed, days, github } = options;
+  requireThat(!options.sameTestFixes || options.git, "same-test-fixes-requires-git-outcomes");
   const tipTime = options.git ? commitTime(repo, tip) : Infinity;
   const cutoff = Math.min(
     tipTime,
@@ -172,6 +219,15 @@ export function trackOutcomes(
   const horizon = days * DAY;
   const targets = new Map(commits.map((c) => [c.commit, c]));
   requireThat(targets.size === commits.length, "duplicate-outcome-target");
+  const validation = new Map<string, Validation>();
+  for (const v of feed?.validation ?? []) {
+    const target = targets.get(v.commit);
+    requireThat(
+      !validation.has(v.commit) && (!target || !v.at || Date.parse(v.at) <= Date.parse(target.committedAt)),
+      "invalid-pre-merge-validation",
+    );
+    validation.set(v.commit, v.status);
+  }
   const discovered = options.git
     ? gitOutcomeLinks(
         repo,
@@ -247,13 +303,15 @@ export function trackOutcomes(
   const records = commits.map((c) => {
     const time = Date.parse(c.committedAt);
     const due = time + horizon;
-    const status = c.skipped.length
-      ? "partial"
-      : !c.work
-        ? "empty"
-        : due > cutoff * 1000
-          ? "pending"
-          : "mature";
+    const preMerge = preMergeValidation(c.validation, validation.get(c.commit));
+    const status =
+      c.skipped.length || c.counts?.incomplete
+        ? "partial"
+        : !c.work
+          ? "empty"
+          : due > cutoff * 1000
+            ? "pending"
+            : "mature";
     const linked = (byCommit.get(c.commit) ?? []).sort((a, b) => a.at.localeCompare(b.at));
     const { observed, first } = evidence(linked);
     const assessment = negative.get(c.commit);
@@ -267,13 +325,14 @@ export function trackOutcomes(
       const row = {
         time: time / 1000,
         size: c.size,
-        validation: c.validation,
+        paths: c.paths,
+        validation: preMerge,
         signals: signals(c),
         blocking: blockingGroup(c.findings),
         observed,
         known: !!first || !!noDefect,
         delay,
-        stratum: JSON.stringify([a?.id ?? null, a?.source ?? null, a?.task ?? null, c.work]),
+        stratum: JSON.stringify([a?.id ?? null, a?.source ?? null, a?.task ?? null, c.work, preMerge]),
       };
       all.push(row);
       if (a?.id) {
@@ -285,18 +344,31 @@ export function trackOutcomes(
     return {
       commit: c.commit,
       status,
+      ...(c.size && { size: c.size }),
+      validation: preMerge,
       observed,
       events: linked,
       noDefect,
       daysToDefect: delay,
-      ...(c.size && { size: c.size }),
-      ...(c.validation && { validation: c.validation }),
     };
   });
   const mature = new Set(records.filter((r) => r.status === "mature").map((r) => r.commit));
   const reviewed = new Set(
     feed?.events.map((e) => JSON.stringify([e.commit, aliases.get(e.source) ?? e.source])),
   );
+  // A direct reference or a human review (including dismissal) takes
+  // priority over a test edit at the same target and source.
+  let sameTests;
+  if (options.sameTestFixes) {
+    const known = new Set(reviewed);
+    for (const e of links.values())
+      known.add(JSON.stringify([e.commit, aliases.get(e.source) ?? e.source]));
+    const seconds = days * 86400;
+    const until = Math.min(cutoff, window.to + seconds);
+    sameTests = sameTestFixes(repo, tip, window.from, until, seconds, mature).filter(
+      (pair) => !known.has(JSON.stringify([pair.commit, pair.source])),
+    );
+  }
   const populations = groups.size + 1;
   return {
     through,
@@ -304,6 +376,7 @@ export function trackOutcomes(
     split: iso(split),
     git: options.git,
     external: !!feed,
+    ...(sameTests && { sameTestFixes: sameTests }),
     ...(github && {
       github: {
         repository: github.repository,
@@ -326,6 +399,7 @@ export function trackOutcomes(
     endpoints,
     metrics,
     overall: summarize(all, window, split, populations, days),
+    holdout: holdout(all, split, days * 86400, ids, metricNames),
     groups: [...groups]
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([id, g]) => ({ id, scope: g.scope, ...summarize(g.rows, window, split, populations, days) })),

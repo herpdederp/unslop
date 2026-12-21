@@ -240,6 +240,31 @@ test("the HTML group filter keeps a factory named null apart from unassigned com
   assert.equal(listed(""), 160);
 });
 
+test("weekly flow tables filter every measure, including unassigned work and immature cohorts", (t) => {
+  const repo = repository(t, (i) => (i < 10 ? "Factory: null\n" : ""));
+  const report = audit(repo, "HEAD", window, [], { attribution }, { flow: true });
+  const nodes = render(htmlReport(report));
+  const panel = nodes.get("flow")!;
+  assert.match(nodes.get("flow-title")!.textContent, /product lines/);
+  panel.open = true;
+  panel.ontoggle!();
+  const [controls, table] = panel.children;
+  const [factory, metric] = controls!.children.map((label) => label.children[0]!);
+  const rows = table!.children[0]!.children[1]!;
+  const cells = () => rows.children[0]!.children.map((cell) => cell.textContent);
+  assert.equal(cells()[1], "160");
+  for (const option of factory!.children.slice(1)) {
+    factory!.value = option.value;
+    factory!.onchange!();
+    for (const view of metric!.children) {
+      metric!.value = view.value;
+      metric!.onchange!();
+      assert.equal(cells()[1], option.textContent === "Unassigned" ? "150" : "10");
+      if (view.textContent === "Line survival") assert.equal(cells()[2], "—");
+    }
+  }
+});
+
 test("every report from a shallow clone names the commit that ends its view of the history", (t) => {
   const repo = repository(t);
   const boundary = git(repo, ["rev-parse", "HEAD~10"]).toString().trim();

@@ -24,6 +24,7 @@ export type FileEvidence = {
   before: Counts;
   after: Counts;
   assertions: AssertionChanges;
+  propertyBudget?: "comparable" | "unknown";
   context: string[];
   incomplete: boolean;
 };

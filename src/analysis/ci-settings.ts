@@ -1,7 +1,11 @@
+import { posix } from "node:path";
 import ts from "typescript";
 import { parseDocument } from "yaml";
 import type { Change, Review } from "./evidence.js";
-import { parseSource } from "./syntax.js";
+import { isSource, lexicalBinding, parseSource } from "./syntax.js";
+import { runnerConfig } from "./support-modules.js";
+import { hookModulePaths } from "./hook-setup.js";
+import type { TestLookup } from "./test-support.js";
 import { commandChange, workflowChanges } from "./workflow-checks.js";
 
 // A computed or overridden setting is not the same as an absent setting.
@@ -87,6 +91,117 @@ function config(path: string, text: string | undefined): unknown {
   return literal(expr);
 }
 const label = (name: string) => JSON.stringify(name.length > 140 ? name.slice(0, 140) + "…" : name);
+
+function setupPaths(path: string, text: string, paths: ReadonlySet<string>) {
+  const result = new Set<string>();
+  const configValue = fields(config(path, text));
+  if (!configValue) return result;
+  const settings =
+    posix.basename(path) === "package.json"
+      ? fields(configValue.jest)
+      : /^vite(?:st)?\.config\./i.test(posix.basename(path))
+        ? fields(configValue.test)
+        : configValue;
+  if (!settings) return result;
+  const dir = posix.dirname(path);
+  const root = settings.rootDir ?? settings.root ?? configValue.root ?? ".";
+  if (typeof root !== "string" || /^[\\/]|[\\:\0]/.test(root)) return result;
+  for (const key of ["setupFiles", "setupFilesAfterEnv", "globalSetup", "globalTeardown"]) {
+    const v = settings[key];
+    for (const spec of Array.isArray(v) ? v : [v]) {
+      if (typeof spec !== "string" || !spec || /^[\\/]|[\\:\0]/.test(spec)) continue;
+      const base = posix.join(dir, root, spec.replace(/^<rootDir>\//, ""));
+      const names = [...hookModulePaths(base)].filter((p) => paths.has(p));
+      if (names.length === 1) result.add(names[0]!);
+    }
+  }
+  return result;
+}
+// Only a new, unshadowed, top-level success exit in a statically loaded
+// module. An ordinary tool script can legitimately end with exit(0).
+function successExits(path: string, text?: string) {
+  if (!text || !text.includes("process")) return [];
+  const source = parseSource(path, text);
+  return source.statements.flatMap((s) => {
+    if (!ts.isExpressionStatement(s) || !ts.isCallExpression(s.expression)) return [];
+    const call = s.expression;
+    const ref = call.expression;
+    if (
+      !ts.isPropertyAccessExpression(ref) ||
+      ref.name.text !== "exit" ||
+      !ts.isIdentifier(ref.expression) ||
+      ref.expression.text !== "process" ||
+      lexicalBinding(ref.expression) ||
+      call.arguments.length !== 1 ||
+      !ts.isNumericLiteral(call.arguments[0]!) ||
+      Number(call.arguments[0]!.text) !== 0
+    )
+      return [];
+    return [source.getLineAndCharacterOfPosition(s.getStart(source)).line + 1];
+  });
+}
+export function setupExits(changes: Change[], lookup?: TestLookup) {
+  const results = new Map<string, { line: number; config: string; path: string }[]>();
+  const candidates = new Map<string, number[]>();
+  const configs = new Set<string>();
+  for (const c of changes) {
+    if (c.before === c.after) continue;
+    if (runnerConfig(c.path) && /setupFiles|globalSetup|globalTeardown/.test(c.after ?? ""))
+      configs.add(c.path);
+    if (!isSource(c.path) || !c.after?.includes("exit")) continue;
+    const exits = successExits(c.path, c.after);
+    if (exits.length) candidates.set(c.path, exits);
+  }
+  if (!candidates.size && !configs.size) return results;
+  const context = lookup?.(new Set([...candidates.keys(), ...configs]), "setup");
+  const inputs = new Map((context?.tests ?? []).map((f) => [f.path, f]));
+  for (const c of changes) inputs.set(c.path, c);
+  function loaded(side: "before" | "after") {
+    const paths = new Set(context?.paths);
+    for (const c of inputs.values())
+      if (c[side] !== undefined) paths.add(c.path);
+      else paths.delete(c.path);
+    const loaded = new Map<string, string>();
+    for (const c of inputs.values())
+      if (c[side] && runnerConfig(c.path))
+        for (const p of setupPaths(c.path, c[side], paths)) loaded.set(p, c.path);
+    return loaded;
+  }
+  const prior = loaded("before"),
+    current = loaded("after");
+  // A config change can activate an existing exit in an untouched module.
+  // Attribute that notice to the changed config, keeping the diff scoped.
+  const newlyLoaded = new Set(
+    [...current].flatMap(([path, config]) =>
+      configs.has(config) && !prior.has(path) && !inputs.has(path) && isSource(path) ? [path] : [],
+    ),
+  );
+  if (newlyLoaded.size) {
+    for (const c of lookup?.(newlyLoaded, "files").tests ?? []) {
+      if (!newlyLoaded.has(c.path)) continue;
+      const exits = successExits(c.path, c.after);
+      if (exits.length) candidates.set(c.path, exits);
+    }
+  }
+  for (const [path, lines] of candidates) {
+    const config = current.get(path);
+    if (!config) continue;
+    const was = prior.has(path) ? successExits(path, inputs.get(path)?.before).length : 0;
+    if (lines.length <= was) continue;
+    const file = inputs.get(path);
+    if (
+      file &&
+      file.before === undefined &&
+      changes.some((old) => prior.has(old.path) && old.after === undefined && old.before === file.after)
+    )
+      continue;
+    const anchor = newlyLoaded.has(path) ? config : path;
+    const list = results.get(anchor) ?? [];
+    list.push({ line: lines[was]!, config, path });
+    results.set(anchor, list);
+  }
+  return results;
+}
 type Describe = (text: string) => void;
 const metrics = ["lines", "branches", "statements", "functions"];
 function thresholds(a: unknown, b: unknown, describe: Describe, scope = "") {

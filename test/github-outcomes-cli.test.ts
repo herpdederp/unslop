@@ -85,6 +85,15 @@ test("offline GitHub CLI discovers the qualified rollback and separates test wea
   assert.equal(outcomes.overall.weakening.reported.weakening.positive, 1);
   assert.equal(outcomes.overall.weakening.defect.weakening.positive, 0);
   assert.equal(outcomes.overall.weakening.revert.weakening.positive, 0);
+  const compact = run("--summary");
+  assert.equal(compact.status, 0, compact.stderr);
+  assert.doesNotMatch(compact.stdout, new RegExp(secret));
+  const brief = JSON.parse(compact.stdout).outcomes;
+  assert.equal(brief.records, undefined);
+  assert.equal(brief.overall.timeline, undefined);
+  assert.equal(brief.github.issueTrails, outcomes.github.issueTrails.length);
+  assert.deepEqual(brief.overall.weakening, outcomes.overall.weakening);
+  assert.deepEqual(brief.holdout, outcomes.holdout);
   assert.deepEqual(
     outcomes.records[0].events.map((e: { kind: string }) => e.kind),
     ["revert", "regression"],
@@ -92,15 +101,35 @@ test("offline GitHub CLI discovers the qualified rollback and separates test wea
   assert.match(run().stdout, /Test weakening 1\/1 .*other blockers only no data/);
   assert.match(run("--html", "--github", "other/repo").stderr, /github-outcome-repository-mismatch/);
   assert.equal(run("--attribution-only").status, 2);
-  const snapshot = JSON.parse(readFileSync(feed, "utf8"));
-  snapshot.hostname = "tenant.ghe.com";
-  writeFileSync(feed, JSON.stringify(snapshot));
-  assert.match(run("--hostname", "github.com").stderr, /github-outcome-hostname-mismatch/);
-  const enterprise = run("--review", "--html");
-  assert.equal(enterprise.status, 0, enterprise.stderr);
-  assert.match(enterprise.stdout, /"hostname":"tenant.ghe.com"/);
-  assert.match(enterprise.stdout, /https:\/\/tenant\.ghe\.com\/example\/project\/blob\//);
-  assert.doesNotMatch(enterprise.stdout, new RegExp(secret));
-  assert.match(enterprise.stdout, /Brier lift/);
-  new Function(enterprise.stdout.split("<script>")[1]!.split("</script>")[0]!);
+  {
+    const snapshot = JSON.parse(readFileSync(feed, "utf8"));
+    snapshot.hostname = "tenant.ghe.com";
+    writeFileSync(feed, JSON.stringify(snapshot));
+    assert.match(run("--hostname", "github.com").stderr, /github-outcome-hostname-mismatch/);
+    const enterprise = run("--review", "--html");
+    assert.equal(enterprise.status, 0, enterprise.stderr);
+    assert.match(enterprise.stdout, /"hostname":"tenant.ghe.com"/);
+    assert.match(enterprise.stdout, /https:\/\/tenant\.ghe\.com\/example\/project\/blob\//);
+    assert.doesNotMatch(enterprise.stdout, new RegExp(secret));
+    assert.match(enterprise.stdout, /Brier lift/);
+    new Function(enterprise.stdout.split("<script>")[1]!.split("</script>")[0]!);
+  }
+  {
+    const hostname = "git.example.org";
+    writeFileSync(feed, JSON.stringify({ ...JSON.parse(readFileSync(feed, "utf8")), hostname }));
+    assert.match(run("--html", "--hostname", "github.com").stderr, /github-outcome-hostname-mismatch/);
+    const enterprise = run("--review", "--html");
+    assert.equal(enterprise.status, 0, enterprise.stderr);
+    const embedded = JSON.parse(
+      enterprise.stdout.match(/<script[^>]*id="report"[^>]*>(.*?)<\/script>/s)![1]!,
+    );
+    assert.equal(embedded.hostname, hostname);
+    assert.equal(embedded.outcomes.github.hostname, hostname);
+    assert.equal(
+      embedded.outcomes.records[0].events[0].source,
+      "github:git.example.org/example/project#337",
+    );
+    const link = embedded.review.ranked[0].evidence[0].link;
+    assert.ok(link.startsWith("https://git.example.org/example/project/blob/"));
+  }
 });

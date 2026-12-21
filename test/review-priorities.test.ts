@@ -5,6 +5,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { htmlReport } from "../src/audit/html.js";
+import { summaryReport } from "../src/audit/summary.js";
 import { reviewText, shortlist, weeklyReview, reviewScope } from "../src/audit/review.js";
 import { reviewHistory, reviewRepository } from "./review-priorities.js";
 import type { AuditReport } from "../src/audit/report.js";
@@ -22,6 +23,32 @@ function reviewCli(repo: string, ...options: string[]) {
   assert.ok(report.review);
   return { ...report, review: report.review };
 }
+
+test("a duplicate ID check cannot hide the lost payment assertion in an ambiguous replacement", (t) => {
+  const file = "src/cart.test.ts";
+  const tests = (last: string) =>
+    "import {test,expect} from 'vitest';\nimport {cart} from './cart';\ntest('checks id', () => expect(cart().id).toBe(7));\n" +
+    last +
+    "\n";
+  const { repo, base } = reviewRepository(t, [
+    ["start", { [file]: tests("test('checks payment', () => expect(cart().paid).toBe(true));") }],
+    ["replace", { [file]: tests("test('also checks id', () => expect(cart().id).toBe(7));") }],
+  ]);
+  const report = reviewCli(repo, "--after", base);
+  const row = report.review.contextual[0]!;
+  assert.equal(row.evidence.length, 1);
+  const group = row.evidence[0]!;
+  assert.equal(group.confidence, "contextual");
+  assert.equal(group.findings.length, 2);
+  assert.deepEqual(
+    group.assertions?.map((a) => [a.subject, a.confidence, a.line]),
+    [["paid", "direct", 4]],
+  );
+  assert.equal(row.score, group.points);
+  assert.equal(row.assertionLoss, 0);
+  assert.match(reviewText(report.review).join("\n"), /assertion-removed · direct · paid/);
+  assert.match(htmlReport(report), /e\.assertions/);
+});
 
 test("a pinned duration ends at the chosen commit and explicit time bounds win", (t) => {
   const { repo } = reviewRepository(t);
@@ -439,7 +466,9 @@ test("mixed entries score only test evidence while safeguard-only entries have t
     ["mixed", { "a.test.ts": "it('a',()=>expect(value).toBeDefined())", "a.ts": "// @ts-ignore\nrun()" }],
     ["policy", { "b.ts": "// @ts-ignore\nrun()" }],
   ]);
-  const { review } = reviewCli(repo, "--after", base, "--top", "1");
+  const report = reviewCli(repo, "--after", base, "--top", "1");
+  const { review } = report;
+  assert.equal(summaryReport(report).review?.safeguards, 1);
   assert.deepEqual(
     review.safeguards.map((e) => e.subject),
     ["policy"],

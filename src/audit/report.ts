@@ -1,4 +1,4 @@
-import { checkEvidence, protectedEntry, type Report } from "../evidence/check.js";
+import { checkEvidence, fileLines, growthLines, protectedEntry, type Report } from "../evidence/check.js";
 import { cleanupSubject, effectiveProfile, type ProfileOptions } from "../evidence/profile.js";
 import { productionAreas, registrationHistory, type WeeklyReview, type ReviewScope } from "./review.js";
 import { gitTests } from "../evidence/test-context.js";
@@ -7,12 +7,14 @@ import { balance, type FileEvidence } from "../analysis/counts.js";
 import { isSource } from "../analysis/syntax.js";
 import { confidence, type AttributionMap } from "./attribution.js";
 import { calibrate } from "./calibration.js";
+import { ruleCollector } from "./rule-calibration.js";
 import { compareFactories, workCategory, ruleset } from "./factories.js";
 import { endpointFiles, history, iso, landings, type Window } from "./history.js";
 import { trackOutcomes, type OutcomeOptions } from "./outcomes.js";
 import type { AuditCache } from "./cache.js";
 import { digest } from "../core.js";
 import { changeSizes } from "./size.js";
+import { flowCollector } from "./flow.js";
 import { testClaim, checkTestClaim, summarizeClaims, type ClaimResult } from "./pr-claims.js";
 import { lossCandidates, openLossGroups, type LossGroup } from "./grouping.js";
 
@@ -39,6 +41,7 @@ type Open = { signal: string; finding: AuditFinding };
 type Baseline = {
   path: string;
   before?: string;
+  growthBase?: number;
   beforeId: string | undefined;
   skipped?: boolean;
   parent: string | null;
@@ -225,7 +228,7 @@ function endpoints(
 }
 
 export type AuditProgress = (
-  stage: "history" | "size" | "evidence" | "summary" | "outcomes",
+  stage: "history" | "size" | "evidence" | "summary" | "outcomes" | "survival" | "flow" | "source",
   done: number,
   total: number,
   cached: number,
@@ -241,6 +244,8 @@ export function audit(
     unprotect?: string[];
     cache?: AuditCache;
     progress?: AuditProgress;
+    flow?: boolean;
+    flowDetails?: boolean;
   } = {},
 ) {
   options.progress?.("history", 0, 0, 0);
@@ -252,13 +257,27 @@ export function audit(
   const { tip, rows, shallowBoundary } = history(repo, head, window, factories?.attribution);
   const rules = ruleset(protect, unprotect, reporters);
   const namespace = digest([rules, profileDigest]);
-  if (factories?.outcomes) options.progress?.("size", 0, rows.length, 0);
-  const sizes = factories?.outcomes
-    ? changeSizes(
-        repo,
-        rows.map((row) => row.commit),
-      )
+  const flow = options.flow
+    ? flowCollector(repo, {
+        namespace,
+        protect,
+        unprotect,
+        reporters,
+        cache: options.cache,
+        scope: options.scope,
+        details: options.flowDetails,
+        progress: options.progress,
+      })
     : undefined;
+  if (factories?.outcomes || flow) options.progress?.("size", 0, rows.length, 0);
+  const sizes =
+    factories?.outcomes || flow
+      ? changeSizes(
+          repo,
+          rows.map((row) => row.commit),
+          flow?.perFile,
+        )
+      : undefined;
   let cached = 0;
   options.progress?.("evidence", 0, rows.length, 0);
   const last = new Map<string, string>();
@@ -269,6 +288,7 @@ export function audit(
   // Only retain the original text for open signals on paths touched again.
   const pending = new Map<string, Baseline[]>();
   const analyzed = [];
+  const calibration = ruleCollector();
   const followed = (path: string) => protectedEntry(path, protect, true, unprotect);
   const tests = gitTests(repo);
   const claims = new Map(factories?.attribution.testClaims);
@@ -397,6 +417,7 @@ export function audit(
       const entry = entries.get(path)!;
       const prior = pending.get(path) ?? [];
       const destination = moves.get(path);
+      let lines: number | undefined;
       for (const base of prior) {
         if (destination) {
           // Follow only unambiguous, identical source files. A protected
@@ -411,7 +432,17 @@ export function audit(
           }
         }
         if (base.skipped) revisitProtected(base, entry.after, commit);
-        else
+        else if (base.growthBase !== undefined) {
+          // Each baseline can have a different introducing parent. The
+          // current file only needs counting once, even after many edits.
+          if (!growthLines(base.growthBase, (lines ??= fileLines(after)))) {
+            for (const { finding } of base.open) {
+              finding.status = "resolved";
+              finding.resolvedBy = commit;
+            }
+            base.open = [];
+          }
+        } else
           revisit(
             base,
             after,
@@ -426,12 +457,27 @@ export function audit(
       }
       const keep = prior.filter((b) => b.open.length);
       const open = opened.get(path);
-      if (open) keep.push({ path, before, beforeId: entry.before, open, parent: row.parent });
+      if (open) {
+        // Growth has no syntax or subject predicate. Retain just the line
+        // count for these parents. Mixed findings still use the full scan.
+        const baseline =
+          open.length === 1 && open[0]!.finding.kind === "growth"
+            ? { parent: row.parent, growthBase: fileLines(before) }
+            : { before, parent: row.parent };
+        keep.push({ path, ...baseline, beforeId: entry.before, open });
+      }
       if (keep.length && last.get(path) !== commit) pending.set(path, keep);
       else pending.delete(path);
     }
     for (const [path, bases] of transfers) pending.set(path, [...(pending.get(path) ?? []), ...bases]);
     cache?.save();
+    calibration.observe(
+      commit,
+      { counts: checked.counts, files: changes.map((c) => c.path) },
+      row.skipped,
+      findings,
+    );
+    flow?.observe(row, changes, findings, checked.counts, entries);
     const work = factories && !row.skipped.length && changes.length ? workCategory(changes) : undefined;
     const cleanup = factories?.attribution.policyCleanups?.has(commit)
       ? "label"
@@ -458,6 +504,13 @@ export function audit(
   }));
   const summary = summarize(commits);
   const boundaries = endpoints(repo, rows, commits, tests);
+  if (flow) options.progress?.("flow", commits.length, rows.length, cached);
+  const measured = flow?.finish(
+    tip,
+    rows,
+    commits,
+    factories?.split ?? window.from + Math.floor((window.to - window.from + 1) / 2),
+  );
   if (factories?.outcomes) options.progress?.("outcomes", commits.length, rows.length, cached);
   return {
     version: 1,
@@ -470,7 +523,9 @@ export function audit(
     firstParent: true,
     ...(shallowBoundary && { shallowBoundary }),
     summary,
+    ruleCalibration: calibration.results(),
     endpoints: boundaries,
+    ...(measured && { flow: measured }),
     ...(results.length > 0 && { testClaims: summarizeClaims(results) }),
     ...(factories && {
       factories: compareFactories(
@@ -489,4 +544,4 @@ export function audit(
     commits,
   };
 }
-export type AuditReport = ReturnType<typeof audit> & { review?: WeeklyReview };
+export type AuditReport = ReturnType<typeof audit> & { review?: WeeklyReview; hostname?: string };

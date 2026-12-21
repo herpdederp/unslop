@@ -259,3 +259,93 @@ test("evaluation CLI produces a blank worksheet, accepts two sheets and rejects 
   assert.equal(JSON.parse(scored.stdout).overall.recall.value, 0.5);
   assert.equal(run("score", ...args, "--labels", first).status, 2);
 });
+
+test("a pinned blind loss sample separates preserved splits from genuine losses regardless of balance", () => {
+  const after = sha(0);
+  const base = audit(6, 3);
+  const report = {
+    ...base,
+    after,
+    commits: base.commits.map((c, i) => ({
+      ...c,
+      counts: { ...c.counts, net: { tests: 0, assertions: i === 0 ? -1 : 0 } },
+      findings:
+        i === 0
+          ? [{ kind: "test-deletion", severity: "blocking" }]
+          : i === 3
+            ? [{ kind, severity: "info" }]
+            : c.findings,
+    })),
+  };
+  const spec = {
+    ...targets,
+    rules: ["test-deletion" as const, kind],
+    lossHoldout: { after, sampleSize: 6 },
+  };
+  const blank = sample(report, spec);
+  assert.ok(blank.rows.every((r) => r.loss === null));
+  assert.doesNotMatch(JSON.stringify(blank), /balanced|flagged|candidates|ranked/);
+  const labels = (name: string) => {
+    const s = decide(blank, name, [sha(1), sha(4)]);
+    for (const r of s.rows)
+      r.loss =
+        r.classification === "weakening"
+          ? "genuine-loss"
+          : [sha(2), sha(5)].includes(r.commit)
+            ? "preserved-split"
+            : "other";
+    return s;
+  };
+  const a = labels("first"),
+    b = labels("second");
+  const result = score(report, spec, a, b).lossHoldout!;
+  assert.deepEqual(result.balanced, { total: 5, flagged: 2 });
+  assert.deepEqual(result.preservedSplits, {
+    total: 2,
+    flagged: 1,
+    falseAlarms: [sha(2)],
+    falseAlarmRate: 0.5,
+  });
+  assert.deepEqual(result.genuineLosses, { total: 2, flagged: 1, misses: [sha(4)], recall: 0.5 });
+  assert.equal(result.other, 2);
+  const selected = b.rows.find((r) => r.commit === sha(2))!;
+  for (const value of ["other", "unresolved", null] as const) {
+    selected.loss = value;
+    const pending = score(report, spec, a, b).lossHoldout!;
+    assert.deepEqual(pending.pending, [sha(2)]);
+    assert.equal(pending.genuineLosses.recall, null);
+    assert.equal(pending.preservedSplits.falseAlarmRate, null);
+  }
+  selected.loss = "genuine-loss";
+  assert.throws(() => score(report, spec, a, b), /inconsistent-loss-label/);
+  assert.throws(() => sample({ ...report, after: sha(8) }, spec), /pinned-range/);
+  assert.throws(() => sample(report, { ...spec, rules: [kind] }), /both-loss-rules/);
+});
+
+test("holdout membership is independent of the detector flags, shortlist and net counts", () => {
+  const spec = {
+    ...targets,
+    rules: ["test-deletion" as const, kind],
+    lossHoldout: { after: sha(0), sampleSize: 9 },
+    samplePerGroup: 1,
+  };
+  function draw(flags: number) {
+    const base = audit(60, flags);
+    const report = {
+      ...base,
+      after: sha(0),
+      commits: base.commits.map((c) => ({
+        ...c,
+        counts: { ...c.counts, net: { tests: 0, assertions: flags - 10 } },
+      })),
+    };
+    const blank = sample(report, spec);
+    const a = { ...blank, reviewer: "first" },
+      b = { ...blank, reviewer: "second" };
+    const loss = score(report, spec, a, b).lossHoldout!;
+    assert.equal(loss.pending.length, 9);
+    assert.equal(loss.sample.length, 9);
+    return loss.sample;
+  }
+  assert.deepEqual(draw(5), draw(40));
+});

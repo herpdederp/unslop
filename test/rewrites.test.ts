@@ -342,6 +342,43 @@ async function replay(base: Tree, head: Tree, simulate: (tree: Tree, file: strin
   return { runs, assessments, analysis: ctx.analysis };
 }
 
+test("the worker exchanges colocated sidecars with the test and binds changed intent to its exact output", async () => {
+  const file = "src/add.test.ts",
+    sidecar = "src/__snapshots__/add.test.ts.snap";
+  const base: Tree = {
+    [file]: body("toMatchSnapshot()").replace("../src/cart", "./cart"),
+    [product]: before[product]!,
+    [sidecar]: 'exports["adds 1"]="100";',
+  };
+  const head: Tree = { ...base, [product]: updated[product]!, [sidecar]: 'exports["adds 1"]="175";' };
+  const calls = [0, 0, 0, 0];
+  const result = await replay(base, head, (tree, source) => {
+    const cell = (tree[sidecar] === head[sidecar] ? 2 : 0) + (tree[product] === head[product] ? 1 : 0);
+    calls[cell] = calls[cell]! + 1;
+    const r = events(byChange[cell]!);
+    if (r.events) {
+      const output = r.events.testResults[0]!;
+      output.name = "/work/source/" + source;
+      const check = output.assertionResults[0]!;
+      check.failureMessages = check.failureMessages.map(
+        () =>
+          "Error: Snapshot `adds 1` mismatched\n    at /work/source/" +
+          source +
+          ":2:" +
+          (tree[source]!.split("\n")[1]!.indexOf("toMatchSnapshot") + 1),
+      );
+    }
+    return r;
+  });
+  assert.deepEqual(calls, [2, 2, 2, 2]);
+  assert.deepEqual(result.analysis.tests, [file + " > adds"]);
+  assert.equal(result.assessments[0]?.outcome, "changed-intent");
+  assert.equal(result.assessments[0]?.intentApproved, false);
+  assert.deepEqual(result.analysis.rewrites[0]?.edits, [
+    digest(result.analysis.edits.find((e) => e.kind === "snapshot")),
+  ]);
+});
+
 test("renaming and moving a weakened test replays the original registration and retains static losses", async () => {
   for (const file of [path, "test/renamed.test.ts"]) {
     const head: Tree = { ...updated };

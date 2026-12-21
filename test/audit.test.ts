@@ -95,6 +95,54 @@ function repository(t: TestContext, sequence?: Files[]) {
   writeFileSync(join(repo, "dirty.test.ts"), "it.only('dirty',()=>expect(true).toBe(true))");
   return repo;
 }
+test("rule calibration counts each landing once, includes later restorations and separates unavailable comparisons", (t) => {
+  const other = "src/other.test.ts";
+  const repo = repository(t, [
+    { [path]: original, [other]: original },
+    { [path]: lost, [other]: lost },
+    { [path]: original, [other]: original },
+    { "guide.md": "no test changes", "image.bin": "\0" },
+    { "broken.test.ts": "\0" },
+    { "src/code.ts": "run();" },
+  ]);
+  const report = audit(repo, "HEAD", { from: start + 1, to: start + 5 });
+  const row = (rule: string) => report.ruleCalibration.find((r) => r.rule === rule)!;
+  assert.equal(report.summary.byKind["assertion-removed"]?.resolved, 2);
+  assert.equal(row("assertion-removed").affected, 1);
+  assert.equal(row("assertion-removed").eligible, 2);
+  assert.equal(row("assertion-removed").unknown, 1);
+  assert.equal(row("assertion-removed").rate, 0.5);
+  assert.equal(row("suppression").eligible, 3);
+  assert.equal(row("suppression").rate, 0);
+  assert.equal(row("protected").eligible, 5);
+  assert.equal(row("parameter-rows-removed").rate, null);
+  assert.equal(row("parameter-rows-removed").unknown, 1);
+  assert.equal(row("ratchet").unknown, 0);
+  assert.ok(
+    report.ruleCalibration.every(
+      (r) => r.affected <= r.eligible && r.eligible + r.unknown <= report.commits.length,
+    ),
+  );
+  assert.match(htmlReport(report), /Eligible commits by rule/);
+});
+
+test("partial landings retain known blockers while dynamic tables and malformed tests are not clean negatives", (t) => {
+  const repo = repository(t, [
+    { [path]: original, "test/table.ts": "it.each(rows)('case',n=>expect(n).toBe(1))" },
+    { [path]: lost, "other.test.ts": "\0" },
+    { "test/table.ts": "it.each(others)('case',n=>expect(n).toBe(1))" },
+    { "bad.test.ts": "test('broken', () => {" },
+  ]);
+  const report = audit(repo, "HEAD", { from: start + 1, to: start + 3 });
+  const row = (rule: string) => report.ruleCalibration.find((r) => r.rule === rule)!;
+  assert.equal(row("assertion-removed").affected, 1);
+  assert.equal(row("assertion-removed").eligible, 2);
+  assert.equal(row("assertion-removed").unknown, 1);
+  assert.equal(row("parameter-rows-removed").unknown, 3);
+  assert.equal(row("parameter-rows-removed").rate, null);
+  assert.equal(report.summary.blocked, 1);
+});
+
 test("SHA ranges are exclusive, first-parent only and independent of timestamps", (t) => {
   const repo = repository(t);
   const rev = (name: string) => git(repo, ["rev-parse", name]).toString().trim();
@@ -535,4 +583,62 @@ test("weekly review discloses shallow history for both periods and preserves exa
   const pinned = replay(exact.tip, exact.window);
   assert.equal(pinned.shallowBoundary, undefined);
   assert.equal(pinned.commits.length, 3);
+});
+
+test("review cohort filters select non-merge landings and preserve full audit evidence", (t) => {
+  const repo = repository(t);
+  const run = (...args: string[]) => {
+    const r = spawnSync(
+      process.execPath,
+      [
+        "dist/src/audit-cli.js",
+        "--repo",
+        repo,
+        "--from",
+        isoTime(start),
+        "--to",
+        isoTime(start + 40),
+        "--review",
+        "--json",
+        ...args,
+      ],
+      { encoding: "utf8", windowsHide: true },
+    );
+    assert.equal(r.status, 0, r.stderr);
+    return JSON.parse(r.stdout) as ReturnType<typeof audit> & { review: ReturnType<typeof weeklyReview> };
+  };
+  function isoTime(n: number) {
+    return new Date(n * 1000).toISOString();
+  }
+  const full = run();
+  const merge = full.commits.find((c) => c.subject === "land side change")!;
+  assert.equal(merge.merge, true);
+  const filtered = run(
+    "--exclude-merges",
+    "--include-path",
+    "**/*.ts",
+    "--include-path",
+    "lib.js",
+    "--exclude-commit",
+    full.commits[1]!.commit,
+  );
+  assert.deepEqual(filtered.commits, full.commits);
+  assert.deepEqual(filtered.summary, full.summary);
+  assert.deepEqual(
+    filtered.review.cohorts.current,
+    full.commits
+      .filter((c) => !c.merge && c.paths && c.commit !== full.commits[1]!.commit)
+      .map((c) => c.commit),
+  );
+  assert.equal(filtered.review.cohorts.previous?.length, 1);
+  assert.equal(filtered.review.current.commits, 3);
+  assert.deepEqual(filtered.review.current.suppressions, {});
+  assert.equal(full.review.current.suppressions.oxlint, 1);
+  assert.equal(filtered.review.current.units.tests, "net-static-declarations");
+  assert.equal(filtered.review.current.units.suppressions, "introduced-directives");
+  assert.ok(!filtered.review.eligible.includes(merge.commit));
+  const subset = run("--include-path", "lib.js", "--exclude-path", "**/*.ts");
+  assert.deepEqual(subset.review.cohorts.current, [merge.commit]);
+  assert.equal(subset.review.current.tests, 0);
+  assert.equal(subset.review.current.suppressions.oxlint, 1);
 });

@@ -19,6 +19,7 @@ class Stub {
     }
   }
   selectedIndex = 0;
+  onchange?: () => void;
   oninput?: () => void;
   constructor(
     readonly id = "",

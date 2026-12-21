@@ -35,6 +35,22 @@ node scripts/feedback.mjs --repo "../project" --after FULL_BASE_SHA --head FULL_
 - `--compare` runs the bundled earlier checker first. The two sets of commit IDs must match in order. See `builds.json` for the checker builds. In a source checkout, run `npm run build` first and omit `--compare`, or run `npm run pack:feedback` and extract the resulting kit.
 - `--warm` starts the current pass with a fresh temporary cache and repeats it in another process. The runner verifies that the commit results, counts and review sample match. It cleans up the cache on normal exit. The earlier checker runs without a cache.
 
+## Optional weekly measures
+
+Add `--flow` to the current checker for aggregate paydown, test and product line counts, test density, co-change, duplication, export usage and line survival. The earlier build still runs its usual checks. The extra source scan and Git history reads can take time. For a short trial choose a week at least 30 days before the selected head. Replace the dates with a period in your history.
+
+~~~sh
+node scripts/feedback.mjs --repo "../project" --head main --from 2025-04-07 --to 2025-04-13 --flow --warm --out "./follow-up"
+~~~
+
+The feedback files include totals across the selected period. They omit weekly dates and factory names. A blank survival rate means that no originated lines were measurable for that horizon. A range ending at the tip often has too little follow-up. For a private breakdown by week and factory, run the bundled CLI from the extracted folder.
+
+~~~sh
+node dist/cli.mjs audit --repo "../project" --head main --since 8w --flow --html > private.html
+~~~
+
+Read the [weekly flow guide](flow.md) for definitions, follow-up windows and coverage limits. Keep the CLI reports local, including output from `audit --summary`. Only the feedback runner prepares aggregate JSON for sharing.
+
 ## Interpret the sample
 
 The private page starts with the highest-ranked commits with outstanding direct blockers. `--top N` sets the limit from 1 to 100, default 20. Three additional groups each take up to ten commits, or the chosen limit if smaller. Each commit appears just once.

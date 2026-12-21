@@ -1,4 +1,5 @@
 import { factoryView } from "./factory-html.js";
+import { flowView } from "./flow-html.js";
 import { trendRows } from "./review.js";
 import { reviewView } from "./review-html.js";
 import { outcomeView } from "./outcome-html.js";
@@ -8,11 +9,16 @@ import type { AuditReport } from "./report.js";
 // encode the data island separately and render dynamic text with textContent.
 export function htmlReport(
   report: AuditReport,
-  github?: string,
-  hostname = report.outcomes?.github?.hostname,
+  github: string | undefined = report.review?.threadCoverage?.repository,
+  hostname = report.outcomes?.github?.hostname ?? report.review?.threadCoverage?.hostname,
 ) {
   const data = JSON.stringify({
     ...report,
+    flow: report.flow && {
+      overall: report.flow.overall,
+      weekly: report.flow.weekly,
+      coverage: report.flow.coverage,
+    },
     github,
     hostname,
     trends: report.review && trendRows(report.review),
@@ -85,6 +91,7 @@ td button{padding:3px 6px;color:#076352;text-decoration:underline;text-underline
 ${comparison?.styles ?? ""}
 ${outcomes?.styles ?? ""}
 ${weekly?.styles ?? ""}
+${report.flow ? flowView.styles : ""}
 </style></head>
 <body><main>
 <header><strong>UNSLOP / HISTORY</strong><code id="head"></code></header>
@@ -93,6 +100,7 @@ ${weekly?.styles ?? ""}
 <p id="grouping" hidden></p>
 <details id="identity"><summary>Revisions and settings</summary></details>
 <details id="test-claims" hidden><summary>Test addition claims</summary></details>
+${report.flow ? flowView.panel : ""}
 ${weekly?.panel ?? ""}
 <section id="stats" aria-label="Quick filters"></section>
 <p class="muted" id="summary"></p>
@@ -112,6 +120,13 @@ ${weekly?.panel ?? ""}
 </section>
 ${outcomes?.panel ?? ""}
 ${comparison?.panel ?? ""}
+<details id="calibration">
+<summary><b>Historical blocking signals</b> <span class="muted"> · One count per commit and rule</span></summary>
+<div class="scroller"><p class="muted">Affected commits include later restorations of the lost evidence. Unknown comparisons are excluded from rates. These estimates do not change severity.</p>
+<table aria-label="Eligible commits by rule"><thead><tr>
+<th>Rule</th><th>Eligible changes</th><th>Affected</th><th>Eligible</th><th>Unknown</th><th>Rate</th>
+</tr></thead><tbody id="calibration-rows"></tbody></table></div>
+</details>
 <details id="rules" hidden>
 <summary><b>Findings by rule</b> <span class="muted"> · Whole period</span></summary>
 <div class="scroller"><p class="muted">Select a rule to filter the history. A commit can appear under several rules.</p>
@@ -150,16 +165,21 @@ function onExpand(details,fill){
 }
 const report=JSON.parse(el('report').textContent),s=report.summary;
 const commits=report.commits.reverse(),short=id=>id.slice(0,12),num=n=>n.toLocaleString('en-US');
+for(const row of report.ruleCalibration??[]){
+ const tr=add(el('calibration-rows'),'tr');
+ for(const value of [row.rule,row.basis,num(row.affected),num(row.eligible),num(row.unknown),row.rate===null?'—':(row.rate*100).toFixed(1)+'%'])add(tr,'td',value);
+}
 const date=v=>v.slice(0,10)+' '+v.slice(11,19);
 const link=(root,label,path)=>{
  if(!report.github)return add(root,'span',label);
  const a=add(root,'a',label);
- a.href='https://'+(report.hostname||'github.com')+'/'+report.github+'/'+path;
+ a.href='https://'+(report.hostname||report.outcomes?.github?.hostname||'github.com')+'/'+report.github+'/'+path;
  a.target='_blank';a.rel='noopener noreferrer';return a;
 };
 if(report.github)document.title=report.github+' · Unslop evidence audit';
 link(el('head'),(report.github||'First parent')+' · '+short(report.head),'commit/'+report.head);
 el('range').textContent=date(report.from)+' – '+date(report.to)+' UTC';
+${report.flow ? flowView.script : ""}
 if(report.testClaims){
  const panel=el('test-claims'),claims=report.testClaims;
  panel.hidden=false;

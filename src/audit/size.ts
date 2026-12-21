@@ -14,7 +14,11 @@ export function sizeBand(lines: number) {
 // Query the exact landing SHAs already selected. No date filtering, checkout,
 // text conversion or branch-by-branch recounting. NUL delimits even unusual
 // paths. An unmeasurable file makes the whole landing's size unknown.
-export function changeSizes(repo: string, commits: string[]) {
+export function changeSizes(
+  repo: string,
+  commits: string[],
+  perFile?: (commit: string, path: string, added: number | null, deleted: number | null) => void,
+) {
   const results = new Map<string, ChangeSize>();
   for (let i = 0; i < commits.length; i += 1000) {
     const batch = commits.slice(i, i + 1000).map((c) => gitSha.parse(c));
@@ -65,6 +69,12 @@ export function changeSizes(repo: string, commits: string[]) {
       }
       const match = /^\n?(\d+|-)\t(\d+|-)\t/.exec(field);
       requireThat(sha && match, "invalid-audit-numstat");
+      perFile?.(
+        sha,
+        field.slice(match[0].length),
+        match[1] === "-" ? null : Number(match[1]),
+        match[2] === "-" ? null : Number(match[2]),
+      );
       if (match[1] === "-" || match[2] === "-") measurable = false;
       else {
         added += Number(match[1]);
@@ -148,7 +158,9 @@ export function sizeBaseline(
   const measured = rows.filter((r) => r.size);
   const training = measured.filter((r) => r.time + days * 86400 < split);
   const heldOut = measured.filter((r) => r.time >= split);
-  const validation = rows.some((r) => r.validation !== undefined);
+  // "missing" confirms that no check ran. Unknown results cannot establish a CI match.
+  const knownValidation = (r: Row) => r.validation !== undefined && r.validation !== "unknown";
+  const validated = measured.filter(knownValidation);
   const groupCounts = (group: Row[]) => ({
     total: group.length,
     counts: Object.fromEntries(
@@ -158,24 +170,24 @@ export function sizeBaseline(
   const bands = [...Map.groupBy(measured, (r) => r.size!.band)]
     .sort((a, b) => parseInt(a[0]) - parseInt(b[0]))
     .map(([band, group]) => ({ band, ...groupCounts(group) }));
-  const byValidation = validation
+  const byValidation = rows.some(knownValidation)
     ? [...Map.groupBy(rows, (r) => r.validation ?? "unknown")]
         .sort(([a], [b]) => a.localeCompare(b))
         .map(([result, group]) => ({ result, ...groupCounts(group) }))
     : [];
   function compare(id: string) {
     const forecast = holdout(training, heldOut, id, metrics);
-    const bySize = measured.map((r) => ({
+    const observation = (r: Row) => ({
       signals: r.signals,
       positive: r.observed.includes(id),
       stratum: r.size!.band,
-    }));
-    const sizes = predict(bySize, metrics, false);
-    const joint = validation
+    });
+    const sizes = predict(measured.map(observation), metrics, false);
+    const joint = validated.length
       ? predict(
-          bySize.map((r, i) => ({
-            ...r,
-            stratum: r.stratum + "/" + (measured[i]!.validation ?? "unknown"),
+          validated.map((r) => ({
+            ...observation(r),
+            stratum: r.size!.band + "/" + r.validation,
           })),
           metrics,
           false,

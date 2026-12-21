@@ -1,11 +1,12 @@
 import { z } from "zod";
-import { claims, reference } from "./pr-prose.js";
+import { claims, linksFor } from "./pr-prose.js";
 import { distinct, gitSha, requireThat } from "../core.js";
 import { history } from "./history.js";
+import { validHostname, githubSource } from "./github-host.js";
 import type { OutcomeEvent } from "./outcome-links.js";
 
 const instant = z.iso.datetime({ offset: true });
-const branch = z
+export const githubBranch = z
   .string()
   .min(1)
   .max(1024)
@@ -20,23 +21,20 @@ const item = z.object({
   body: z.string().max(262144).nullish(),
   lastEditedAt: instant.nullish(),
 });
-export const githubHostname = z
+export const githubHostname = z.string().refine(validHostname).toLowerCase();
+export const githubRepository = z
   .string()
-  .max(253)
-  .regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/i)
-  .toLowerCase();
+  .regex(/^[a-z0-9][a-z0-9-]{0,99}\/[a-z0-9_.-]{1,100}$/i)
+  .refine((s) => !s.endsWith("/.") && !s.endsWith("/.."));
 const snapshot = z.strictObject({
   hostname: githubHostname.optional(),
-  repository: z
-    .string()
-    .regex(/^[a-z0-9][a-z0-9-]{0,99}\/[a-z0-9_.-]{1,100}$/i)
-    .refine((s) => !s.endsWith("/.") && !s.endsWith("/..")),
-  branch: branch.optional(),
+  repository: githubRepository,
+  branch: githubBranch.optional(),
   from: instant.optional(),
   through: instant,
   pullRequests: z.array(
     item.extend({
-      baseRefName: branch.optional(),
+      baseRefName: githubBranch.optional(),
       mergedAt: instant,
       mergeCommit: z.object({ oid: gitSha }),
     }),
@@ -45,10 +43,7 @@ const snapshot = z.strictObject({
 });
 export type GitHubOutcomes = z.infer<typeof snapshot>;
 
-export function githubSource(feed: GitHubOutcomes, number: number) {
-  const host = feed.hostname && feed.hostname !== "github.com" ? feed.hostname + "/" : "";
-  return "github:" + host + feed.repository + "#" + number;
-}
+export { githubSource };
 
 export function parseGitHubOutcomes(raw: unknown): GitHubOutcomes {
   const parsed = snapshot.safeParse(raw);
@@ -64,21 +59,6 @@ export function parseGitHubOutcomes(raw: unknown): GitHubOutcomes {
 
 type Target = { commit: string; committedAt: string; pr?: number };
 type Candidate = Pick<OutcomeEvent, "kind" | "confidence">;
-
-// Normalize enterprise links for the shared reference parser. Public links
-// in an enterprise snapshot belong to a different repository.
-function scopedClaims(record: z.infer<typeof item>, hostname = "github.com", closure = false) {
-  if (hostname === "github.com") return claims(record, closure);
-  const scope = (text: string) =>
-    text.replace(/https:\/\/([a-z0-9.-]+)\//gi, (prefix, host: string) =>
-      host.toLowerCase() === hostname
-        ? "https://github.com/"
-        : host.toLowerCase() === "github.com"
-          ? "https://foreign.invalid/"
-          : prefix,
-    );
-  return claims({ title: scope(record.title), body: record.body && scope(record.body) }, closure);
-}
 
 // Timing and implementation descriptions can justify inspection, but cannot
 // establish causation. Require a specific failure near a single reference.
@@ -215,6 +195,7 @@ export function discoverGitHub(
   }
   const events: OutcomeEvent[] = [];
   const repository = feed.repository.toLowerCase();
+  const urls = linksFor(feed.hostname);
   const cutoff = Math.min(to * 1000, Date.parse(feed.through));
   for (const record of [...feed.pullRequests, ...feed.issues]) {
     const merged = "mergeCommit" in record;
@@ -225,8 +206,8 @@ export function discoverGitHub(
     if (merged && !origin) continue;
     const repair = /^(?:fix(?:es|ed)?|bugfix|hotfix|repair|correct|restore)\b/i.test(record.title);
     const found = new Map<string, Candidate>();
-    for (const line of scopedClaims(record, feed.hostname)) {
-      const refs = [...line.matchAll(reference)];
+    for (const line of claims(record, urls)) {
+      const refs = [...line.matchAll(urls.reference)];
       for (const ref of refs) {
         const [, urlRepo, pull, hash, , local, full] = ref;
         const context = localContext(line, ref, repository);
@@ -296,15 +277,13 @@ function issueTrails(
   const trails: IssueTrail[] = [];
   if (!feed.issues.length || !byPR.size || !chain.size) return trails;
   const repo = feed.repository.toLowerCase();
+  const urls = linksFor(feed.hostname);
   const closing = new Map<number, typeof feed.pullRequests>();
   for (const pr of feed.pullRequests) {
     if (!chain.has(pr.mergeCommit.oid) || Date.parse(pr.mergedAt) > cutoff) continue;
     const ids = new Set<number>();
-    for (const line of scopedClaims(pr, feed.hostname, true)) {
-      const link =
-        /^(?:[-*] )?(?:fix(?:es|ed)?|clos(?:e|es|ed)|resolv(?:e|es|ed))[: ]+(?:(?:([\w.-]+\/[\w.-]+))?#|https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/)([1-9]\d{0,14})[.!]?$/i.exec(
-          line,
-        );
+    for (const line of claims(pr, urls, true)) {
+      const link = urls.closing.exec(line);
       if (link && (link[1] ?? link[2] ?? repo).toLowerCase() === repo) ids.add(Number(link[3]));
     }
     for (const n of ids) {
@@ -318,8 +297,8 @@ function issueTrails(
     if (!repairs) continue;
     const opened = Date.parse(issue.createdAt);
     const seen = new Set<number>();
-    for (const line of scopedClaims(issue, feed.hostname))
-      for (const match of line.matchAll(reference)) {
+    for (const line of claims(issue, urls))
+      for (const match of line.matchAll(urls.reference)) {
         const [, , pull, , , local] = match;
         if (!localContext(line, match, repo)) continue;
         const pr = Number(pull ?? local),

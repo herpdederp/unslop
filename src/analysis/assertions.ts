@@ -703,12 +703,67 @@ export function helperReplacement(a: Assertion, b: Assertion) {
   );
 }
 
+// A partial matcher can keep its subject and name but drop a required field.
+// Compare only plain literal data. Array length/order and arbitrary expressions
+// do not obey the same subset relation as object properties.
+export function partialFields(a: Assertion, b: Assertion) {
+  if (
+    a.matcher !== "toMatchObject" ||
+    b.matcher !== a.matcher ||
+    a.negated ||
+    b.negated ||
+    a.call.arguments.length !== 1 ||
+    b.call.arguments.length !== 1 ||
+    !a.subject ||
+    a.subject !== b.subject ||
+    !receiver(a.call) ||
+    receiver(a.call) !== receiver(b.call) ||
+    !literalData(a.argument!) ||
+    !literalData(b.argument!)
+  )
+    return;
+  const removed: string[] = [],
+    added: string[] = [];
+  function compare(left: ts.Expression, right: ts.Expression, prefix: string): boolean {
+    const before = fields(left),
+      after = fields(right);
+    if (!before || !after) return !!prefix && syntaxKey(left) === syntaxKey(right);
+    for (const [key, value] of before) {
+      const next = after.get(key);
+      if (!next) removed.push(prefix + key);
+      else if (!compare(value, next, prefix + key + ".")) return false;
+    }
+    for (const key of after.keys()) if (!before.has(key)) added.push(prefix + key);
+    return true;
+  }
+  if (!compare(a.argument!, b.argument!, "") || (removed.length && added.length)) return;
+  const names = removed.length ? removed : added;
+  return {
+    direction: removed.length
+      ? ("loosened" as const)
+      : added.length
+        ? ("tightened" as const)
+        : ("preserved" as const),
+    reason:
+      "toMatchObject " +
+      (removed.length ? "no longer requires " : "now requires ") +
+      names
+        .slice(0, 4)
+        .map((s) => JSON.stringify(s.slice(0, 120)))
+        .join(", ") +
+      (names.length > 4 ? " and other fields" : "") +
+      ".",
+  };
+}
+
 // Test for implication in both directions before applying the generic
 // wildcard heuristic. Adding a partial constraint can strengthen a spy check.
 export function matcherDirection(a: Assertion, b: Assertion) {
   if (!a.subject || a.subject !== b.subject) return "uncertain";
   const target = receiver(a.call);
   const direct = !!target && target === receiver(b.call);
+  const partialChange = partialFields(a, b);
+  if (partialChange) return partialChange.direction;
   const spy = /^to(?:HaveBeen|Be|Have)(?:Nth|Last)?Called/;
   if (spy.test(a.matcher) || spy.test(b.matcher)) {
     if (!direct || a.negated || b.negated) return "uncertain";

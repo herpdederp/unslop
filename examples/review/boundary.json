@@ -1,0 +1,14 @@
+{
+  "rules": [
+    {
+      "id": "adults",
+      "requirement": "Eligibility starts on the eighteenth birthday.",
+      "subject": { "path": "src/policy.ts", "export": "eligible" },
+      "kind": "boundary",
+      "args": [18],
+      "index": 0,
+      "at": 18,
+      "expected": [{ "returns": false }, { "returns": true }, { "returns": true }]
+    }
+  ]
+}

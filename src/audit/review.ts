@@ -1,11 +1,13 @@
 import ts from "typescript";
-import { covers, gitSha, LineError, requireThat } from "../core.js";
+import { covers, digest, gitSha, LineError, requireThat } from "../core.js";
 import { balance, emptyChanges, packageArea } from "../analysis/counts.js";
-import { protectGlobs } from "../evidence/check.js";
+import { ambiguousImportWarning, partialImportWarning, protectGlobs } from "../evidence/check.js";
 import type { Change } from "../analysis/evidence.js";
 import { isSource, isTest, parseSource, testName, testScope, visit } from "../analysis/syntax.js";
 import { weakeningKinds } from "./calibration.js";
+import { discussions, type ReviewThreads } from "./review-threads.js";
 import { precedingBase, revisionWindow, type Window } from "./history.js";
+import { matchDeclarations, priorityEvidence, type ReviewDeclarations } from "./review-declarations.js";
 import type { AuditFinding, audit } from "./report.js";
 
 type Period = ReturnType<typeof audit>;
@@ -60,57 +62,80 @@ function tool(output: string) {
 
 // Use paths as a proxy for the code under test. Keep only area names in the
 // report, even for large landings with many source paths.
+export function productionSource(path: string) {
+  return !(
+    !isSource(path) ||
+    isTest(path) ||
+    /(?:^|\/)(?:__mocks__|__fixtures__|__snapshots__|fixtures?|mocks?|e2e|examples?|docs|scripts|tools|benchmarks?|testing|test[-_]?utils|test[-_]?helpers|\.github|\.storybook)\//i.test(
+      path,
+    ) ||
+    /(?:^|[./_-])(?:d|config|setup|setupTests|testSetup|stories|bench|spec|fixtures?|mocks?|testing|e2e|test[-_]?utils|test[-_]?helpers|test[-_]?support)\.[cm]?[jt]sx?$/i.test(
+      path,
+    )
+  );
+}
 export function productionAreas(files: { path: string }[]) {
   const areas = new Set<string>();
   for (const { path } of files) {
-    if (
-      !isSource(path) ||
-      isTest(path) ||
-      /(?:^|\/)(?:__mocks__|__fixtures__|__snapshots__|fixtures?|mocks?|e2e|examples?|docs|scripts|tools|benchmarks?|testing|test[-_]?utils|test[-_]?helpers|\.github|\.storybook)\//i.test(
-        path,
-      ) ||
-      /(?:^|[./_-])(?:d|config|setup|setupTests|testSetup|stories|bench|spec|fixtures?|mocks?|testing|e2e|test[-_]?utils|test[-_]?helpers)\.[cm]?[jt]sx?$/i.test(
-        path,
-      )
-    )
-      continue;
+    if (!productionSource(path)) continue;
     areas.add(packageArea(path));
   }
   return [...areas].sort();
 }
 // Keep the full audit authoritative, including status transitions through a
-// filtered landing. Remember only counts and areas for other paths.
-export function reviewScope(commits: string[] = [], paths: string[] = []) {
-  if (!commits.length && !paths.length) return;
+// filtered landing. Remember only counts for paths with no findings or tests.
+export function reviewScope(
+  commits: string[] = [],
+  paths: string[] = [],
+  include: string[] = [],
+  excludeMerges = false,
+) {
+  if (!commits.length && !paths.length && !include.length && !excludeMerges) return;
   const omit = new Set(commits.map((c) => gitSha.parse(c)));
   const patterns = [...new Set(protectGlobs.parse(paths))];
-  const excluded = (path: string) => covers(path, patterns);
+  const included = [...new Set(protectGlobs.parse(include))];
+  const excluded = (path: string) =>
+    covers(path, patterns) || (included.length > 0 && !covers(path, included));
   const omittedPaths = new Map<string, { removed: number; productionAreas: string[] }>();
   return {
     commits: [...omit],
     paths: patterns,
+    included,
+    excludeMerges,
     observe(commit: string, files: { path: string }[]) {
-      if (!patterns.length) return;
-      const included = files.filter((f) => !excluded(f.path));
-      const removed = files.length - included.length;
-      if (removed) omittedPaths.set(commit, { removed, productionAreas: productionAreas(included) });
+      if (!patterns.length && !included.length) return;
+      const kept = files.filter((f) => !excluded(f.path));
+      const removed = files.length - kept.length;
+      if (removed) omittedPaths.set(commit, { removed, productionAreas: productionAreas(kept) });
     },
     select(report: Period) {
       return report.commits.flatMap((c) => {
-        if (omit.has(c.commit)) return [];
+        if (omit.has(c.commit) || (excludeMerges && c.merge) || (included.length && !c.paths)) return [];
         const omitted = omittedPaths.get(c.commit);
         if (!omitted) return [c];
         const { removed } = omitted;
         if (removed === c.paths) return [];
         const files = c.counts.files.filter((f) => !excluded(f.path));
         const skipped = c.skipped.filter((f) => !excluded(f.path));
+        // An unreadable unchanged caller can limit evidence for a changed
+        // helper even when the helper has no countable tests of its own.
+        const { partialImportTargets, ambiguousImportTargets, ...original } = c.counts;
+        const ambiguous = ambiguousImportTargets?.filter((path) => !excluded(path));
+        const targets = partialImportTargets?.filter((path) => !excluded(path));
         const assertions = emptyChanges();
         for (const file of files)
           for (const metric of Object.keys(assertions) as (keyof typeof assertions)[])
             assertions[metric] += file.assertions[metric];
         const counts = {
-          ...c.counts,
-          ...balance(files, skipped.length > 0),
+          ...original,
+          ...balance(files, skipped.length > 0 || !!targets?.length),
+          ...(targets?.length && { partialImportTargets: targets }),
+          ...(ambiguous?.length && { ambiguousImportTargets: ambiguous }),
+          context: original.context.filter((note) => {
+            if (note === ambiguousImportWarning) return !!ambiguous?.length;
+            if (note === partialImportWarning) return targets?.some((path) => !ambiguous?.includes(path));
+            return true;
+          }),
           assertions,
           concentrated: c.counts.concentrated.filter((p) => !excluded(p)),
         };
@@ -195,6 +220,8 @@ function period(report: Period, selected?: Commit[]) {
     base: report.after ?? e.base,
     head: report.after ? report.head : e.head,
     commits: commits.length,
+    cohortDigest: digest(commits.map((c) => c.commit).sort()),
+    units: { tests: "net-static-declarations", suppressions: "introduced-directives" },
     ...(selected && {
       excludedCommits: report.commits.length - commits.length,
       excludedPaths: report.summary.paths - commits.reduce((n, c) => n + c.paths, 0),
@@ -236,6 +263,8 @@ function reason(f: AuditFinding, concentrated: boolean) {
   if (f.kind === "assertion-swallowed")
     return [90, "An error handler can hide a failed assertion."] as const;
   if (f.kind === "assertion-unreachable") return [90, "An assertion cannot execute."] as const;
+  if (f.kind === "assertion-bypassed")
+    return [90, "An early return skips the case the assertion should reject."] as const;
   if (f.kind === "mock-on-changed-module")
     return [90, "A check now uses a mock of the changed implementation."] as const;
   if (f.kind === "test-deletion" && concentrated)
@@ -252,10 +281,15 @@ function reason(f: AuditFinding, concentrated: boolean) {
   return [30, "Protected settings changed."] as const;
 }
 
-function entry(c: Commit, github?: string, hostname = "github.com") {
-  const outstanding = c.findings.filter((f) => f.severity === "blocking" && f.status === "outstanding");
+function entry(
+  c: Commit,
+  github?: string,
+  hostname = "github.com",
+  declared?: Set<string>,
+  threads?: ReturnType<typeof discussions>,
+) {
+  const { outstanding, concentrated, assertionLoss: netLoss } = priorityEvidence(c, declared);
   if (!outstanding.length) return;
-  const concentrated = new Set(c.counts.concentrated);
   const files = new Map(c.counts.files.map((file) => [file.path, file]));
   const groups = Map.groupBy(outstanding, (f) =>
     JSON.stringify([
@@ -266,6 +300,7 @@ function entry(c: Commit, github?: string, hostname = "github.com") {
         "matcher-widened",
         "assertion-swallowed",
         "assertion-unreachable",
+        "assertion-bypassed",
         "mock-on-changed-module",
       ].includes(f.kind)
         ? f.review?.subject
@@ -295,7 +330,20 @@ function entry(c: Commit, github?: string, hostname = "github.com") {
         f.path.split("/").map(encodeURIComponent).join("/") +
         (f.line ? "#L" + f.line : "")
       : undefined;
+    // Keep registration confidence and assertion evidence separate. A lost
+    // occurrence can be direct even when the replacement test is ambiguous.
+    const assertions = group
+      .filter((x) => x !== f && x.kind === "assertion-removed")
+      .map((x) => ({
+        id: x.id,
+        line: x.line,
+        subject: x.review?.subject,
+        confidence: x.review?.confidence ?? "contextual",
+        reason: x.review?.reason ?? reason(x, false)[1],
+      }));
+    const links = threads?.links(c.commit, f.path);
     return {
+      ...(links?.length && { discussions: links }),
       area: f.area,
       path: f.path,
       test: f.output,
@@ -310,7 +358,13 @@ function entry(c: Commit, github?: string, hostname = "github.com") {
       why,
       points,
       findings: group.map((x) => x.id),
-      context: file?.context.filter((x) => x.includes(f.output) || /migration|half of/i.test(x)) ?? [],
+      ...(assertions.length && { assertions }),
+      context:
+        file?.context.filter((x) =>
+          declared && x.startsWith("At least half of")
+            ? concentrated.has(f.path)
+            : x.includes(f.output) || /migration|half of/i.test(x),
+        ) ?? [],
     };
   });
   const notes = [...c.counts.context];
@@ -329,7 +383,7 @@ function entry(c: Commit, github?: string, hostname = "github.com") {
   const extra = Math.min(9, relevant.length - 1);
   // An excluded destination or contextual migration can leave a negative
   // delta without a verified loss. Count only open direct removals.
-  const assertionLoss = Math.min(directRemovals, Math.max(0, -c.counts.net.assertions));
+  const assertionLoss = Math.min(directRemovals, netLoss);
   const widened = direct.filter((e) => e.kind === "matcher-widened").length;
   const coChange = c.productionAreas.filter((area) =>
     direct.some((e) => e.area === area && weakeningKinds.has(e.kind)),
@@ -372,9 +426,30 @@ export function shortlist(
   github?: string,
   netLossOnly = false,
   hostname = report.outcomes?.github?.hostname,
+  declarations?: ReviewDeclarations,
+  threads?: ReviewThreads,
 ) {
   requireThat(Number.isSafeInteger(top) && top >= 1 && top <= 100, "invalid-review-limit");
-  const entries = [...report.commits].reverse().flatMap((c) => entry(c, github, hostname) ?? []);
+  const matches = declarations && matchDeclarations(report.commits, declarations);
+  if (threads)
+    requireThat(
+      (!github || threads.repository.toLowerCase() === github.toLowerCase()) &&
+        (!hostname || threads.hostname === hostname.toLowerCase()),
+      "review-thread-scope-mismatch",
+    );
+  const context = threads && discussions(threads);
+  const entries = [...report.commits]
+    .reverse()
+    .flatMap(
+      (c) =>
+        entry(
+          c,
+          github ?? threads?.repository,
+          hostname ?? threads?.hostname,
+          matches?.byCommit.get(c.commit),
+          context,
+        ) ?? [],
+    );
   const eligible = entries.map((e) => e.commit);
   // Stable sort preserves reverse first-parent order for exact ties.
   // Contextual groups cannot add weight to a direct matcher count.
@@ -396,9 +471,11 @@ export function shortlist(
   return {
     top,
     eligible,
+    ...(context && { threadCoverage: context.coverage(eligible) }),
     ranked,
     safeguards,
     contextual,
+    ...(matches && { declarations: matches.details }),
     ...(netLossOnly && {
       netLossOnly,
       filterNotice:
@@ -410,7 +487,14 @@ export function shortlist(
 export type WeeklyReview = ReturnType<typeof shortlist> & {
   current: Stats;
   previous: Stats | null;
-  exclusions?: { commits: string[]; paths: string[]; notice: string };
+  exclusions?: {
+    commits: string[];
+    paths: string[];
+    included?: string[];
+    excludeMerges?: boolean;
+    notice: string;
+  };
+  cohorts: { current: string[]; previous: string[] | null };
   comparison: string;
   warning?: string;
 };
@@ -423,9 +507,11 @@ export function weeklyReview(
     top: number;
     github?: string;
     hostname?: string;
+    threads?: ReviewThreads;
     previousAfter?: string;
     netLossOnly?: boolean;
     scope?: ReviewScope;
+    declarations?: ReviewDeclarations;
   },
   replay: (head: string, window: Window) => Period,
 ): WeeklyReview {
@@ -437,19 +523,29 @@ export function weeklyReview(
       options.top,
       options.github,
       options.netLossOnly,
-      options.hostname,
+      options.hostname ?? report.outcomes?.github?.hostname,
+      options.declarations,
+      options.threads,
     ),
     ...(scope && {
       exclusions: {
         commits: scope.commits,
         paths: scope.paths,
+        ...(scope.included.length && { included: scope.included }),
+        ...(scope.excludeMerges && { excludeMerges: true }),
         notice:
           "Filtered review · Periods with exclusions sum the remaining landing changes. The full audit and exit status stay unchanged. Exclusions include " +
-          [...scope.commits, ...scope.paths].join(", ") +
+          [
+            ...scope.commits,
+            ...scope.paths,
+            ...(scope.excludeMerges ? ["merge commits"] : []),
+            ...(scope.included.length ? ["paths outside " + scope.included.join(", ")] : []),
+          ].join(", ") +
           ".",
       },
     }),
     current: period(report, selected),
+    cohorts: { current: (selected ?? report.commits).map((c) => c.commit), previous: null },
     previous: null,
     comparison: window.after
       ? options.previousAfter
@@ -497,7 +593,9 @@ export function weeklyReview(
       prior.ruleset === report.ruleset && prior.profileDigest === report.profileDigest,
       "comparison-rules-changed",
     );
-    result.previous = period(prior, scope?.select(prior));
+    const previous = scope?.select(prior);
+    result.previous = period(prior, previous);
+    result.cohorts.previous = (previous ?? prior.commits).map((c) => c.commit);
   } catch (error) {
     if (options.previousAfter || !(error instanceof LineError) || error.code === "comparison-rules-changed")
       throw error;
@@ -508,7 +606,7 @@ export function weeklyReview(
 
 const measures = {
   commits: "Commits",
-  tests: "Net tests",
+  tests: "Net tests (static declarations)",
   assertions: "Net assertions",
   disabled: "Net disabled tests",
   widened: "Weaker matchers",
@@ -540,7 +638,7 @@ export function trendRows({ previous, current }: WeeklyReview) {
     ...new Set([...Object.keys(previous?.suppressions ?? {}), ...Object.keys(current.suppressions)]),
   ].sort()) {
     rows.push({
-      label: "Suppressions · " + name,
+      label: "Introduced suppressions · " + name,
       prior: previous ? (previous.suppressions[name] ?? 0) : null,
       current: current.suppressions[name] ?? 0,
     });
@@ -548,17 +646,54 @@ export function trendRows({ previous, current }: WeeklyReview) {
   return rows;
 }
 
-export function reviewText(review: WeeklyReview) {
+export function reviewText(review: WeeklyReview, all = false) {
   const lines = [
     "",
     "Review priorities · " +
       review.ranked.length +
       " potential test weakenings selected from " +
       review.eligible.length +
-      " commits with open blockers",
+      (review.declarations ? " commits with undeclared open blockers" : " commits with open blockers"),
   ];
   if (review.filterNotice) lines.push(review.filterNotice);
+  const coverage = review.threadCoverage;
+  if (coverage)
+    lines.push(
+      "Unresolved discussions at " +
+        coverage.capturedAt +
+        " · " +
+        coverage.complete +
+        "/" +
+        coverage.eligible +
+        " eligible commits fully checked · " +
+        coverage.partial +
+        " partial · " +
+        coverage.unavailable +
+        " unavailable · " +
+        coverage.unmatched +
+        " unmatched · " +
+        coverage.observed +
+        " threads inspected",
+      "Links match the merge commit and file. Thread state can change after merge.",
+    );
   if (review.exclusions) lines.push(review.exclusions.notice);
+  if (review.declarations) {
+    lines.push(review.declarations.notice);
+    if (all)
+      for (const d of review.declarations.applied)
+        lines.push(
+          "  " +
+            d.commit +
+            " · " +
+            d.kind +
+            " · " +
+            d.test +
+            " · " +
+            d.path +
+            (d.line ? ":" + d.line + " (parent)" : ""),
+          "    " + d.edit + " · " + d.reviewer + " · " + d.reason,
+        );
+  }
   for (const [heading, entries] of [
     ["Potential test weakening", review.ranked],
     ["Safeguard changes", review.safeguards ?? []],
@@ -621,6 +756,25 @@ export function reviewText(review: WeeklyReview) {
             e.findings.length +
             " finding(s)",
         );
+        for (const a of e.assertions?.slice(0, 3) ?? [])
+          lines.push(
+            "    assertion-removed · " +
+              a.confidence +
+              (a.subject ? " · " + a.subject : "") +
+              (a.line ? " · line " + a.line : "") +
+              " · " +
+              a.reason,
+          );
+        if (e.assertions && e.assertions.length > 3)
+          lines.push("    " + (e.assertions.length - 3) + " more removed assertions in this group.");
+        for (const thread of e.discussions?.slice(0, 3) ?? [])
+          lines.push(
+            "    Unresolved discussion" + (thread.outdated ? " (outdated)" : "") + " · " + thread.url,
+          );
+        if (e.discussions && e.discussions.length > 3)
+          lines.push(
+            "    " + (e.discussions.length - 3) + " more discussions in the JSON and HTML reports.",
+          );
       }
       if (hidden)
         lines.push("  " + hidden + " more loss groups · see the full audit with --all, --json or --html.");

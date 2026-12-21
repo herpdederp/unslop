@@ -35,7 +35,7 @@ function fixture(t: TestContext) {
     hook_event_name: "PostToolUse",
     tool_name: "Bash",
     tool_input: { command: "npm test" },
-    tool_response: { exit_code: 0, stdout: "PRIVATE output" },
+    tool_response: { exit_code: 0, stdout: "PRIVATE output\n Tests  4 passed (4)" },
   };
   return { cwd, base, put, log, env, run, stop };
 }
@@ -71,10 +71,20 @@ test("only a recognized command with an explicit successful result supports a fu
     ["yarn typecheck", "types"],
     ["node --test", "tests"],
   ] as const)
-    assert.deepEqual(observedCommand("Bash", { command: cmd }, { exitCode: 0 }, "."), {
-      check,
-      status: "passed",
-    });
+    assert.deepEqual(
+      observedCommand(
+        "Bash",
+        { command: cmd },
+        { exitCode: 0, numTotalTests: 4, numPassedTests: 4, numFailedTests: 0 },
+        ".",
+      ),
+      {
+        check,
+        status: "passed",
+        exitCode: 0,
+        ...(check === "tests" && { passedTests: 4 }),
+      },
+    );
   for (const command of [
     "npm test -- foo.test.ts",
     "npm run test:unit",
@@ -102,6 +112,58 @@ test("only a recognized command with an explicit successful result supports a fu
     { session_id: 1, exit_code: 0 },
   ])
     assert.equal(observedCommand("Bash", { command: "npm test" }, response, ".")?.status, "unknown");
+});
+
+test("zero, skipped, truncated and uncounted runs never verify a completion claim", (t) => {
+  const { cwd, env, log, run, stop } = fixture(t);
+  const empty = spawnSync(process.execPath, ["--test"], {
+    cwd,
+    encoding: "utf8",
+    windowsHide: true,
+    env: { ...process.env, NODE_TEST_CONTEXT: undefined },
+  });
+  assert.equal(empty.status, 0, empty.stderr);
+  const status = (stdout: string) =>
+    observedCommand("shell", { command: "node --test" }, { exit_code: 0, stdout }, cwd)?.status;
+  assert.equal(status(empty.stdout), "empty");
+  assert.deepEqual(
+    observedCommand("shell", { command: "node --test" }, { exit_code: 0, stdout: empty.stdout }, cwd),
+    { check: "tests", exitCode: 0, status: "empty", passedTests: 0 },
+  );
+  assert.equal(status("Test Suites:  1 failed, 1 passed, 2 total\nTests:  1 passed, 1 total"), "uncounted");
+  assert.equal(status("Tests  2 passed (2)\nErrors  1 error"), "uncounted");
+  assert.equal(
+    observedCommand(
+      "shell",
+      { command: "npm test" },
+      { exit_code: 0, numTotalTests: 3, numPassedTests: 3, numFailedTests: 0, numFailedTestSuites: 1 },
+      cwd,
+    )?.status,
+    "uncounted",
+  );
+  assert.equal(status("Tests:       1 skipped, 1 total"), "empty");
+  assert.equal(status("Tests  3 skipped | 1 todo (4)"), "empty");
+  assert.equal(status("# tests 2\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 1\n# todo 0"), "passed");
+  assert.equal(status("Tests:       1 skipped, 3 passed, 4 total"), "passed");
+  for (const output of [
+    "",
+    "Tests passed",
+    "Tests  3 passed (4)",
+    "Tests  1 passed | 1 failed (2)",
+    "Tests  1 passed (1)\nTests  0 passed (0)",
+    "ℹ pass 4",
+    "Tests: 3 passed",
+  ]) {
+    assert.equal(status(output), "uncounted", output);
+  }
+  handleHook(run, env);
+  assert.deepEqual(handleHook(stop, env), {});
+  handleHook({ ...run, tool_response: { exit_code: 0, stdout: empty.stdout } }, env);
+  assert.match(JSON.stringify(handleHook(stop, env)), /no tests passed/);
+  handleHook({ ...run, tool_response: { exit_code: 0 } }, env);
+  assert.match(JSON.stringify(handleHook(stop, env)), /without a reliable test count/);
+  assert.deepEqual(claimSummary(log).byStatus, { passed: 1, empty: 1, uncounted: 1 });
+  assert.doesNotMatch(readFileSync(log, "utf8"), /PRIVATE|duration_ms|stdout/);
 });
 
 // Gatekeep claim-tests-unverified and claim-checks-unverified. A green run

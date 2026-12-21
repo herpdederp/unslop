@@ -4,6 +4,31 @@ A merge controller, session broker and two protected observers for one private T
 
 [Design](anti_slop_line_design_note_v0_4_9.md) · [Independent review](anti_slop_line_review_v0_4_9.md) · [Vercel and Supabase](docs/hosting.md) · [Installation](docs/installation.md) · [Operating guide](docs/operations.md) · [Inspection and oversight](docs/inspection.md) · [T1–T12 evidence](docs/acceptance.md) · [Retained results](acceptance/v0.4.9.json)
 
+## Discover issues without a model
+
+Run [Unslop discovery](docs/discovery.md) at a Git commit. It learns patterns, follows context across calls and generates differential, property, metamorphic and state checks. The default invocation analyzes source and plans examples. On a trusted checkout, add `--execute` to run isolated function examples.
+
+~~~sh
+npm run build
+node dist/src/cli.js discover --repo /path/to/project --scope src --execute --llm off --out discovery.json --html discovery.html
+~~~
+
+The report separates selected functions, repeatable calls, ordinary returns, lines and branch outcomes. Discovery tries up to 12 extra coverage-guided property cases per target. Use `--mutations 0` to measure the initial cases alone. For trusted code, `--cross-scope` follows local imports beyond the requested scope and `--full-modules` allows complete local modules to run their initialization when extraction fails.
+
+Each lead includes the observed behavior and the assumption to check. Optional `--llm assist` or `--llm follow-up` writes separate notes against saved findings.
+
+## Verify behavior and measure review value
+
+Start with [the local verification guide](docs/behavior-review.md). `behavior` compares the original and changed tests on both implementations and replays the same artificial faults. `gaps` generates Vitest checks from explicit requirements. `review` groups duplicate signals and presents up to five priorities. The [measurement guide](docs/review-studies.md) covers `compare` for matched tasks and `experiment` for blinded three-arm reviews.
+
+~~~sh
+npm run build
+node scripts/review-demo.mjs
+node dist/src/cli.js review --repo /path/to/project
+~~~
+
+The demo uses disposable Git history, the installed Vitest runner and scripted reviewers. It makes no model calls. For a project, start with `node dist/src/cli.js behavior --repo /path/to/project`. Review the plan before using `--execute` on trusted code.
+
 ## Check evidence locally
 
 The [standalone CLI](docs/cli-install.md) includes `audit`, `evidence` and `evaluate`. Use a [shared profile](docs/evidence.md#shared-profiles) to apply the same protected paths in local checks and history reports.
@@ -22,19 +47,27 @@ JSON goes to stdout and guidance goes to stderr. Exit 1 means at least one block
 
 ## Audit committed changes
 
+For the public trials, see [validation and remaining evidence](docs/validation-followup.md) and the [retrospective comparison against change size](docs/retrospective-size.md).
+
 Use the [history audit](docs/audit.md) to see which commits introduced evidence findings and which signals were still present at the end of a period. Run this from the built Unslop checkout.
 
 ~~~sh
 npm run --silent audit -- --repo /path/to/project --since 2d
 npm run --silent audit -- --repo /path/to/project --review --top 10 --html > week.html
+npm run --silent audit -- --repo /path/to/project --since 8w --flow --summary > weekly.json
+npm run --silent audit -- --repo /path/to/project --review --progress --cache-dir /private/audit-cache --summary > week.json
 npm run --silent audit -- --repo /path/to/project --from 2026-12-11 --to 2026-12-12 --html > audit.html
 ~~~
 
 The audit reads local first-parent history and compares every commit with its first parent. It also shows [net changes between the endpoint trees](docs/audit.md#net-change-and-historical-events). The offline HTML report filters by area, time, author, commit, file, test, rule, severity and status. Use `--json` for data or `--all` for complete text. A completed audit exits zero by default. A flag calls for review and does not block a merge.
 
+Use [weekly flow](docs/flow.md) to see how much code survives, which debt signals were removed and where product changes landed alongside weaker tests. Add `--flow` to an HTML audit for a factory filter. Use `--summary` with any full audit for compact JSON. This output includes local identifiers.
+
 For [project feedback](docs/feedback.md), run `npm run pack:feedback` to produce `reports/feedback-kit.zip`. Recipients can compare two checker builds offline, review a sample privately and return aggregate counts without sending their source or commit details.
 
 Both local commands support [Solid, Rstest and Biome](docs/evidence.md#solid-rstest-and-biome). The [roadmap](docs/roadmap.md) links to regression cases and [reproducible upstream audits](docs/p0-validation.md).
+
+For large histories, [reuse analysis and request an aggregate report](docs/audit.md#repeat-a-large-audit). Check [measurement definitions and landing sets](docs/measurement.md) before comparing rates. The [outcome report](docs/outcomes.md#compare-signals-with-change-size) separates CI failures from production incidents and scores predictions on later landings.
 
 Use [weekly review](docs/weekly-review.md) to rank distinct commits, inspect possible migrations separately and compare periods. Pass `--after` with the previous head and `--head` with the current one for a repeatable range. The [evaluation guide](docs/evaluation.md) covers blind review and equal-time comparisons. The [P1 validation notes](docs/p1-validation.md) record the pinned replays and limits.
 

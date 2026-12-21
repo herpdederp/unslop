@@ -10,6 +10,7 @@ import {
   literalSubject,
   addedExpectationFields,
   matcherDirection,
+  partialFields,
   preservesMatcher,
   selfComparison,
   trialChange,
@@ -28,10 +29,12 @@ import {
   sameEnvironment,
   skipKey,
 } from "./execution.js";
-import { HookSources, moveSyntax, unmatchedImport } from "./hook-setup.js";
+import { calledFixture, HookSources, moveSyntax, unmatchedImport } from "./hook-setup.js";
 import { swallowedFailure } from "./failure-handling.js";
-import { unreachable } from "./reachability.js";
+import { bypass, unreachable } from "./reachability.js";
 import { changedMocks } from "./changed-mocks.js";
+import { setupExits } from "./ci-settings.js";
+import { snapshotOwner, snapshotSites, snapshotInputLoss } from "./snapshots.js";
 import { testReturn } from "./test-branches.js";
 import {
   boundedSlice,
@@ -44,7 +47,7 @@ import {
 } from "./test-tables.js";
 import { testSupport, type TestLookup, type TestSupport } from "./test-support.js";
 import { changesState, testExtension, type Extension } from "./renames.js";
-import { parameterTable, runtimeSkip, rstestUtility } from "./rstest.js";
+import { mockCall, parameterTable, runtimeSkip, rstestUtility } from "./rstest.js";
 import { emptyChanges, emptyCounts, type AssertionChanges, type FileEvidence } from "./counts.js";
 import { suppressions } from "./suppressions.js";
 import { helperBody, helperOwners, rootCallback, timeoutKey } from "./test-helpers.js";
@@ -108,6 +111,8 @@ export const editNote = (edit: Edit) => notes.get(edit);
 // check every affected registration by its exact name, never the display text.
 const setupScopes = new WeakMap<Edit, string[]>();
 export const setupTests = (edit: Edit) => setupScopes.get(edit);
+const snapshotTargets = new WeakMap<Edit, { path: string; scope: string }>();
+export const snapshotTarget = (edit: Edit) => snapshotTargets.get(edit);
 export function validateDeclarations(ids: string[], declarations: Declared[]) {
   const known = new Set(ids);
   requireThat(
@@ -465,6 +470,24 @@ function collect(
           const scope = testScope(testOwner ?? node) || external || "<file>";
           const key = syntaxKey(node);
           const dead = unreachable(node, testOwner);
+          const guard = !dead && bypass(check, testOwner);
+          if (guard)
+            push("assertion-bypassed", scope, {
+              key,
+              value: node.getText(file),
+              line: lineOf(guard),
+              detail: {
+                confidence: "direct",
+                subject: check.subjectLabel,
+                afterLine: lineOf(node),
+                reason:
+                  "The early return on line " +
+                  lineOf(guard) +
+                  " skips the assertion on line " +
+                  lineOf(node) +
+                  " when its subject has the opposite truth value.",
+              },
+            });
           const failure = !dead && swallowedFailure(node);
           if (dead)
             push("assertion-unreachable", scope, {
@@ -526,7 +549,7 @@ function collect(
           }
           push("assertion", scope, {
             key,
-            ineffective: !!failure || !!dead,
+            ineffective: !!failure || !!dead || !!guard,
             imported: !!external,
             value: node.getText(file),
             line: lineOf(node),
@@ -568,14 +591,7 @@ function collect(
         )
           add("runner-tamper");
       }
-      if (
-        utility === "mock" ||
-        (!utility &&
-          /(?:^|\.)(?:mock|doMock|mock\w+|spyOn|stub\w*|fake|replaceProperty|useFakeTimers|setMock|fn)$/.test(
-            expression,
-          ))
-      )
-        add("mock");
+      if (mockCall(node, utility)) add("mock");
     }
     if (
       ts.isBinaryExpression(node) &&
@@ -807,6 +823,23 @@ function testMoves(path: string, a: Parts, b: Parts, sourcePath: string) {
   return result;
 }
 
+// A property-budget comparison needs a prior property, stable predicate
+// and readable trial settings. Ordinary expectations cannot exercise it.
+function propertyBudget(left: Parts, right: Parts): FileEvidence["propertyBudget"] {
+  let compared = false;
+  for (const [scope, items] of left) {
+    const checks = items.filter((f) => f.check?.property);
+    if (!checks.length) continue;
+    const next = right.get(scope)?.filter((f) => f.check?.property) ?? [];
+    if (checks.length !== next.length) return "unknown";
+    for (const [i, item] of checks.entries()) {
+      const trial = trialChange(item.check!, next[i]!.check!);
+      if (!trial || trial.classification === "uncertain") return "unknown";
+      compared = true;
+    }
+  }
+  return compared ? "comparable" : undefined;
+}
 function inventory(parts: Parts) {
   const counts = emptyCounts();
   for (const [key, items] of parts) {
@@ -946,13 +979,15 @@ function matchAssertions(
       ...where,
       classification,
       confidence: classification === "uncertain" ? "contextual" : "direct",
-      reason: tighter
-        ? "A recognized matcher became stricter on the same subject."
-        : wider
-          ? "A recognized matcher became less restrictive on the same subject."
-          : addedExpectationFields(check, next.check!)
-            ? "The original expected fields remain and new fields are checked. Verify the changed result shape."
-            : "The expectation changed. Check the intended result.",
+      reason:
+        (tighter || wider ? partialFields(check, next.check!)?.reason : undefined) ??
+        (tighter
+          ? "A recognized matcher became stricter on the same subject."
+          : wider
+            ? "A recognized matcher became less restrictive on the same subject."
+            : addedExpectationFields(check, next.check!)
+              ? "The original expected fields remain and new fields are checked. Verify the changed result shape."
+              : "The expectation changed. Check the intended result."),
     });
   }
   return shifted;
@@ -968,6 +1003,7 @@ function compare(
 ) {
   const { edits, renamed } = testMoves(path, a, b, sourcePath);
   const setup = new Set<string>();
+  const normalized = new Set<string>();
   const affected: { scope: string; line: number; reason: string }[] = [];
   for (const [key, facts] of a) {
     if (!key.startsWith('["test",')) continue;
@@ -978,6 +1014,10 @@ function compare(
     } else if (current) {
       const was = facts[0]!.test!,
         next = current[0]!.test!;
+      if (sameFactoryTest(was, next, true) && syntaxKey(was) !== syntaxKey(next)) {
+        normalized.add(scope);
+        setup.add(scope);
+      }
       if (changedExecution(was, next) || registered(was) !== registered(next)) setup.add(scope);
     }
   }
@@ -1004,6 +1044,7 @@ function compare(
           "parameter-rows",
           "test-setup-changed",
           "test-only-branch",
+          "assertion-bypassed",
           "assertion-swallowed",
           "property-runs-changed",
         ].includes(tag)
@@ -1081,6 +1122,9 @@ function compare(
       }
     } else if (kind === "assertion") {
       const change = renamed.get(output);
+      if (normalized.has(output)) {
+        for (const fact of [...old, ...current]) fact.key = moveSyntax(fact.check!.call);
+      }
       const shifted = matchAssertions(
         old,
         current,
@@ -1161,7 +1205,130 @@ type Pair = Change & {
   hadTests?: boolean;
   inlined?: boolean;
   uncertainMoves?: Map<string, string>;
+  relocatedChecks?: Map<ts.CallExpression, string>;
 };
+
+function callbackOf(test: ts.CallExpression) {
+  return test.arguments
+    .slice(1)
+    .find(
+      (arg): arg is ts.ArrowFunction | ts.FunctionExpression =>
+        ts.isArrowFunction(arg) || ts.isFunctionExpression(arg),
+    );
+}
+
+// A retained caller can gain a standalone wait. Keep every other statement
+// and guard, and still report the shifted checks as uncertain. This cannot
+// establish a cross-file match or justify removal of a wait.
+function addedWaits(a: ts.CallExpression, b: ts.CallExpression) {
+  const before = callbackOf(a)?.body,
+    after = callbackOf(b)?.body;
+  if (!before || !after) return false;
+  const waits = new Set<ts.Node>();
+  visit(after, (n) => {
+    if (!ts.isExpressionStatement(n) || !ts.isAwaitExpression(n.expression)) return;
+    const call = n.expression.expression;
+    if (
+      !ts.isCallExpression(call) ||
+      call.arguments.length ||
+      !ts.isPropertyAccessExpression(call.expression)
+    )
+      return;
+    if (ts.isIdentifier(call.expression.expression) && !assertion(call)) waits.add(n);
+  });
+  return waits.size > 0 && moveSyntax(before) === moveSyntax(after, waits) && sameEnvironment(a, b);
+}
+
+function sameFactoryTest(a: ts.CallExpression, b: ts.CallExpression, retained = false) {
+  const left = hookContext(a),
+    right = hookContext(b);
+  return (
+    (left.factory || right.factory) &&
+    left.comparable &&
+    right.comparable &&
+    enabledRegistration(a) &&
+    enabledRegistration(b) &&
+    !initializerIssue(a, b) &&
+    ((moveSyntax(a) === moveSyntax(b) && executionKey(a, true) === executionKey(b, true)) ||
+      (retained && addedWaits(a, b)))
+  );
+}
+
+// Compare the called helpers of an exact, active test pair. Count a shared
+// assertion once in the destination inventory regardless of how many tests
+// use it. A lost caller, changed capture or unused copy cannot prove a move.
+type Caller = { call: ts.CallExpression; id: string };
+function relocatedHelpers(
+  files: Pair[],
+  matches: Map<ts.CallExpression, ts.CallExpression>,
+  originals: Map<string, Caller[]>,
+  retained: Map<string, Caller[]>,
+) {
+  if (!matches.size) return;
+  const byPath = new Map(files.map((f) => [f.path, f]));
+  const callers = new Map<ts.FunctionDeclaration, Set<ts.FunctionDeclaration>>();
+  function calls(test: ts.CallExpression) {
+    const functions = new Map<string, ts.FunctionDeclaration>();
+    const callback = callbackOf(test);
+    if (!callback) return functions;
+    visit(callback, (node) => {
+      if (!ts.isCallExpression(node) || !ts.isIdentifier(node.expression) || node.questionDotToken) return;
+      const fixture = calledFixture(node.expression);
+      if (fixture) functions.set(fixture.key, fixture.fn);
+    });
+    return functions;
+  }
+  for (const [a, b] of matches) {
+    const targets = calls(b);
+    for (const [key, fn] of calls(a)) {
+      const target = targets.get(key);
+      if (
+        !target ||
+        fn.getSourceFile() !== a.getSourceFile() ||
+        target.getSourceFile().fileName === fn.getSourceFile().fileName
+      )
+        continue;
+      const destinations = callers.get(fn) ?? new Set();
+      destinations.add(target);
+      callers.set(fn, destinations);
+    }
+  }
+  const sources = new Set([...callers.keys()].map((fn) => fn.getSourceFile()));
+  for (const [id, group] of originals) {
+    for (const { call } of group) {
+      if (!sources.has(call.getSourceFile()) || matches.has(call)) continue;
+      const uses = [...calls(call).values()].filter((fn) => callers.has(fn));
+      if (!uses.length) continue;
+      const next = retained.get(id);
+      const other = next?.[0]?.call;
+      if (group.length === 1 && next?.length === 1 && other && sameFactoryTest(call, other, true)) continue;
+      for (const fn of uses) callers.delete(fn);
+    }
+  }
+  function checks(fn: ts.FunctionDeclaration) {
+    const found: ts.CallExpression[] = [];
+    visit(fn, (n) => {
+      if (ts.isCallExpression(n) && assertion(n)) found.push(n);
+    });
+    return found;
+  }
+  for (const [fn, targets] of callers) {
+    if (targets.size !== 1) continue;
+    const target = [...targets][0]!;
+    const from = byPath.get(fn.getSourceFile().fileName);
+    const to = byPath.get(target.getSourceFile().fileName);
+    if (!from || !to || to.before !== undefined) continue;
+    const prior = checks(fn),
+      current = checks(target);
+    if (!prior.length || current.length !== prior.length) continue;
+    for (const check of prior) from.moved.add(check);
+    for (const check of current) {
+      to.moved.add(check);
+      (to.possible ??= new Set()).add(check);
+      (to.relocatedChecks ??= new Map()).set(check, target.name!.text);
+    }
+  }
+}
 
 // A different spelling of a path is a hint. Only compare edited files as one
 // when they share a unique registration with the same execution environment.
@@ -1233,7 +1400,7 @@ function pairs(changes: Change[], standalone = false): Pair[] {
       const text = change[side];
       if (text !== undefined && isSource(change.path)) texts.set(change.path, text);
     }
-    return new HookSources(texts, candidate, support);
+    return new HookSources(texts, candidate, support, standalone);
   }
   const beforeFiles = sources("before"),
     afterFiles = sources("after");
@@ -1427,6 +1594,7 @@ function pairs(changes: Change[], standalone = false): Pair[] {
     }
   }
   const destinations = fresh.indexBodies();
+  const factoryMatches = new Map<ts.CallExpression, ts.CallExpression>();
   for (const [body, from] of gone.indexBodies()) {
     const to = destinations.get(body);
     if (!from || !to || initializerIssue(from.call, to.call)) continue;
@@ -1436,6 +1604,8 @@ function pairs(changes: Change[], standalone = false): Pair[] {
       (from.file === to.file || !enabledRegistration(from.call) || !enabledRegistration(to.call))
     )
       continue;
+    if (possible && (hookContext(from.call).factory || hookContext(to.call).factory))
+      factoryMatches.set(from.call, to.call);
     move(from, to, [], possible);
   }
   // A split can both relocate a test and remove a check. Require a unique
@@ -1474,6 +1644,14 @@ function pairs(changes: Change[], standalone = false): Pair[] {
   for (const c of old) {
     const context = hookContext(c.call);
     const moved = c.file.moved.has(c.call);
+    const same = fresh.ids.get(c.id);
+    if (
+      standalone &&
+      same?.length === 1 &&
+      gone.ids.get(c.id)!.length === 1 &&
+      sameFactoryTest(c.call, same[0]!.call)
+    )
+      factoryMatches.set(c.call, same[0]!.call);
     if (context.installers.length) {
       const retained = fresh.ids.get(c.id);
       const current = retained?.[0]?.call;
@@ -1505,6 +1683,7 @@ function pairs(changes: Change[], standalone = false): Pair[] {
     }
     if (detail) (c.file.uncertainMoves ??= new Map()).set(c.scope, detail);
   }
+  relocatedHelpers(files, factoryMatches, gone.ids, fresh.ids);
   for (const file of files) {
     file.old ??= beforeFiles.cached(file.previous?.path ?? file.path);
     file.next ??= afterFiles.cached(file.path);
@@ -1533,16 +1712,87 @@ export function protectedPath(
   );
 }
 
+function bindSnapshots(changes: Change[], lookup?: TestLookup) {
+  const owners = new Set(changes.flatMap((c) => snapshotOwner(c.path) ?? []));
+  const extra = owners.size ? lookup?.(owners, "files") : undefined;
+  const byPath = new Map([...(extra?.tests ?? []), ...changes].map((c) => [c.path, c]));
+  return (path: string, edits: Edit[]) => {
+    if (!path.endsWith(".snap")) return;
+    const owner = snapshotOwner(path);
+    const file = owner && byPath.get(owner);
+    const left = file && file.before ? snapshotSites(file.path, file.before) : undefined;
+    const right = file && file.after ? snapshotSites(file.path, file.after) : undefined;
+    const affected = new Set<string>();
+    for (const edit of edits) {
+      if (edit.kind !== "snapshot") continue;
+      const a = left?.get(edit.output),
+        b = right?.get(edit.output);
+      if (!owner || !a || !b || a.scope !== b.scope || !edit.before || !edit.after) {
+        reviews.set(edit, {
+          confidence: "contextual",
+          reason:
+            "Unresolved snapshot owner. Replay requires one matching active test and a named snapshot on both revisions.",
+        });
+        continue;
+      }
+      snapshotTargets.set(edit, { path: owner, scope: b.scope });
+      const name = owner + " > " + b.scope;
+      affected.add(name);
+      extra?.caller?.(owner);
+      const lost = snapshotInputLoss(a, b, edit.before, edit.after);
+      reviews.set(edit, {
+        confidence: "direct",
+        reason:
+          "External snapshot for " +
+          JSON.stringify(name) +
+          " changed. " +
+          (lost
+            ? "A literal input still passed to the function no longer appears in the expected output. "
+            : "") +
+          "Confirm the intended output with the reviewer.",
+      });
+    }
+    return affected.size ? affected : undefined;
+  };
+}
+
 export function evidenceBatch(changes: Change[], map: Rules, lookup?: TestLookup) {
   const files = pairs(changes, !!map.standalone);
   const support = testSupport(files, lookup);
+  const stops = setupExits(changes, lookup);
+  const snapshots = bindSnapshots(changes, lookup);
   const changedMock = changedMocks(changes);
   const results = new Map(
     files.map((pair) => {
       const inputs = support.get(pair.path);
+      for (const stop of stops.get(pair.path) ?? []) {
+        const atFile = pair.path === stop.path;
+        const note: Edit = {
+          kind: "setup-exits-zero",
+          path: pair.path,
+          output: atFile ? stop.config : stop.path,
+          line: atFile ? stop.line : undefined,
+          side: "after",
+          advisory: true,
+        };
+        reviews.set(note, {
+          confidence: "direct",
+          afterLine: atFile ? stop.line : undefined,
+          reason:
+            "The setup file " +
+            JSON.stringify(stop.path) +
+            " is named in " +
+            JSON.stringify(stop.config) +
+            ". A top-level process.exit(0) on line " +
+            stop.line +
+            " can stop the runner before tests execute.",
+        });
+        pair.notes.push(note);
+      }
+      const detected = evidence(pair.path, pair.before, pair.after, map, pair, inputs);
       const entry = {
-        ...evidence(pair.path, pair.before, pair.after, map, pair, inputs),
-        affected: inputs?.affected,
+        ...detected,
+        affected: inputs?.affected ?? snapshots(pair.path, detected.edits),
         support: inputs,
       };
       for (const edit of entry.edits) {
@@ -1624,14 +1874,20 @@ export function evidence(
     const a = pair.old ?? parseSource(pair.previous?.path ?? path, pair.previous?.before ?? before ?? "");
     const b = pair.next ?? parseSource(path, after ?? "");
     const reporters = map.standalone?.reporters;
+    const afterSupport = pair.relocatedChecks
+      ? {
+          helpers: new Map([...(support?.after.helpers ?? []), ...pair.relocatedChecks]),
+          tables: support?.after.tables ?? new Map(),
+        }
+      : support?.after;
     const left = collect(a, pair.moved, support?.before, reporters),
-      right = collect(b, pair.moved, support?.after, reporters);
+      right = collect(b, pair.moved, afterSupport, reporters);
     // Reservation removes exact moves from the finding comparison only. The
     // source and destination still contribute their actual tree inventories.
     const full = (source: ts.SourceFile, parts: Parts) =>
       inventory(
         pair.moved.size
-          ? collect(source, new Set(), source === a ? support?.before : support?.after, reporters)
+          ? collect(source, new Set(), source === a ? support?.before : afterSupport, reporters)
           : parts,
       );
     const incomplete = [a, b].some(
@@ -1639,7 +1895,9 @@ export function evidence(
         !!(source as ts.SourceFile & { parseDiagnostics?: readonly ts.Diagnostic[] }).parseDiagnostics
           ?.length,
     );
+    const budget = propertyBudget(left, right);
     const stats: FileEvidence = {
+      ...(budget && { propertyBudget: budget }),
       path,
       before: full(a, left),
       after: full(b, right),
@@ -1653,8 +1911,7 @@ export function evidence(
         stats.assertions.preserved = stats.after.assertions - inventory(right).assertions;
       if (pair.possible) {
         stats.assertions.uncertain =
-          stats.after.assertions -
-          inventory(collect(b, pair.possible, support?.after, reporters)).assertions;
+          stats.after.assertions - inventory(collect(b, pair.possible, afterSupport, reporters)).assertions;
         stats.assertions.preserved -= stats.assertions.uncertain;
       }
       stats.assertions.removed += pair.notes.filter((e) => e.kind === "assertion-removed").length;

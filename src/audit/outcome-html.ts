@@ -21,6 +21,9 @@ export const outcomeView = {
  <details id="issueTrails" hidden><summary id="issueTrailTitle"></summary>
  <p>These issue references are leads for review across all mature landings. A closing PR alone cannot establish that the original change caused a defect. These links add no events to the rates.</p>
  <div id="issueTrailList"></div></details>
+ <details id="sameTestFixes" hidden><summary id="sameTestTitle"></summary>
+ <p>Later repair commits edited the same tests as these mature landings. Inspect both diffs before assigning cause. These leads do not affect outcome rates. Deleted tests link to the parent revision.</p>
+ <div id="sameTestList"></div></details>
  <div class="filters">
  <label>Population<select id="outcomePopulation"></select></label>
  <label>Outcome<select id="outcomeMeasure"></select></label>
@@ -29,6 +32,15 @@ export const outcomeView = {
  <p class="lead" id="outcomeCount" aria-live="polite"></p>
  <p id="outcomePeriods"></p>
  <p id="outcomeTrend"></p>
+ <div id="holdout">
+ <h3>Do signals improve on change size?</h3>
+ <p id="heldSample"></p>
+ <p id="heldBase"></p>
+ <div class="scroller"><table aria-label="Prediction on later landings"><thead><tr>
+ <th>Signal</th><th>Gain over size</th><th>Gain over size and validation</th><th>Supported flagged</th><th>Supported unflagged</th><th>Path-only risk ratio</th>
+ </tr></thead><tbody id="heldSignals"></tbody></table></div>
+ <p class="muted">Positive gain means a lower Brier score on the same later landings. Support counts use the model with validation. The path-only risk ratio is a separate sensitivity check on all mature landings. CI failures are separate from production incidents.</p>
+ </div>
  <h3>Test weakening and other blockers</h3>
  <p class="muted">Each landing appears once. A blocking test or assertion weakening takes priority over other blockers. Both ratios use landings without blockers as the reference. Matched comparisons can retain different subsets.</p>
  <div class="scroller"><table aria-label="Outcomes by blocking group"><thead><tr>
@@ -51,6 +63,29 @@ export const outcomeView = {
  const o=report.outcomes, pop=el('outcomePopulation'),measure=el('outcomeMeasure');
  const records=new Map(o.records.map(r=>[r.commit,r]));
  const groups=[o.overall,...o.groups];
+ if(o.sameTestFixes){
+   const details=el('sameTestFixes');
+   details.hidden=false;
+   el('sameTestTitle').textContent='Later repairs touching the same tests · '+num(o.sameTestFixes.length);
+   onExpand(details,()=>{
+     for(const lead of o.sameTestFixes){
+       const later=lead.source.slice(4);
+       const title=add(el('sameTestList'),'p','');
+       link(title,short(lead.commit),'commit/'+lead.commit);
+       add(title,'span',' → ');
+       link(title,short(later),'commit/'+later);
+       add(title,'span',' · '+date(lead.at)+' UTC');
+       for(const match of lead.matches){
+         const line=add(el('sameTestList'),'div','');
+         const path=match.path.split('/').map(encodeURIComponent).join('/');
+         const location=(ref,n)=>link(line,short(ref)+' '+match.path+':'+n,'blob/'+ref+'/'+path+'#L'+n);
+         location(match.ref,match.line);
+         add(line,'span',' → ');
+         location(match.laterRef,match.laterLine);
+       }
+     }
+   });
+ }
  const trails=o.github?.issueTrails;
  if(trails?.length){
    const details=el("issueTrails");
@@ -77,6 +112,21 @@ export const outcomeView = {
  el('outcomeScope').textContent=o.days+' days of follow-up per landing through '+date(o.through)+' UTC · '+num(o.overall.total)+' mature · '+num(o.excluded.pending)+' pending · '+num(o.excluded.empty+o.excluded.partial)+' empty or partial';
  function draw(){
    const g=groups[pop.selectedIndex],id=measure.value;
+   const h=o.holdout;
+   el("holdout").hidden=g!==o.overall||!h;
+   if(g===o.overall && h){
+     const result=h.endpoints[id],lines=el("heldSignals");
+     lines.replaceChildren();
+     const score=x=>x===null?'—':x.toFixed(5);
+     const gain=s=>s.gain===null?s.status:score(s.gain);
+     const support=s=>num(s.supported)+' / '+num(s.total);
+     el("heldSample").textContent=num(h.train.total)+' training · '+num(h.test.total)+' later · '+num(h.purged)+' overlapping follow-ups excluded · '+num(h.missingSize)+' missing size · '+num(h.test.validation.unknown)+' later landings with unknown pre-merge validation';
+     el("heldBase").textContent='Brier score for documented events · size '+score(result.sizeOnly.brier)+' · size and pre-merge validation '+score(result.sizeAndValidation.brier);
+     result.sizeAndValidation.signals.forEach((s,i)=>{
+       const row=add(lines,'tr',''),coarse=result.pathOnlySensitivity[i];
+       for(const value of [o.metrics.find(m=>m.id===s.metric).label,gain(result.sizeOnly.signals[i]),gain(s),support(s.flagged),support(s.unflagged),coarse.status==='adjusted'?ratio(coarse.relativeRisk):coarse.status])add(row,'td',value);
+     });
+   }
    const total=g.baseline.counts[id]+g.recent.counts[id];
    const notice=el('outcomeLimit');
    notice.className=g.complete?'muted':'warn';

@@ -5,7 +5,7 @@ import { iso, timeBounds, verifyEncodedTimes } from "./history.js";
 export type OutcomeEvent = {
   commit: string;
   at: string;
-  kind: "fix" | "revert" | "incident" | "rework" | "regression";
+  kind: "fix" | "revert" | "incident" | "rework" | "regression" | "ci-failure";
   confidence: "confirmed" | "probable" | "possible";
   source: string;
 };
@@ -39,9 +39,12 @@ function classify(before: string, after: string, full: boolean, repair: boolean)
   return;
 }
 
+export const repairSubject = (subject: string) =>
+  /^(?:fix|bugfix|hotfix|repair|correct|restore)\b/i.test(subject);
+
 function links(body: string, prs: Map<number, string>, landed: Map<string, number>, time: number) {
   const lines = body.split(/\r?\n/);
-  const repair = /^(?:fix|bugfix|hotfix|repair|correct|restore)\b/i.test(lines[0]!);
+  const repair = repairSubject(lines[0]!);
   const found = new Map<string, Link>();
   let fence = "";
   for (const line of lines) {

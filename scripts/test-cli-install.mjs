@@ -66,6 +66,24 @@ function smoke(cwd, repo, matcher) {
   assert.match(run(["audit", "--help"]), /--factories/);
   assert.match(run(["evidence", "--help"]), /--base/);
   assert.match(run(["evaluate", "--help"]), /unslop evaluate score/);
+  for (const command of ["behavior", "gaps", "review", "compare", "experiment", "discover"]) {
+    assert.ok(help.includes("unslop " + command));
+    assert.ok(run([command, "--help"]).includes("unslop " + command));
+  }
+  const discovery = JSON.parse(run(["discover", "--repo", repo, "--execute", "--json"]));
+  assert.equal(discovery.modelCalls, 0);
+  assert.deepEqual(
+    discovery.findings.map((f) => f.rule),
+    ["non-finite"],
+  );
+  const plan = JSON.parse(run(["behavior", "--repo", repo, "--json"]));
+  assert.equal(plan.state, "plan");
+  assert.deepEqual(plan.selection.selected, ["a.test.ts"]);
+  const priorities = JSON.parse(run(["review", "--repo", repo, "--json"]));
+  assert.ok(priorities.items.some((item) => item.kinds.includes("disabled-test")));
+  const ledger = join(root, "examples/review/comparison.json");
+  const comparison = JSON.parse(run(["compare", "--input", ledger, "--json"]));
+  assert.equal(comparison.pairs[0].matched, 2);
   run(["unknown"], 2);
   run(["evaluate", "sample"], 2);
   const targets = JSON.parse(run(["evaluate", "targets"]));
@@ -132,7 +150,8 @@ try {
   const test = join(repo, "a.test.ts");
   const body = 'import { test, expect } from "@rstest/core";test("sum", () => expect(sum()).toBe(3));';
   writeFileSync(test, body);
-  git("add", "a.test.ts");
+  writeFileSync(join(repo, "ratio.ts"), "export function ratio(n:number){return 1/n}");
+  git("add", "a.test.ts", "ratio.ts");
   git(
     "-c",
     "user.name=Test",
@@ -176,6 +195,8 @@ try {
     execFileSync("tar", ["-xzf", first.archive, "-C", target]);
     const cwd = join(target, "package");
     const pkg = json(join(cwd, "package.json"));
+    assert.match(readFileSync(join(cwd, "docs/discovery.md"), "utf8"), /--llm off/);
+    assert.match(readFileSync(join(cwd, "examples/discovery/local-model.mjs"), "utf8"), /requestNotes/);
     assert.deepEqual(Object.keys(pkg.dependencies), direct);
     const pinned = json(join(cwd, "npm-shrinkwrap.json"));
     assert.deepEqual(Object.keys(pinned.packages).sort(), ["", ...keys].sort());
