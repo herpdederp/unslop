@@ -53,11 +53,15 @@ const matcherGraph = new Map([
   ["brace-expansion", { version: "5.1.4", dependencies: { "balanced-match": "^4.0.2" } }],
   ["balanced-match", { version: "4.0.4" }],
 ]);
+const xmlGraph = new Map([
+  ["saxes", { version: "6.0.0", dependencies: { xmlchars: "^2.2.0" } }],
+  ["xmlchars", { version: "2.2.0" }],
+]);
 
 export function manifests(imports, pkg, lock) {
   const direct = new Set(imports.map((name) => (name === "minimatch/package.json" ? "minimatch" : name)));
   for (const name of direct)
-    if (!["typescript", "yaml", "zod", "minimatch"].includes(name))
+    if (!["typescript", "yaml", "zod", "minimatch", "saxes"].includes(name))
       throw new Error("Review new standalone dependency " + name);
   const manifest = {
     name: "unslop-cli",
@@ -70,11 +74,13 @@ export function manifests(imports, pkg, lock) {
     dependencies: {},
   };
   const packages = { "": manifest };
-  const selected = direct.has("minimatch") ? direct.union(new Set(matcherGraph.keys())) : direct;
+  const selected = new Set(direct);
+  if (direct.has("minimatch")) for (const name of matcherGraph.keys()) selected.add(name);
+  if (direct.has("saxes")) for (const name of xmlGraph.keys()) selected.add(name);
   for (const name of [...selected].sort()) {
     const key = "node_modules/" + name;
     const entry = lock.packages[key];
-    const reviewed = matcherGraph.get(name);
+    const reviewed = matcherGraph.get(name) ?? xmlGraph.get(name);
     const version = reviewed?.version ?? pkg.dependencies[name];
     const tarball = name.split("/").at(-1) + "-" + version + ".tgz";
     if (

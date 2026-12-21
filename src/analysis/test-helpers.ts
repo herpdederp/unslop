@@ -29,7 +29,7 @@ export function rootCallback(call: ts.CallExpression) {
 // A helper merely appearing in the same file is not evidence of execution.
 // Resolve only one local implementation, one call and a direct path from a
 // test callback. This deliberately avoids project resolution and execution.
-function returnedCall(body: ts.ConciseBody) {
+export function returnedCall(body: ts.ConciseBody) {
   let expr: ts.Expression | undefined;
   let joined = false;
   if (ts.isBlock(body)) {

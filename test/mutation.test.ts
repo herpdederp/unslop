@@ -11,7 +11,7 @@ import {
   type CleanupRun,
 } from "../src/analysis/mutation.js";
 import { confirmTest, nomination, readSample } from "../src/inspection/cleanup.js";
-import { decide } from "../src/line/verdict.js";
+import { decide, evidencePurpose } from "../src/line/verdict.js";
 import { evaluateCase } from "../src/worker/verify.js";
 import { candidate, enrolled, doc, approve } from "./decisions.js";
 import { key } from "./fixtures.js";
@@ -210,7 +210,7 @@ test("T3/T4.mock · a test with no attributable production behavior requires sep
   }));
   const approval = approve(s, b, "20", "human/" + digest(note));
   approval.body +=
-    "\n" + ctx.extra.declared.map((e) => approve(s, b, "20", "evidence/" + e.edit).body).join("\n");
+    "\n" + ctx.extra.declared.map((e) => approve(s, b, "20", evidencePurpose(e)).body).join("\n");
   ctx.reviews = [approval];
   const reviewed = decide(s, ctx, key);
   assert.equal(reviewed.proposed, "would-merge", JSON.stringify([reviewed.waiting, reviewed.blocked]));

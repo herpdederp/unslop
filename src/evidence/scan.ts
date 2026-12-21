@@ -6,6 +6,8 @@ import { loadProfile } from "./profile.js";
 import { logFindings } from "./log.js";
 import { workingChanges } from "./worktree.js";
 import { relatedChanges } from "./context.js";
+import { gitTests } from "./test-context.js";
+import { patchCoverage } from "./patch-coverage.js";
 
 export function scan(options: {
   repo: string;
@@ -17,6 +19,8 @@ export function scan(options: {
   declarations?: string;
   log?: string;
   task?: string;
+  coverage?: string;
+  coverageRevision?: string;
 }) {
   const { protect, unprotect, reporters, profileDigest } = loadProfile(
     options.repo,
@@ -32,7 +36,9 @@ export function scan(options: {
           .parse(JSON.parse(readFileSync(options.declarations, "utf8")));
   const { root, base, changes } = workingChanges(options.repo, options.base, options.file);
   const partial = !!options.file?.length;
-  let report = checkEvidence(changes, declarations, partial, protect, { unprotect, reporters });
+  const lookup = gitTests(root)(base, partial);
+  const context = { unprotect, reporters, lookup };
+  let report = checkEvidence(changes, declarations, partial, protect, context);
   if (
     partial &&
     report.findings.some((f) =>
@@ -49,8 +55,16 @@ export function scan(options: {
   ) {
     const related = relatedChanges(root, base, changes);
     if (related.length)
-      report = checkEvidence(changes, declarations, true, protect, { related, unprotect, reporters });
+      report = checkEvidence(changes, declarations, true, protect, { ...context, related });
   }
   const log = options.log ? logFindings(options.log, root, base, report, options.task) : undefined;
-  return { root, changes, report: { base, profileDigest, ...report, log } };
+  const coverage =
+    options.coverage !== undefined
+      ? patchCoverage(root, base, changes, options.coverage, options.coverageRevision, options.repo)
+      : undefined;
+  return {
+    root,
+    changes,
+    report: { base, profileDigest, ...report, log, ...(coverage && { patchCoverage: coverage }) },
+  };
 }

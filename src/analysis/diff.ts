@@ -11,7 +11,10 @@ import {
   type Tree,
 } from "../core.js";
 import type { Policy, RegressionRule, Spec } from "../policy.js";
-import { evidenceBatch, type Edit } from "./evidence.js";
+import { editId, editReview, evidenceBatch, type Edit, type Review } from "./evidence.js";
+import { protectionReviews } from "./ci-settings.js";
+import { treeTests } from "./test-support.js";
+import { rewriteTargets } from "./rewrites.js";
 import { compareSurface, dimensions } from "./surface.js";
 import {
   addsTests,
@@ -50,14 +53,13 @@ export function analyze(before: Tree, after: Tree, spec: Spec, policy: Policy) {
     testsOnly = true,
     known = true;
   const modules = new Set<string>();
-  const findings = evidenceBatch(
-    changed.map((path) => ({ path, before: before[path], after: after[path] })),
-    map,
-  );
+  const changes = changed.map((path) => ({ path, before: before[path], after: after[path] }));
+  const findings = evidenceBatch(changes, map, treeTests(before, after));
   for (const path of changed) {
     const a = before[path],
       b = after[path];
     const e = findings.get(path)!;
+    if (e.affected) tests.push(...e.affected);
     edits.push(...e.edits.filter((edit) => !edit.advisory));
     warnings.push(...e.warnings.map((w) => path + "#" + w));
     if ((b?.split("\n").length ?? 0) - (a?.split("\n").length ?? 0) > map.growth) growth.push(path);
@@ -157,6 +159,14 @@ export function analyze(before: Tree, after: Tree, spec: Spec, policy: Policy) {
       unchanged: before[path] === after[path],
     })),
   );
+  // Explanations must survive the journal round trip without becoming
+  // part of the edit identifier or the author's declaration.
+  const reviews: Record<string, Review> = {};
+  const protections = protectionReviews(changes, false);
+  for (const edit of edits) {
+    const review = edit.kind === "protected" ? protections.get(edit.path) : editReview(edit);
+    if (review) reviews[editId(edit)] = review;
+  }
   return {
     hash: digest(diffOf(before, after)),
     changed,
@@ -165,6 +175,7 @@ export function analyze(before: Tree, after: Tree, spec: Spec, policy: Policy) {
     soft,
     growth,
     edits,
+    reviews,
     warnings,
     removedTypes,
     regressions,
@@ -173,6 +184,7 @@ export function analyze(before: Tree, after: Tree, spec: Spec, policy: Policy) {
     mismatch: !applicable.includes(spec.declared_class),
     scenarios,
     tests: unique(tests),
+    rewrites: rewriteTargets(before, after, changed, findings),
     visual: changed.some((p) => matches(p, map.ui)),
   };
 }

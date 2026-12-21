@@ -65,6 +65,7 @@ export function summarize(report, review) {
     shallow: !!report.shallowBoundary,
     sourceFiles: 0,
     parseErrors: 0,
+    partialImports: 0,
     attributed: 0,
     branchCredits: 0,
     unmatchedCredits: 0,
@@ -83,6 +84,7 @@ export function summarize(report, review) {
     outcomes: outcomeSummary(report.outcomes),
   };
   for (const c of commits) {
+    if (c.counts.partialImportTargets?.length) stats.partialImports++;
     if (c.factory?.id != null) stats.attributed++;
     if (c.factory?.source === "branch") stats.branchCredits++;
     if (c.factory?.coAuthors?.unmatched) stats.unmatchedCredits++;

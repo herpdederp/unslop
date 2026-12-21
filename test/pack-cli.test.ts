@@ -62,3 +62,14 @@ test("unreviewed imports, unpinned versions and altered matcher dependencies sto
     );
   }
 });
+
+test("the standalone coverage reader pins the XML parser and its only dependency", () => {
+  const { pkg, lock } = fixture();
+  const names = [...imports, "saxes"];
+  const { manifest, shrinkwrap } = manifests(names, pkg, lock);
+  assert.equal(manifest.dependencies.saxes, "6.0.0");
+  assert.equal(shrinkwrap.packages["node_modules/xmlchars"].version, "2.2.0");
+  assert.throws(() => manifests([...imports, "xmlchars"], pkg, lock), /dependency/);
+  lock.packages["node_modules/xmlchars"].hasInstallScript = true;
+  assert.throws(() => manifests(names, pkg, lock), /lock entry/);
+});

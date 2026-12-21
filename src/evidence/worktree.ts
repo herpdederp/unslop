@@ -107,12 +107,16 @@ function spellings(root: string, file: string, maxBytes?: number) {
   return isAbsolute(actual) || actual.startsWith("../") ? [path] : [path, filePath.parse(actual)];
 }
 
+export function worktreeRoot(repo: string) {
+  const top = git(resolve(repo), [...local, "rev-parse", "--show-toplevel"]);
+  return realPath(top.toString().trimEnd());
+}
+
 // Keep named regular files even when too large to read. The scan must report
 // the size error even if the same patch also names a smaller file.
 export function selectable(repo: string, files: string[]): string[] {
   if (!files.length) return [];
-  const top = git(resolve(repo), [...local, "rev-parse", "--show-toplevel"]);
-  const root = realPath(top.toString().trimEnd());
+  const root = worktreeRoot(repo);
   return files.filter((file) => {
     try {
       return !!spellings(root, file, Infinity);

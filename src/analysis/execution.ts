@@ -347,7 +347,10 @@ function execution(call: ts.CallExpression, includeLocalFixtures = false) {
   // registration can still lose rows when that fixture moves into a helper.
   const table = parameterTable(call);
   if (table) {
-    for (const [name, key] of inputs(table.source, includeLocalFixtures)) reads.set("table:" + name, key);
+    // A resolved array gives the row count but loses the binding that must
+    // match a named import when the fixture moves into a setup module.
+    const input = includeLocalFixtures ? table.input : table.source;
+    for (const [name, key] of inputs(input, includeLocalFixtures)) reads.set("table:" + name, key);
   }
   // The fixture builder can change even when the registration text is stable.
   let runner = call.expression;

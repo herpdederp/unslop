@@ -1,6 +1,6 @@
 # Install the local Unslop CLI
 
-Use Node 24.14 or later in the 24.x line, npm and a recent Git with `--no-lazy-fetch` and `--since-as-filter`. The standalone archive provides [working-tree checks](evidence.md), [history audits](audit.md) and [review evaluation](evaluation.md). It uses TypeScript, YAML and Zod. Builds that import `minimatch` also include the matcher and its three dependencies. The archive omits the hosted controller, database, sandbox and mutation tooling.
+Use Node 24.14 or later in the 24.x line, npm and a recent Git with `--no-lazy-fetch` and `--since-as-filter`. The standalone archive provides [working-tree checks](evidence.md), [history audits](audit.md) and [review evaluation](evaluation.md). It uses TypeScript, YAML, Zod and the SAX parser `saxes@6.0.0` with `xmlchars@2.2.0` for Cobertura XML. Builds that import `minimatch` also include the matcher and its three dependencies. The archive omits the hosted controller, database, sandbox and mutation tooling.
 
 ## Install from an archive
 

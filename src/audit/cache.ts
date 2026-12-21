@@ -10,13 +10,39 @@ import {
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { digest, requireThat, sha256 } from "../core.js";
+import type { TestLookup } from "../analysis/test-support.js";
 import type { Report } from "../evidence/check.js";
 import { requireExternal } from "../evidence/profile.js";
 
 type Checks = Pick<Report, "counts" | "findings">;
 type Signal = { kind: string; signal: string };
-type Stored = { checks: Checks; revisits: Record<string, Signal[]> };
+type Entry<T> = { value: T; imported: boolean };
+type Stored = { checks: Entry<Checks>; revisits: Record<string, Entry<Signal[]>> };
 const limit = 32 * 1024 * 1024;
+
+// Unchanged callers come from an immutable parent, but a partial clone
+// may gain or lose their blobs. An empty target set checks availability
+// without returning consumer source. Never cache partial caller evidence.
+function reusable<T>(entry: Entry<T> | undefined, lookup: TestLookup) {
+  return entry && (!entry.imported || !lookup(new Set()).incomplete) ? entry.value : undefined;
+}
+
+function capture<T>(
+  lookup: TestLookup,
+  compute: (lookup: TestLookup) => T,
+  save: (entry: Entry<T>) => void,
+) {
+  let imported = false,
+    partial = false;
+  const value = compute((targets) => {
+    imported = true;
+    const result = lookup(targets);
+    partial ||= !!result.incomplete;
+    return result;
+  });
+  if (!partial) save({ value, imported });
+  return value;
+}
 
 // Only derived evidence goes on disk. Git supplies the current file
 // identities and content, so a partial clone still has to meet the same
@@ -54,23 +80,38 @@ export function auditCache(repo: string, directory: string) {
         }
       }
     }
-    let dirty = !data;
+    let dirty = false;
+    let checks = data?.checks;
     const revisits = data?.revisits ?? {};
     return {
-      checks: data?.checks,
+      check(lookup: TestLookup, compute: (lookup: TestLookup) => Checks) {
+        const hit = reusable(checks, lookup);
+        if (hit) return { checks: hit, cached: true };
+        const value = capture(lookup, compute, ({ value, imported }) => {
+          checks = { value: { counts: value.counts, findings: value.findings }, imported };
+          dirty = true;
+        });
+        return { checks: value, cached: false };
+      },
       revisit(
         path: string,
         before: string | undefined,
         after: string | undefined,
-        compute: () => Signal[],
+        parent: string | null,
+        lookup: TestLookup,
+        compute: (lookup: TestLookup) => Signal[],
       ) {
-        const id = digest([path, before, after]);
-        if (Object.hasOwn(revisits, id)) return revisits[id]!;
-        dirty = true;
-        return (revisits[id] = compute());
+        const id = digest([path, before, after, parent]);
+        return (
+          reusable(revisits[id], lookup) ??
+          capture(lookup, compute, (entry) => {
+            revisits[id] = entry;
+            dirty = true;
+          })
+        );
       },
-      save(checks: Checks) {
-        if (!dirty) return;
+      save() {
+        if (!dirty || !checks) return;
         const data = { checks, revisits };
         const text = JSON.stringify({ checksum: sha256(key + JSON.stringify(data)), data });
         if (Buffer.byteLength(text) > limit) return;

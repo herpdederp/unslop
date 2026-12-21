@@ -1,6 +1,8 @@
 import { checkEvidence, protectedEntry, type Report } from "../evidence/check.js";
 import { cleanupSubject, effectiveProfile, type ProfileOptions } from "../evidence/profile.js";
 import { productionAreas, registrationHistory, type WeeklyReview, type ReviewScope } from "./review.js";
+import { gitTests } from "../evidence/test-context.js";
+import type { TestLookup } from "../analysis/test-support.js";
 import { balance, type FileEvidence } from "../analysis/counts.js";
 import { isSource } from "../analysis/syntax.js";
 import { confidence, type AttributionMap } from "./attribution.js";
@@ -11,6 +13,7 @@ import { trackOutcomes, type OutcomeOptions } from "./outcomes.js";
 import type { AuditCache } from "./cache.js";
 import { digest } from "../core.js";
 import { changeSizes } from "./size.js";
+import { testClaim, checkTestClaim, summarizeClaims, type ClaimResult } from "./pr-claims.js";
 
 export type AuditFinding = Pick<
   Report["findings"][number],
@@ -37,6 +40,7 @@ type Baseline = {
   before?: string;
   beforeId: string | undefined;
   skipped?: boolean;
+  parent: string | null;
   open: Open[];
 };
 const events = new Set(["file-moved", "test-moved", "test-moved-unverified", "test-renamed"]);
@@ -62,17 +66,20 @@ function revisit(
   unprotect: string[],
   reporters: string[],
   afterId: string | undefined,
+  lookup: TestLookup,
   cache?: ReturnType<AuditCache>,
 ) {
   const counts = new Map<string, number>();
   let unmeasured = false;
   if (baseline.before !== after && baseline.open.length) {
     const changes = [{ path: baseline.path, before: baseline.before, after }];
-    const compute = () =>
-      checkEvidence(changes, [], false, protect, { unprotect, reporters }).findings.map(
+    const compute = (lookup: TestLookup) =>
+      checkEvidence(changes, [], false, protect, { unprotect, reporters, lookup }).findings.map(
         ({ signal, kind }) => ({ signal, kind }),
       );
-    const signals = cache ? cache.revisit(baseline.path, baseline.beforeId, afterId, compute) : compute();
+    const signals = cache
+      ? cache.revisit(baseline.path, baseline.beforeId, afterId, baseline.parent, lookup, compute)
+      : compute(lookup);
     for (const { signal, kind } of signals) {
       if (kind === "protected") unmeasured = true;
       counts.set(signal, (counts.get(signal) ?? 0) + 1);
@@ -142,19 +149,23 @@ function endpoints(
   repo: string,
   rows: ReturnType<typeof history>["rows"],
   commits: { counts: Report["counts"]; skipped: { path: string }[] }[],
+  tests: ReturnType<typeof gitTests>,
 ) {
   const first = rows[0],
     last = rows.at(-1);
   const gaps = rows.some((row, i) => i > 0 && row.parent !== rows[i - 1]!.commit);
   const result: Boundary[] = [];
   const omitted = new Set<string>();
+  let partial = false;
   if (first && last) {
     const files = endpointFiles(repo, first, last).filter((file) => isSource(file.path));
     // The first and last inventories are reusable only on a continuous chain.
     // A path that was skipped at either end needs a fresh direct comparison.
     const cached = new Map<string, Boundary>();
+    const partialTargets = new Set<string>();
     if (!gaps)
       for (const commit of commits) {
+        for (const path of commit.counts.partialImportTargets ?? []) partialTargets.add(path);
         for (const file of commit.counts.files) {
           const prior = cached.get(file.path);
           cached.set(file.path, {
@@ -171,14 +182,20 @@ function endpoints(
       if (gaps || omitted.has(file.path) || cached.get(file.path)?.incomplete)
         reread.push({ ...last, files: [file] });
       else {
+        if (partialTargets.has(file.path)) partial = true;
         const pair = cached.get(file.path);
         if (pair) result.push(pair);
       }
     }
     omitted.clear();
+    // A reconstructed range needs the same import evidence as a landing.
+    // Use the original parent even when the live checkout has moved on.
+    const lookup = tests(first.parent);
     for (const { changes, skipped } of landings(repo, reread)) {
       for (const { path } of skipped) omitted.add(path);
-      for (const { path, before, after, incomplete } of checkEvidence(changes).counts.files)
+      const { counts } = checkEvidence(changes, [], false, [], { lookup });
+      partial ||= counts.incomplete;
+      for (const { path, before, after, incomplete } of counts.files)
         result.push({ path, before, after, incomplete });
     }
   }
@@ -187,7 +204,7 @@ function endpoints(
     head: last?.commit ?? null,
     gaps,
     skipped: [...omitted],
-    ...balance(result, omitted.size > 0),
+    ...balance(result, partial || omitted.size > 0),
   };
 }
 
@@ -237,21 +254,38 @@ export function audit(
   const pending = new Map<string, Baseline[]>();
   const commits = [];
   const followed = (path: string) => protectedEntry(path, protect, true, unprotect);
+  const tests = gitTests(repo);
+  const claims = new Map(factories?.attribution.testClaims);
+  const feed = factories?.outcomes?.github;
+  const results: ClaimResult[] = [];
+  if (feed)
+    for (const pr of feed.pullRequests) {
+      const claim = testClaim(pr);
+      if (!claim) continue;
+      const merged = Date.parse(pr.mergedAt);
+      if (merged > Date.parse(feed.through) || (feed.from && merged < Date.parse(feed.from)))
+        claim.uncertain = "The merge is outside the snapshot window.";
+      const previous = claims.get(pr.mergeCommit.oid);
+      if (!previous?.uncertain) claims.set(pr.mergeCommit.oid, claim);
+    }
   for (const { entries, changes, ...row } of landings(repo, rows, followed)) {
     const { commit } = row;
     const findings: AuditFinding[] = [];
     const opened = new Map<string, Open[]>();
     const moves = new Map<string, string>();
+    const lookup = tests(row.parent);
     const cache = options.cache?.(commit, namespace, [row.parent, row.subject, [...entries], row.skipped]);
-    if (cache?.checks) cached++;
-    const checked =
-      cache?.checks ??
+    const compute = (lookup: TestLookup) =>
       checkEvidence(changes, [], false, protect, {
+        lookup,
         unprotect,
         reporters,
         subject: row.subject,
         skipped: row.skipped.length,
       });
+    const result = cache?.check(lookup, compute);
+    if (result?.cached) cached++;
+    const checked = result?.checks ?? compute(lookup);
     for (const item of checked.findings) {
       const { id, kind, path, line, side, output, severity, instruction, signal, review, area } = item;
       if (kind === "file-moved") moves.set(output, path);
@@ -289,6 +323,8 @@ export function audit(
       }
     }
     registrationHistory(changes, findings);
+    const claim = claims.get(commit);
+    if (claim) results.push(checkTestClaim(commit, claim, changes, checked.counts.incomplete, findings));
     // A protected pattern reads only the path, so it still applies to a change
     // whose content was skipped. Give both sides a stand-in that parses
     // anywhere and keep only that rule's answer. Any review note would
@@ -335,7 +371,8 @@ export function audit(
         revisitProtected(base, entry.after, commit);
         if (base.open.length) kept.push(base);
       }
-      if (open) kept.push({ path, beforeId: entry.before, skipped: true, open: [open] });
+      if (open)
+        kept.push({ path, beforeId: entry.before, skipped: true, open: [open], parent: row.parent });
       if (kept.length && last.get(path) !== commit) pending.set(path, kept);
       else pending.delete(path);
     }
@@ -358,16 +395,27 @@ export function audit(
           }
         }
         if (base.skipped) revisitProtected(base, entry.after, commit);
-        else revisit(base, after, commit, protect, unprotect, reporters, entry.after, cache);
+        else
+          revisit(
+            base,
+            after,
+            commit,
+            protect,
+            unprotect,
+            reporters,
+            entry.after,
+            tests(base.parent),
+            cache,
+          );
       }
       const keep = prior.filter((b) => b.open.length);
       const open = opened.get(path);
-      if (open) keep.push({ path, before, beforeId: entry.before, open });
+      if (open) keep.push({ path, before, beforeId: entry.before, open, parent: row.parent });
       if (keep.length && last.get(path) !== commit) pending.set(path, keep);
       else pending.delete(path);
     }
     for (const [path, bases] of transfers) pending.set(path, [...(pending.get(path) ?? []), ...bases]);
-    cache?.save({ counts: checked.counts, findings: checked.findings });
+    cache?.save();
     const work = factories && !row.skipped.length && changes.length ? workCategory(changes) : undefined;
     const cleanup = factories?.attribution.policyCleanups?.has(commit)
       ? "label"
@@ -388,7 +436,7 @@ export function audit(
   }
   options.progress?.("summary", commits.length, rows.length, cached);
   const summary = summarize(commits);
-  const boundaries = endpoints(repo, rows, commits);
+  const boundaries = endpoints(repo, rows, commits, tests);
   if (factories?.outcomes) options.progress?.("outcomes", commits.length, rows.length, cached);
   return {
     version: 1,
@@ -402,6 +450,7 @@ export function audit(
     ...(shallowBoundary && { shallowBoundary }),
     summary,
     endpoints: boundaries,
+    ...(results.length > 0 && { testClaims: summarizeClaims(results) }),
     ...(factories && {
       factories: compareFactories(
         commits,

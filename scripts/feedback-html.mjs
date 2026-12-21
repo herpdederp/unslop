@@ -158,9 +158,9 @@ function review() {
     warnings.push(
       "No JavaScript or TypeScript file changes were measured. Test and assertion counts may not cover this project's languages.",
     );
-  if ([current, baseline].some((s) => s && (s.skipped || s.parseErrors || s.shallow)))
+  if ([current, baseline].some((s) => s && (s.skipped || s.parseErrors || s.shallow || s.partialImports)))
     warnings.push(
-      "Coverage may be incomplete. Check skipped paths, parse errors and shallow history in the audit details.",
+      "Coverage may be incomplete. Check skipped paths, unavailable tests, parse errors and shallow history in the audit details.",
     );
   if (warnings.length) {
     el("warning").hidden = false;
@@ -192,6 +192,7 @@ function review() {
     ["Commits with unmatched credits", "unmatchedCredits"],
     ["Skipped paths", "skipped"],
     ["Parse errors", "parseErrors"],
+    ["Commits with unavailable importing tests", "partialImports"],
     ["Seconds", "seconds"],
     ["Peak memory (MiB)", "peakMiB"],
     ["Cache hits", "cacheHits"],

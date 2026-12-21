@@ -73,6 +73,20 @@ The report counts changed paths per commit, so a path edited three times contrib
 
 Each finding records the introducing commit, author, rule, severity, path and available line reference. A deletion points to the commit's first parent. The recommended action describes what to review. Commit counts and finding counts use different units. Several findings can come from one commit or describe parts of the same edit.
 
+The [test evidence checks](evidence.md#imported-checks-and-test-data) can find a weaker assertion or a smaller table in a module imported by an unchanged test. When a changed export needs context, the audit indexes relative imports from local test blobs and checks the caller in the relevant revisions. It reuses import information by blob ID across the audit.
+
+If some test sources are missing, binary or too large, the commit's `counts.incomplete` and `counts.context` record the limitation. In that case `counts.partialImportTargets` lists the changed modules whose callers could only be checked in part. The range summary also marks affected totals as incomplete. The audit still requires the changed blobs themselves.
+
+Swallowed assertion failures enter weekly review alongside other direct weakening signals. Test-specific production returns appear as informational findings in the full audit and do not raise a commit's rank.
+
+### Check PR claims about added tests
+
+Pass a local `--github-prs` array with the [attribution fields](factories.md#bring-github-and-ci-data) plus `title`, `body` and `lastEditedAt`, or use a [GitHub outcomes export](outcomes.md). Supply `null` for `lastEditedAt` when the source confirms the PR was never edited. The audit only joins records by exact merge SHA. It skips unchecked templates, quotations, code and speculative or negated language. An ordinary history audit needs no PR export.
+
+For affirmative claims such as “added regression tests”, inspect `testClaims.items` in JSON or **Test addition claims** in the report. A new enabled registration supports the claim. Renaming, moving, deleting, skipping or focusing tests alone leaves a discrepancy. An ambiguous identity, incomplete scan, missing edit history or post-merge edit leaves the result unknown. Each result contains a PR number, commit, status, count and reason. Raw PR prose stays out of the result.
+
+The comparison covers recognized test registrations. It cannot establish that the tests ran, passed or checked the right behavior. A discrepancy is a review prompt and has no effect on blocking counts or factory ratings.
+
 ### Net change and historical events
 
 For a weekly review, run `unslop audit --repo /work/project --since 1w --html > week.html`. Start with **Net change in test evidence**. The audit compares the first selected commit's parent with the last selected commit. A root starts at the empty tree. The last selected commit can precede `--head`. An empty window has no endpoint revisions.
@@ -111,7 +125,7 @@ unslop audit --repo /work/project --review --since 7d --progress \
 
 The cache is optional. Only use a directory you control outside the checkout, Git directory and common Git directory. Entries include paths, test names, counts and diagnostics. Checksums detect accidental corruption. Anyone able to rewrite the cache can alter the analysis. Treat it as private and discard it to force a fresh scan.
 
-Unslop still reads local Git history and blobs. It reuses evidence checks by landing SHA, parent, changed entries, checker build, runtime and profile. Rechecks also include the original baseline and current file identities. Rankings, pending findings, attribution, CI status and outcomes are rebuilt for the requested range. A damaged entry is recomputed. Entries larger than 32 MiB are left uncached. Progress counts are on stderr so JSON and HTML stay usable on stdout.
+Unslop still reads local Git history and blobs. It reuses evidence checks by landing SHA, parent, changed entries, checker build, runtime and profile. Rechecks also include the original parent and the baseline and current file identities. When a helper check depends on unchanged tests, the audit verifies that their blobs remain available. It leaves incomplete importer checks uncached. Rankings, pending findings, attribution, CI status and outcomes are rebuilt for the requested range. A damaged entry is recomputed. Entries larger than 32 MiB are left uncached. Progress counts are on stderr so JSON and HTML stay usable on stdout.
 
 ## Coverage and privacy
 

@@ -70,13 +70,13 @@ function dependencies(files, lock) {
     assert.equal(installed[key]?.integrity, pkg.integrity, key);
     assert.equal(load(join(folder, "package.json")).version, pkg.version, key);
     const runtime =
-      name === "typescript"
-        ? /^lib\/typescript\.js$/
-        : name === "zod"
-          ? /^(index\.js|v4\/(classic|core|locales)\/[\w.-]+\.js)$/
-          : name === "yaml"
-            ? /^dist\/(?:[\w.-]+\/)*[\w.-]+\.js$/
-            : /^dist\/esm\/[\w.-]+\.js$/;
+      {
+        typescript: /^lib\/typescript\.js$/,
+        zod: /^(index\.js|v4\/(classic|core|locales)\/[\w.-]+\.js)$/,
+        yaml: /^dist\/(?:[\w.-]+\/)*[\w.-]+\.js$/,
+        saxes: /^saxes\.js$/,
+        xmlchars: /^(xmlchars|xml(?:ns)?\/1\.[01]\/ed\d+)\.js$/,
+      }[name] ?? /^dist\/esm\/[\w.-]+\.js$/;
     for (const path of readdirSync(folder, { recursive: true })) {
       const file = path.split(sep).join("/");
       if (
@@ -152,7 +152,12 @@ export function packFeedback(output = join(root, "reports/feedback-kit.zip")) {
     }
     const pkg = load(join(temp.path, "current/package.json"));
     const lock = load(join(temp.path, "current/npm-shrinkwrap.json"));
-    assert.deepEqual(lock, load(join(temp.path, "baseline/npm-shrinkwrap.json")));
+    // The current coverage reader adds XML dependencies. The older checker
+    // must still find every one of its own locked packages unchanged.
+    const prior = load(join(temp.path, "baseline/npm-shrinkwrap.json"));
+    for (const [key, entry] of Object.entries(prior.packages)) {
+      if (key) assert.deepEqual(lock.packages[key], entry, key);
+    }
     pkg.bin.unslop = "dist/cli.mjs";
     lock.packages[""] = pkg;
     files.set("package.json", json(pkg));

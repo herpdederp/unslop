@@ -38,9 +38,9 @@ In HTML, expand a priority or history row to load its evidence. Search and filte
 | Strongest direct signal | Points |
 | --- | ---: |
 | Execution guard, focus, expected failure or runtime skip on an existing registration | 100 |
-| Weaker matcher | 90 |
+| Weaker matcher, swallowed assertion failure or self-comparison | 90 |
 | Unmatched deletion with at least half of two or more tests lost in one file | 85 |
-| Fewer literal parameter rows | 80 |
+| Fewer literal parameter rows or property-test trials | 80 |
 | Lost test or assertion | 70 |
 | Literal assertion | 60 |
 | Runner change or interference | 50 |

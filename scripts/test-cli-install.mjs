@@ -86,6 +86,26 @@ function smoke(cwd, repo, matcher) {
     run(["evidence", "--repo", repo, "--base", "HEAD", "--protect", "pipeline/**", "--json"], 1),
   );
   assert.ok(evidence.findings.some((f) => f.kind === "disabled-test"));
+  const coverage = join(cwd, "coverage.xml");
+  writeFileSync(
+    coverage,
+    '<coverage><packages><package><classes><class filename="price.ts"><lines><line number="1" hits="0"/></lines></class></classes></package></packages></coverage>',
+  );
+  const patch = JSON.parse(
+    run([
+      "evidence",
+      "--repo",
+      repo,
+      "--base",
+      "HEAD",
+      "--file",
+      "price.ts",
+      "--coverage",
+      coverage,
+      "--json",
+    ]),
+  );
+  assert.deepEqual(patch.patchCoverage.files[0].uncovered, [1]);
   if (matcher)
     assert.ok(evidence.findings.some((f) => f.kind === "protected" && f.path === "pipeline/.env"));
 }
@@ -97,11 +117,11 @@ try {
   const second = pack(join(directory, "two"), dist);
   assert.equal(first.sha256, second.sha256);
   const matcher = Object.hasOwn(lock.packages[""].dependencies, "minimatch");
-  const direct = ["typescript", "yaml", "zod"];
+  const direct = ["saxes", "typescript", "yaml", "zod"];
   if (matcher) direct.unshift("minimatch");
   const all = matcher
-    ? [...direct, "@isaacs/nonrecursive-glob-match", "brace-expansion", "balanced-match"]
-    : direct;
+    ? [...direct, "@isaacs/nonrecursive-glob-match", "brace-expansion", "balanced-match", "xmlchars"]
+    : [...direct, "xmlchars"];
   const keys = all.map((name) => "node_modules/" + name);
   assert.deepEqual(first.dependencies, direct);
   console.log(process.version, first.dependencies, first.sha256, first.bytes, "bytes");
@@ -125,6 +145,7 @@ try {
     "test",
   );
   writeFileSync(test, body.replace('test("sum"', 'test.skip("sum"'));
+  writeFileSync(join(repo, "price.ts"), "const price = 10;\n");
   mkdirSync(join(repo, "pipeline"));
   writeFileSync(join(repo, "pipeline", ".env"), "fixture");
 

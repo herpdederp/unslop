@@ -103,6 +103,10 @@ Map each required case ID to the SHA-256 of its retained result for the tested r
 
 **Evidence review precedes the frozen decision.** A reviewer uses `packet` with the execution ID. `status.edits` lists the edit IDs. Exact spec outputs can be pre-approved. Protected edits always take the gate route. Undeclared weakening blocks the run. A declared edit needs its own reason and independent approval. Supply the whole updated `evidence` object before the decision freezes. The reviewer may explicitly `reject` a declared edit by ID. The narrow solo route is described below. It cannot authorize a gate change.
 
+When available, `status.edits[].review` and `packet.analysis.reviews[editId]` explain the detected change, including coverage limits, workflow commands and property-test budgets. These diagnostics have no effect on edit IDs or the gate route.
+
+For each declaration, match `status.approvals[].edit` to the ID and read the exact reason in `packet.evidence.declared`. Use the packet hash returned by `status`. Each approval binds the edit **and its justification**. If a reason changes, renew that approval even when the head stays the same. Other unchanged declarations retain their own packets. An older approval covering only an edit ID cannot authorize the new packet.
+
 For a gate request, inspect the existing and proposed policies, sponsor, author list and open objections in `packet.gateReview`. Use an eligible peer from the **current** roster. Submit an approving GitHub review on the exact head with one line per requested packet. For example
 
 ```text
@@ -115,6 +119,25 @@ Use actual hashes without angle brackets. The service reads the latest effective
 **Routine review follows a would-merge decision.** Check `{action: inbox}`. Open each item with `review` and the change ID. Review the supplied diff against the spec before consulting the PR. Return `respond` with the change, displayed tree, `choice` of `approve`, `fix` or `reject`, and a concrete reason. Use `fix` for a material defect. Style comments stay separate. Keep processing the inbox if another review appears for the same host. The [control owner](inspection.md#blind-controls) handles scoring privately.
 
 A signed response records feedback. For a required merge approval the assigned human also submits an approving GitHub review with `anti-slop/approve <status.merge>` on a separate line, retaining any other required lines. An active request for changes holds the merge. Never send packet hashes to a builder. A changed candidate gets a new reservation and approval.
+
+### Verify rewritten tests
+
+When source and tests change together, the protected build worker replays ambiguous assertion rewrites after the ordinary suite passes. It prefers the same file and full title. For a rename or move it can pair one missing registration with one new registration if the actions, checked expressions, positions and test options match. A pair adds a replay without clearing static loss findings. The result names the candidate test and, for a move or rename, its `original` identity.
+
+When a directly imported assertion helper changes, the worker runs the consuming test even if its file has no edits. The corresponding helper travels with the tests. Changes mixed with unrelated implementation edits in an external helper can leave the comparison unverified. A failure in the helper needs an assertion frame and a matching caller inside the test. A hook failure cannot establish a lost check.
+
+The worker runs both test versions against both implementations, twice in fresh guests with pinned tools and the base TypeScript configuration. Tests in the same file share runs on each revision. Conventional test directories travel with the tests. Local scans and history audits never execute replay.
+
+Inspect `rewrites` in the decision status or review packet. Each row includes the four outcomes when a matching observation is available.
+
+| Outcome | What to review |
+| --- | --- |
+| `lost-check` | The original test catches the change. Its replacement passes on both implementations. Preserve the warning and supply separate evidence for any criterion relying on this check. |
+| `changed-intent` | The new test fails an assertion on the base and passes on the candidate. For a mapped criterion, confirm the change through an exact spec entry or independent approval of each affected declaration. |
+| `both-pass` | Both tests accept both implementations. The replay establishes no distinction between them. |
+| `unverified` | The observation was missing, stale, unstable, incomplete or ambiguous. Compilation, setup failures and missing, skipped or duplicate tests cannot establish a behavior change. |
+
+Replay cannot grant independence or replace mutation, holdout, regression or declaration requirements. A green candidate suite can still have an unmeasured criterion. Look for `rewrite-intent/` and `separate-evidence/` in the decision when reviewing what remains.
 
 ### Solo maintainer
 

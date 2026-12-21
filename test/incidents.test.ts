@@ -6,7 +6,7 @@ import { assertPolicyEvolution } from "../src/policy.js";
 import { gitTreeId, textOf, bytesOf } from "../src/source.js";
 import { checkRepairQueue, recordDefect } from "../src/line/incidents.js";
 import { freeze, landed, recordApproval } from "../src/line/lifecycle.js";
-import { decide } from "../src/line/verdict.js";
+import { decide, evidencePurpose } from "../src/line/verdict.js";
 import { requestGate } from "../src/line/governance.js";
 import { runSweep, verifyRepair } from "../src/service/incidents.js";
 import { type Job, stream } from "../src/service/records.js";
@@ -56,7 +56,7 @@ test("T7.shortcut-recovery · pre-deployment escape, merged copy and every queue
           "20",
           [
             "anti-slop/gate " + g.packet,
-            ...ctx.extra.declared.map((d) => approve(s, b, "20", "evidence/" + d.edit, t.at).body),
+            ...ctx.extra.declared.map((d) => approve(s, b, "20", evidencePurpose(d), t.at).body),
           ].join("\n"),
           t.at,
         ),

@@ -23,6 +23,21 @@ Each `--file` selects one file, present or deleted, by a path relative to the re
 
 For changes already committed, use the [history audit](audit.md). It runs the same standalone rules against each commit in a time window.
 
+## Coverage of changed lines
+
+Run your tests with coverage first, then pass an LCOV or Cobertura report to the checker. For example, to inspect a branch from its merge base, run the following from the application checkout with the standalone CLI installed.
+
+~~~sh
+unslop evidence --repo . --base "$(git merge-base HEAD origin/main)" --coverage coverage/lcov.info
+unslop evidence --repo . --base origin/main --coverage coverage/cobertura.xml --coverage-revision "$(git rev-parse HEAD)" --json
+~~~
+
+`patchCoverage` counts instrumented lines inside added or replaced ranges of JavaScript and TypeScript source. It includes untracked source files and respects `--file`. It excludes test files, declaration files, unchanged lines and deleted lines. Multiple runs covering one line count once. Inspect `files[].uncovered` for current line numbers. A project with 99% overall coverage can still have zero hits on every line in this patch.
+
+The optional `--coverage-revision` takes the full commit SHA recorded by your test job. Supply it only for a committed run. Unslop checks it against HEAD and checks the working tree for source or test edits. For uncommitted work omit the flag. The checker rejects reports older than a selected changed source or test file. Timestamps alone cannot prove the origin of a report. Generate fresh coverage after any test, dependency or configuration change.
+
+Use repository-relative filenames or absolute paths inside this checkout. Cobertura source roots must resolve unambiguously. Report paths are interpreted relative to the invocation directory. Keep reports ignored by Git or outside the repository. Reports over 64 MiB, invalid reports and stale reports give `unknown`. When only some files have usable line data, the result is `partial`. Both states have a null percentage. An uninstrumented line has no measured hit count. This advisory comparison never changes exit status, grants independent evidence or runs the target.
+
 ## Shared profiles
 
 Keep a JSON profile in a trusted location outside the repository. Both `evidence` and [`audit`](audit.md) accept the same file. For example, save this as `/private/project.json`.
@@ -89,7 +104,7 @@ Stdout contains one JSON object with `base`, `files`, `counts`, the undeclared `
 | 1 | Fix or declare the remaining blockers, then rerun the check. |
 | 2 | The command could not complete. Inspect stderr for an input, Git, file or logging error. |
 
-**Blocking findings** cover removed or disabled tests, focused tests, removed assertions, recognized matcher widenings, literal subjects of `expect`, new or changed suppression directives, runner interference or settings, built-in protected paths, and configuration fields such as package scripts.
+**Blocking findings** cover removed or disabled tests, focused tests, removed assertions, recognized matcher widenings, swallowed assertion failures, reductions in known parameter rows or property-test trials, literal subjects of `expect`, new or changed suppression directives, runner interference or settings, built-in protected paths, and configuration fields such as package scripts.
 
 The standalone rules include Oxlint disable comments, Oxlint configuration, `pnpm-workspace.yaml` and named Vitest configurations such as `vitest.unit.config.ts`.
 
@@ -140,7 +155,40 @@ Equal test counts alone cannot establish a rename. Unrelated replacements, ambig
 
 An assertion can be attributed to a helper called directly by one test in the same file. This includes a helper assigned once in a visible `beforeAll` block. If the test also moves, every old assertion must be present in the uniquely matched helper. A shared helper, a shadowed name or an unawaited async call can leave a removal flag. Review parameter values, setup and execution paths even when all assertions match.
 
-These are static signals. They cannot establish intent, prove equivalence, or reliably detect hard-coded implementations, complexity or duplication. An empty `catch` alone is outside this check. Run the project's own lint, type checks and tests too. The existing `edit` workflow and the full line's approval requirements remain separate.
+### Property tests and CI settings
+
+For a recognized `fast-check` assertion, the scanner compares literal positive integer `numRuns` settings when the property and other settings stay the same. Going from 1,000 trials to 5 produces a blocking `property-runs-reduced` finding. Going from 1,000 to 2,000 counts as tightening and produces an informational `property-runs-changed` finding. Computed values, spreads, omitted settings and simultaneous changes to other options leave the direction uncertain. The scanner never assumes a default trial count.
+
+For protected CI and runner files, read `review.reason` for the actual setting that changed. For example, a drop in line coverage from 85% to 60% is weaker. Moving from 5 to 10 allowed uncovered lines is also weaker. A change between percentage and count needs review. The comparison keeps each coverage glob separate and also reports literal test discovery patterns, lint rule severities, `passWithNoTests` and changes to common package scripts.
+
+The GitHub Actions check matches simple commands across all changed workflows before reporting a removal. It distinguishes `continue-on-error`, `if: false` and an explicit success fallback such as `|| true`. A move or reorder can leave the same checks in place. Scoped and incomplete comparisons withhold removal claims. Complex shell, dynamic configuration and inherited settings may require manual inspection. Existing path protection still applies even when no weaker setting can be identified. No configuration or workflow runs during this analysis.
+
+Literal Vitest coverage inclusions and exclusions, Jest coverage patterns, and lint ignores are compared as sets. For ESLint flat configuration and JSON overrides, the review names the affected file patterns and any rules added at `off` or `warn`. Check inherited settings and execution order before deciding what a pattern covers.
+
+### Imported checks and test data
+
+When a helper or table changes, Unslop checks for tests that import it directly through a relative path. A finding names the export, points at its definition and lists the consuming test scopes. An unchanged test stays out of the changed-file totals. Several callers of the same helper do not multiply its assertion count.
+
+| Change | What to expect |
+| --- | --- |
+| A test calls an imported helper that changes `expect(value.id).toEqual(7)` to `toBeTruthy()` | `matcher-widened` on the helper |
+| `test.each(cases)` keeps its title and the named array shrinks from three rows to two | `parameter-rows-removed` with the old and new counts and unmatched original positions |
+| A test loops over an imported table with `for (const price of cases)` and checks each price | Removing a known row from the table can trigger the same finding even when the caller did not change |
+| A filter replaces a known loop input | An informational `parameter-rows` finding describes the filter. The scanner does not evaluate the predicate. |
+| A checked `.forEach()` input shrinks from three rows to two | Known losses identify the removed positions. A range selected by `.slice(1)` receives contextual review. An empty-argument `.slice()` keeps all rows. |
+| A test adds `const v = total(); expect(v).toBe(v)` | A blocking `self-comparison` finding asks for an independent expected value. Repeated calls and getter reads can differ and are excluded. |
+
+The comparison follows direct named and default imports, including aliases, and simple local helper delegation. It checks lexical bindings, skips ambiguous module paths and does not execute imports. Dynamic imports, package aliases, chains of re-exports and arbitrary callbacks are outside this analysis. A same-size replacement can still lose a boundary case. Check the input values and intent. Unslop reports row positions without printing fixture values.
+
+For a named-file scan, select the changed helper or data module. The scanner reads potential consumers from the base Git tree and accounts for edits to them. Unrelated findings on those consumers stay outside the selected report. In hosted criterion mapping, a test using a changed helper or table no longer counts as independently authored evidence. An ordinary application import alone does not change authorship.
+
+### Error handling and production returns
+
+`assertion-swallowed` identifies a check whose failure can stop at an empty, logging or simple returning `catch`, a returning `finally`, or a direct rejection handler on a promise matcher. The reported line points to the handler. The review names the affected check's line. A rethrow or ordinary cleanup alone does not trigger it. Complex branches and arbitrary error handlers can require manual review.
+
+`test-only-branch` is informational. It points to a production return selected by a runner flag such as `process.env.VITEST`, `process.env.JEST_WORKER_ID` or a test-mode comparison such as `process.env.NODE_ENV === "test"`. Verify that the test still exercises the intended result. Comments, shadowed globals and a log statement alone do not count.
+
+These are static signals. They cannot establish intent, prove equivalence, or reliably detect hard-coded implementations, complexity or duplication. An empty `catch` can produce a `silent-catch` advisory even when there is no recognized assertion to trigger `assertion-swallowed`. Run the project's own lint, type checks and tests too. The existing `edit` workflow and the full line's approval requirements remain separate.
 
 ### Replaying the rename review
 
@@ -168,7 +216,7 @@ Start with `counts.before`, `counts.after` and `counts.net`. The same fields app
 
 For Playwright, `test.skip(condition, "reason")` is a runtime annotation. It contributes to `runtimeSkips` under the enclosing scope without introducing a synthetic test. Conditions require review because the checker cannot determine which environments run the check. Recognized unconditional skips and disabled declarations such as `test.skip("title", callback)` block.
 
-Each `.each` or `.for` declaration counts once. `knownRows` counts literal rows, including readable tagged tables. A reduced known row count triggers `parameter-rows-removed`. Other table changes produce an informational `parameter-rows` finding. A computed table contributes to `dynamicTables`. These counts cannot predict how many cases the runner will execute.
+Each `.each` or `.for` declaration counts once. `knownRows` includes inline arrays, readable tagged tables and directly referenced local `const` arrays without writes or unknown uses. A changed imported table contributes its rows once at the export. A checked loop can also produce a row finding without creating a test registration. A reduced known count triggers `parameter-rows-removed`. Other table changes produce an informational `parameter-rows` finding. Spreads, holes, mutations and computed inputs leave registration sizes in `dynamicTables`. These counts cannot predict how many cases the runner will execute.
 
 **Biome.** Suppression findings record the rule and scope of `biome-ignore`, `biome-ignore-all` and matching start/end ranges in source comments. A range counts once at its opening line. Unpaired markers are labeled separately. Quoted examples are ignored.
 
@@ -254,3 +302,15 @@ The hook uses the existing event formats. For a custom harness, send `{"hook_eve
 - Copilot has no blocking reply after an edit. The findings reach its model as context added to the tool result. At a repeated stop the command exits with code 2, which Copilot shows as a warning. Copilot stops a hook after 30 seconds by default, so keep the finish hook's `timeoutSec`.
 
 The Codex and Copilot replies follow those agents' published hook references. The tests replay the documented events. Neither agent has run these hooks in a live session yet. Copilot's cloud agent is unsupported, since its sandbox holds no Unslop checkout.
+
+### Measure interruptions before enforcing
+
+Set `UNSLOP_OBSERVE_LOG` to a JSON Lines path outside the checkout before starting the agent. While set, the hook leaves edits alone and records what would have happened at each stop without asking the agent to retry. The configured finish checks still run, including project commands unless `UNSLOP_SKIP_PROJECT_CHECKS=1`. Use this only in a project where you trust those commands. Unset `UNSLOP_OBSERVE_LOG` to restore normal feedback.
+
+~~~sh
+node dist/src/evidence-cli.js observations --log /private/stops.jsonl
+~~~
+
+`interruptionRate` is `wouldBlock / completed`, or `null` when there are no completed stops. Two affected stops out of three yield 2/3 regardless of repeated findings. Clean stops count. Each rule contributes at most once per stop. Declared findings are excluded. Review `incomplete`, recursion-protected `guarded` stops and the mix of project, evidence-only and unchanged checks separately. A log error produces a non-blocking diagnostic.
+
+`sessions` and `interruptedSessions` count unique known sessions among completed stops. Supply `UNSLOP_SESSION` if the client omits its session ID. Unidentified stops still count toward the rate and appear in `withoutSession`. Stop records store a digest of the repository and session ID, the time, status, check mode and rule names. Use a separate file for the optional `UNSLOP_LOG` finding log, which also includes paths.
