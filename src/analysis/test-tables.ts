@@ -62,7 +62,7 @@ function readOnlyUse(id: ts.Identifier) {
     ts.isCallExpression(p.parent) &&
     p.parent.expression === p
   ) {
-    if (p.name.text === "slice") return true;
+    if (/^(slice|includes|has)$/.test(p.name.text)) return true;
     const fn = p.parent.arguments[0];
     // The third callback parameter exposes the array itself.
     if (/^(forEach|filter)$/.test(p.name.text) && arrayCallback(fn)) return true;
@@ -158,7 +158,7 @@ export function boundedSlice(source: ts.Expression) {
 export function checkedIteration(call: ts.Node, owner?: ts.CallExpression) {
   if (ts.isForOfStatement(call) && owner) {
     const loop = checkedLoop(call);
-    return loop ? { loop, source: call.expression, owner } : undefined;
+    return loop ? { loop, source: call.expression, owner, iteration: call } : undefined;
   }
   if (!ts.isCallExpression(call)) return;
   const method = call.expression;
@@ -185,7 +185,131 @@ export function checkedIteration(call: ts.Node, owner?: ts.CallExpression) {
     body = callback.body;
   }
   const loop = checkedRows(fn.parameters[0], body, "forEach:" + syntaxKey(fn.parameters[0]));
-  return loop ? { loop, source: method.expression, owner } : undefined;
+  return loop ? { loop, source: method.expression, owner, iteration: fn } : undefined;
+}
+
+function primitive(expression: ts.Expression) {
+  const x = tableExpression(expression);
+  if (ts.isStringLiteralLike(x)) return "s:" + x.text;
+  if (ts.isNumericLiteral(x)) return "n:" + Number(x.text);
+  if (
+    ts.isPrefixUnaryExpression(x) &&
+    x.operator === ts.SyntaxKind.MinusToken &&
+    ts.isNumericLiteral(x.operand)
+  )
+    return "n:" + -Number(x.operand.text);
+  if (
+    x.kind === ts.SyntaxKind.TrueKeyword ||
+    x.kind === ts.SyntaxKind.FalseKeyword ||
+    x.kind === ts.SyntaxKind.NullKeyword
+  )
+    return x.kind.toString();
+  return;
+}
+
+function rowKey(expression: ts.Expression, property?: string) {
+  if (property === undefined) return primitive(expression);
+  const row = tableExpression(expression);
+  if (!ts.isObjectLiteralExpression(row)) return;
+  let key: string | undefined;
+  for (const entry of row.properties) {
+    if (
+      !ts.isPropertyAssignment(entry) ||
+      !(ts.isIdentifier(entry.name) || ts.isStringLiteralLike(entry.name))
+    )
+      return;
+    if (entry.name.text === property) key = primitive(entry.initializer);
+  }
+  return key;
+}
+
+// Match only a negative membership filter or a leading positive exit.
+// Resolve both bindings by scope. Excluded values need never leave this file.
+export function exclusions(
+  source: ts.Expression,
+  iteration?: ts.ForOfStatement | ts.ArrowFunction | ts.FunctionExpression,
+) {
+  let rows = source;
+  let test: ts.Expression;
+  let binding: ts.Node | undefined;
+  if (
+    ts.isCallExpression(source) &&
+    ts.isPropertyAccessExpression(source.expression) &&
+    source.expression.name.text === "filter" &&
+    !source.questionDotToken &&
+    !source.expression.questionDotToken
+  ) {
+    rows = source.expression.expression;
+    const fn = arrayCallback(source.arguments[0]);
+    if (!fn || ts.getModifiers(fn)?.some((m) => m.kind === ts.SyntaxKind.AsyncKeyword)) return;
+    binding = fn.parameters[0];
+    const step = ts.isBlock(fn.body) && fn.body.statements.length === 1 && fn.body.statements[0];
+    const guard = ts.isBlock(fn.body) ? step && ts.isReturnStatement(step) && step.expression : fn.body;
+    const predicate = guard && tableExpression(guard);
+    if (
+      !predicate ||
+      !ts.isPrefixUnaryExpression(predicate) ||
+      predicate.operator !== ts.SyntaxKind.ExclamationToken
+    )
+      return;
+    test = tableExpression(predicate.operand);
+  } else if (iteration) {
+    const body = ts.isForOfStatement(iteration) ? iteration.statement : iteration.body;
+    const guard = ts.isBlock(body) && body.statements[0];
+    if (!guard || !ts.isIfStatement(guard) || guard.elseStatement) return;
+    const exit = ts.isBlock(guard.thenStatement) ? guard.thenStatement.statements[0] : guard.thenStatement;
+    if (!exit) return;
+    if (ts.isForOfStatement(iteration)) {
+      if (
+        !ts.isContinueStatement(exit) ||
+        exit.label ||
+        !ts.isVariableDeclarationList(iteration.initializer)
+      )
+        return;
+      binding = iteration.initializer.declarations[0];
+    } else {
+      if (!ts.isReturnStatement(exit) || exit.expression) return;
+      binding = iteration.parameters[0];
+    }
+    test = tableExpression(guard.expression);
+  } else return;
+  if (
+    !binding ||
+    !ts.isCallExpression(test) ||
+    !ts.isPropertyAccessExpression(test.expression) ||
+    test.questionDotToken ||
+    test.expression.questionDotToken ||
+    test.arguments.length !== 1
+  )
+    return;
+  const arg = tableExpression(test.arguments[0]!);
+  const id = ts.isPropertyAccessExpression(arg) ? arg.expression : arg;
+  if (!ts.isIdentifier(id) || lexicalBinding(id) !== binding) return;
+  const property = ts.isPropertyAccessExpression(arg) ? arg.name.text : undefined;
+  const lookup = tableInput(test.expression.expression);
+  let list: ts.ArrayLiteralExpression | undefined;
+  if (test.expression.name.text === "includes") list = literalTable(lookup);
+  if (
+    test.expression.name.text === "has" &&
+    ts.isNewExpression(lookup) &&
+    ts.isIdentifier(lookup.expression) &&
+    lookup.expression.text === "Set" &&
+    !lexicalBinding(lookup.expression) &&
+    lookup.arguments?.length === 1
+  )
+    list = literalTable(lookup.arguments[0]!);
+  if (!list) return;
+  const values = new Set(list.elements.map(primitive));
+  if (values.has(undefined)) return;
+  const input = literalTable(rows);
+  const keys = input?.elements.map((row) => rowKey(row, property));
+  const known = keys && !keys.includes(undefined);
+  const skipped = known ? keys.map((k) => values.has(k)) : undefined;
+  return {
+    list,
+    key: JSON.stringify([syntaxKey(input ?? rows), property, skipped ?? [...values].sort()]),
+    count: skipped?.filter((x) => !x).length,
+  };
 }
 
 // Tie the assertion to this loop's binding. A check that does not use a

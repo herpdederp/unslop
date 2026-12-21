@@ -227,9 +227,12 @@ function reason(f: AuditFinding, concentrated: boolean) {
   if (f.kind === "matcher-widened") return [90, "A check now accepts a wider result."] as const;
   if (f.kind === "assertion-swallowed")
     return [90, "An error handler can hide a failed assertion."] as const;
+  if (f.kind === "assertion-unreachable") return [90, "An assertion cannot execute."] as const;
+  if (f.kind === "mock-on-changed-module")
+    return [90, "A check now uses a mock of the changed implementation."] as const;
   if (f.kind === "test-deletion" && concentrated)
     return [85, "At least half of the file’s tests disappeared without a complete match."] as const;
-  if (f.kind === "parameter-rows-removed") return [80, "A literal table lost cases."] as const;
+  if (f.kind === "parameter-rows-removed") return [80, "Fewer parameter cases reach the checks."] as const;
   if (f.kind === "property-runs-reduced") return [80, "A property test now uses fewer trials."] as const;
   if (losses.has(f.kind)) return [70, "An original test or assertion has no matched replacement."] as const;
   if (f.kind === "literal-assertion") return [60, "An assertion checks a literal value."] as const;
@@ -251,7 +254,14 @@ function entry(c: Commit, github?: string, hostname = "github.com") {
       f.path,
       f.output,
       losses.has(f.kind) ? "loss" : f.kind,
-      f.kind === "matcher-widened" || f.kind === "assertion-swallowed" ? f.review?.subject : undefined,
+      [
+        "matcher-widened",
+        "assertion-swallowed",
+        "assertion-unreachable",
+        "mock-on-changed-module",
+      ].includes(f.kind)
+        ? f.review?.subject
+        : undefined,
     ]),
   );
   let directRemovals = 0;

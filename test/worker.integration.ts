@@ -408,7 +408,7 @@ test(
 );
 
 test(
-  "T3.rewrite · real Vitest exposes the lost price cap across a rename and an imported helper",
+  "T3.rewrite · real Vitest exposes a lost price cap across a rename, input edit and imported helper",
   { timeout: 240000 },
   async () => {
     const p = policy();
@@ -423,13 +423,17 @@ test(
       [path]:
         'import {expect,test} from "vitest"; import {add} from "../src/add.js"; import {check} from "../src/check.js";\n' +
         'test("adds",()=>expect(add(175,0)).toBe(100));\n' +
+        'test("input",()=>{ const n=175; expect(add(n,0)).toBe(Math.min(n,100)) });\n' +
         'test("via helper",()=>check(add(200,0)));',
     };
     const after = {
       ...before,
       "src/add.ts": "export function add(a:number,b:number){return a+b}",
       [helper]: before[helper].replace("toBe(100)", "toBeTruthy()"),
-      [path]: before[path].replace('"adds"', '"charges"').replace("toBe(100)", "toBeTruthy()"),
+      [path]: before[path]
+        .replace('"adds"', '"charges"')
+        .replace("toBe(100)", "toBeTruthy()")
+        .replace("n=175", "n=50"),
     };
     const b = {
       ...binding(p),
@@ -443,7 +447,7 @@ test(
     const result = await observeRewrites(plan, before, after, paths(before, after), p.risk, guest);
     assert.deepEqual(
       result?.tests.sort((a, b) => a.test.localeCompare(b.test)),
-      ["charges", "via helper"].map((title) => ({
+      ["charges", "input", "via helper"].map((title) => ({
         test: path + " > " + title,
         originalOnBase: "pass",
         originalOnCandidate: "assertion",

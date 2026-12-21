@@ -1,5 +1,6 @@
 import ts from "typescript";
-import { contextOwner, frameworkName, lexicalBinding } from "./syntax.js";
+import { contextOwner, frameworkName, has, lexicalBinding, visit } from "./syntax.js";
+import { literalTable, tableExpression } from "./test-tables.js";
 
 function logging(expression: ts.Expression) {
   if (!ts.isCallExpression(expression)) return false;
@@ -48,6 +49,75 @@ export function promiseMatcher(call: ts.CallExpression) {
   return false;
 }
 
+// Only follow a direct binding. A function declaration is writable, so
+// reject it if the name is assigned, redeclared or used as a write target.
+const uncertainHandlers = new WeakMap<ts.SourceFile, Set<string>>();
+function handlerBody(expression: ts.Expression) {
+  const target = tableExpression(expression);
+  if (ts.isArrowFunction(target) || ts.isFunctionExpression(target)) return target.body;
+  if (!ts.isIdentifier(target)) return;
+  const decl = lexicalBinding(target);
+  if (!decl) return;
+  if (
+    ts.isVariableDeclaration(decl) &&
+    ts.isVariableDeclarationList(decl.parent) &&
+    decl.parent.flags & ts.NodeFlags.Const &&
+    decl.initializer &&
+    decl.end <= target.pos
+  ) {
+    const init = tableExpression(decl.initializer);
+    if (ts.isArrowFunction(init) || ts.isFunctionExpression(init)) return init.body;
+  }
+  if (!ts.isFunctionDeclaration(decl) || decl.asteriskToken) return;
+  const file = target.getSourceFile();
+  let unsafe = uncertainHandlers.get(file);
+  if (!unsafe) {
+    const seen = new Set<string>(),
+      blocked = new Set<string>();
+    visit(file, (n) => {
+      if (!ts.isIdentifier(n)) return;
+      const p = n.parent;
+      if ((ts.isFunctionDeclaration(p) || ts.isVariableDeclaration(p)) && p.name === n) {
+        if (seen.has(n.text)) blocked.add(n.text);
+        seen.add(n.text);
+      } else if (
+        (ts.isBinaryExpression(p) &&
+          p.left === n &&
+          p.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
+          p.operatorToken.kind <= ts.SyntaxKind.LastAssignment) ||
+        ts.isArrayLiteralExpression(p) ||
+        ts.isObjectLiteralExpression(p) ||
+        ts.isShorthandPropertyAssignment(p) ||
+        ts.isPropertyAssignment(p) ||
+        ts.isForOfStatement(p) ||
+        ts.isForInStatement(p)
+      )
+        blocked.add(n.text);
+    });
+    uncertainHandlers.set(file, (unsafe = blocked));
+  }
+  return unsafe.has(target.text) ? undefined : decl.body;
+}
+
+function synchronousCallback(fn: ts.SignatureDeclaration) {
+  if (
+    !(ts.isArrowFunction(fn) || ts.isFunctionExpression(fn)) ||
+    fn.asteriskToken ||
+    has(fn, ts.SyntaxKind.AsyncKeyword)
+  )
+    return false;
+  const call = fn.parent;
+  return (
+    ts.isCallExpression(call) &&
+    call.arguments[0] === fn &&
+    ts.isPropertyAccessExpression(call.expression) &&
+    /^(forEach|map|filter|some|every|find|findIndex|reduce|reduceRight|flatMap)$/.test(
+      call.expression.name.text,
+    ) &&
+    !!literalTable(call.expression.expression)
+  );
+}
+
 // A catch on the subject of expect() handles a different promise. Only
 // inspect the chain immediately *outside* the recognized matcher.
 export function swallowedFailure(call: ts.CallExpression) {
@@ -73,10 +143,9 @@ export function swallowedFailure(call: ts.CallExpression) {
       member.parent.expression === member
     ) {
       const handler = member.parent.arguments[0];
-      if (handler && (ts.isArrowFunction(handler) || ts.isFunctionExpression(handler))) {
-        const quiet = ts.isBlock(handler.body)
-          ? ["normal", "return"].includes(completion(handler.body))
-          : quietValue(handler.body);
+      const body = handler && handlerBody(handler);
+      if (body) {
+        const quiet = ts.isBlock(body) ? ["normal", "return"].includes(completion(body)) : quietValue(body);
         if (quiet) return { handler: member.name, kind: "promise catch" };
       }
     }
@@ -85,7 +154,7 @@ export function swallowedFailure(call: ts.CallExpression) {
   }
   for (let child: ts.Node = call; child.parent; child = child.parent) {
     const parent = child.parent;
-    if (ts.isFunctionLike(parent)) return;
+    if (ts.isFunctionLike(parent) && !synchronousCallback(parent)) return;
     if (!ts.isTryStatement(parent) || child === parent.finallyBlock) continue;
     if (parent.finallyBlock) {
       const outcome = completion(parent.finallyBlock, true);

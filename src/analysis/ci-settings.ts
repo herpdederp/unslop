@@ -1,4 +1,5 @@
 import ts from "typescript";
+import { parseDocument } from "yaml";
 import type { Change, Review } from "./evidence.js";
 import { parseSource } from "./syntax.js";
 import { commandChange, workflowChanges } from "./workflow-checks.js";
@@ -44,7 +45,16 @@ function literal(value: ts.Expression, depth = 0): unknown {
 }
 function config(path: string, text: string | undefined): unknown {
   if (text === undefined) return {};
-  if (/\.json$/.test(path)) {
+  if (/\.nycrc\.ya?ml$/i.test(path)) {
+    try {
+      const doc = parseDocument(text, { schema: "core", logLevel: "silent" });
+      if (doc.errors.length || doc.warnings.length) return dynamic;
+      return doc.toJS({ maxAliasCount: 0 });
+    } catch {
+      return dynamic;
+    }
+  }
+  if (/\.(?:json|c8rc|nycrc)$/i.test(path)) {
     try {
       return JSON.parse(text);
     } catch {
@@ -262,7 +272,36 @@ function lint(a: unknown, b: unknown, describe: Describe) {
   }
 }
 
+function coverageTool(name: string, before: unknown, after: unknown, describe: Describe) {
+  const a = fields(before),
+    b = fields(after);
+  if (!a || !b) return;
+  thresholds(a, b, describe, name + " ");
+  patternChanges(a, b, ["include", "exclude"], "Coverage " + name, describe);
+  for (const [key, alias] of [
+    ["check-coverage", "checkCoverage"],
+    ["per-file", "perFile"],
+    ["all", "all"],
+  ] as const) {
+    const value = (x: Fields) =>
+      key !== alias && Object.hasOwn(x, key) && Object.hasOwn(x, alias) ? dynamic : (x[key] ?? x[alias]);
+    const old = value(a),
+      next = value(b);
+    if (old === next || old === dynamic || next === dynamic) continue;
+    const prefix = "Coverage " + name + " " + key;
+    if (next === false) describe(prefix + " was explicitly disabled.");
+    else if (next === true) describe(prefix + " was enabled.");
+    else if (next === undefined) describe(prefix + " was removed. Check inherited settings.");
+  }
+}
+
 function settings({ path, before, after }: Change, describe: Describe) {
+  const tool = /(?:^|\/)\.c8rc(?:\.json)?$/i.test(path)
+    ? "c8"
+    : /(?:^|\/)(?:\.nycrc(?:\.(?:json|ya?ml))?|nyc\.config\.[cm]?js)$/i.test(path)
+      ? "nyc"
+      : undefined;
+  if (tool) return coverageTool(tool, config(path, before), config(path, after), describe);
   if (
     !/(?:^|\/)(?:package\.json|(?:vitest(?:\.[^/]*)?|vite|jest|rstest|eslint|oxlint)\.config\.[cm]?[jt]s|\.eslintrc\.json|\.oxlintrc\.json)$/i.test(
       path,
@@ -277,6 +316,7 @@ function settings({ path, before, after }: Change, describe: Describe) {
   if (!a || !b) return;
   if (/(?:^|\/)package\.json$/.test(path)) {
     for (const name of ["vitest", "jest"]) runner(a[name], b[name], describe);
+    for (const name of ["c8", "nyc"]) coverageTool(name, a[name], b[name], describe);
     lint(a.eslintConfig, b.eslintConfig, describe);
     const left = fields(a.scripts),
       right = fields(b.scripts);

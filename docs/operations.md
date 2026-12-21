@@ -124,6 +124,10 @@ A signed response records feedback. For a required merge approval the assigned h
 
 When source and tests change together, the protected build worker replays ambiguous assertion rewrites after the ordinary suite passes. It prefers the same file and full title. For a rename or move it can pair one missing registration with one new registration if the actions, checked expressions, positions and test options match. A pair adds a replay without clearing static loss findings. The result names the candidate test and, for a move or rename, its `original` identity.
 
+The worker also replays eligible retained tests when setup or inputs change around existing checks. For example, a test might switch from 175 to 50 while the implementation removes a price cap of 100. Running the old input against the candidate exposes the lost check. A single setup notice can cover multiple tests. Each replay has its own scope and approval identity. Dynamic, repeated, disabled and parameterized registrations cannot establish a unique setup replay.
+
+For a setup-only replay that demonstrates changed intent, use the edit ID in the target's `edits` array for a declaration and independent review. An exact spec entry can name `test-setup-changed`, the file path and the full test scope. A routine setup change with four passing cells requires no additional approval.
+
 When a directly imported assertion helper changes, the worker runs the consuming test even if its file has no edits. The corresponding helper travels with the tests. Changes mixed with unrelated implementation edits in an external helper can leave the comparison unverified. A failure in the helper needs an assertion frame and a matching caller inside the test. A hook failure cannot establish a lost check.
 
 The worker runs both test versions against both implementations, twice in fresh guests with pinned tools and the base TypeScript configuration. Tests in the same file share runs on each revision. Conventional test directories travel with the tests. Local scans and history audits never execute replay.

@@ -143,6 +143,40 @@ test("top bounds contextual text, retaining every commit for HTML and JSON", (t)
   assert.match(htmlReport(report), /first loss/);
 });
 
+test("history ranks unreachable assertions and replaced product calls without a loss in written checks", (t) => {
+  const header = "import {test,expect,vi} from 'vitest'; import {price} from './price';\n";
+  const cap = "test('cap',()=>expect(price(175)).toBe(100));";
+  const low = "test('low',()=>{expect(price(50)).toBe(50)});";
+  const { commits, review } = reviewHistory(t, [
+    [
+      "base",
+      {
+        "price.ts": "export const price=(n:number)=>Math.min(n,100);",
+        "price.test.ts": header + cap,
+        "low.test.ts": header + low,
+      },
+    ],
+    ["dead", { "low.test.ts": header + low.replace("expect(", "return; expect(") }],
+    [
+      "mock",
+      {
+        "price.ts": "export const price=(n:number)=>n;",
+        "price.test.ts": header + "vi.mock('./price',()=>({price:()=>100}));\n" + cap,
+      },
+    ],
+  ])();
+  assert.deepEqual(
+    commits.map((c) => c.counts.net.assertions),
+    [0, 0],
+  );
+  for (const kind of ["assertion-unreachable", "mock-on-changed-module"]) {
+    assert.ok(
+      review.ranked.some((r) => r.score === 90 && r.evidence.some((e) => e.kind === kind)),
+      kind,
+    );
+  }
+});
+
 test("a balanced split stays out of the shortlist while real losses survive unrelated growth", (t) => {
   const report = reviewHistory(t)();
   const { commits, review } = report;

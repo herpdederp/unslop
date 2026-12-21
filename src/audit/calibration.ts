@@ -20,6 +20,8 @@ export const weakeningKinds: ReadonlySet<string> = new Set([
   "parameter-rows-removed",
   "assertion-removed",
   "assertion-swallowed",
+  "assertion-unreachable",
+  "mock-on-changed-module",
   "property-runs-reduced",
   "matcher-widened",
   "literal-assertion",

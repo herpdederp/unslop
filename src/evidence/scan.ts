@@ -8,6 +8,7 @@ import { workingChanges } from "./worktree.js";
 import { relatedChanges } from "./context.js";
 import { gitTests } from "./test-context.js";
 import { patchCoverage } from "./patch-coverage.js";
+import { patchMutation } from "./patch-mutation.js";
 
 export function scan(options: {
   repo: string;
@@ -21,6 +22,8 @@ export function scan(options: {
   task?: string;
   coverage?: string;
   coverageRevision?: string;
+  mutation?: string;
+  mutationRevision?: string;
 }) {
   const { protect, unprotect, reporters, profileDigest } = loadProfile(
     options.repo,
@@ -46,6 +49,7 @@ export function scan(options: {
         "test-deletion",
         "assertion-removed",
         "test-setup-changed",
+        "mock",
         "file-moved",
         "test-moved",
         "test-moved-unverified",
@@ -62,9 +66,20 @@ export function scan(options: {
     options.coverage !== undefined
       ? patchCoverage(root, base, changes, options.coverage, options.coverageRevision, options.repo)
       : undefined;
+  const mutation =
+    options.mutation !== undefined
+      ? patchMutation(root, base, changes, options.mutation, options.mutationRevision, options.repo)
+      : undefined;
   return {
     root,
     changes,
-    report: { base, profileDigest, ...report, log, ...(coverage && { patchCoverage: coverage }) },
+    report: {
+      base,
+      profileDigest,
+      ...report,
+      log,
+      ...(coverage && { patchCoverage: coverage }),
+      ...(mutation && { patchMutation: mutation }),
+    },
   };
 }

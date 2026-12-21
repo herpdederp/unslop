@@ -5,8 +5,9 @@ import { z } from "zod";
 import { LineError } from "./core.js";
 import { explain, protectGlobs } from "./evidence/check.js";
 import { scan } from "./evidence/scan.js";
-import { selectable, worktreeRoot } from "./evidence/worktree.js";
+import { realPath, selectable, workingChanges, worktreeRoot } from "./evidence/worktree.js";
 import { logStop } from "./evidence/log.js";
+import { observedCommand, verifyCompletion } from "./evidence/completion-claims.js";
 
 // Claude Code and Codex send these events as they are. Copilot stamps each event
 // and adds its own name for the tool result and the stop reason.
@@ -17,6 +18,9 @@ const event = z.discriminatedUnion("hook_event_name", [
     tool_name: z.string().trim().min(1),
     tool_input: z.unknown().optional(),
     tool_result: z.unknown().optional(),
+    tool_response: z.unknown().optional(),
+    session_id: z.unknown().optional(),
+    sessionId: z.unknown().optional(),
     timestamp: z.unknown().optional(),
   }),
   z.object({
@@ -26,6 +30,8 @@ const event = z.discriminatedUnion("hook_event_name", [
     cwd: z.string().min(1),
     stop_hook_active: z.boolean().optional(),
     stop_reason: z.unknown().optional(),
+    last_assistant_message: z.unknown().optional(),
+    lastAssistantMessage: z.unknown().optional(),
     timestamp: z.unknown().optional(),
   }),
 ]);
@@ -33,7 +39,11 @@ const event = z.discriminatedUnion("hook_event_name", [
 // Copilot's own event names send camelCase fields and no event name. A tool
 // result marks the event after a tool. A stop reason marks the end of a turn.
 function named(input: unknown) {
-  if (!input || typeof input !== "object" || "hook_event_name" in input) return input;
+  if (!input || typeof input !== "object") return input;
+  if ("hook_event_name" in input)
+    return input.hook_event_name === "PostToolUseFailure"
+      ? { ...input, hook_event_name: "PostToolUse", tool_response: { is_error: true } }
+      : input;
   const { toolName, toolArgs, toolResult, stopReason, ...rest } = input as Record<string, unknown>;
   const name = toolResult !== undefined ? "PostToolUse" : stopReason !== undefined ? "Stop" : undefined;
   return {
@@ -134,14 +144,41 @@ export function handleHook(input: unknown, env = process.env, execute = run): Re
   const e = event.parse(named(input));
   const stopping = e.hook_event_name === "Stop";
   const observation = env.UNSLOP_OBSERVE_LOG;
-  const session = stopping
-    ? [e.session_id, e.sessionId, env.UNSLOP_SESSION].find(
-        (s): s is string => typeof s === "string" && !!s.trim(),
-      )
-    : undefined;
+  const session = [e.session_id, e.sessionId, env.UNSLOP_SESSION].find(
+    (s): s is string => typeof s === "string" && !!s.trim(),
+  );
+  const claims = env.UNSLOP_CLAIMS_LOG;
+  const command =
+    claims && !stopping
+      ? observedCommand(e.tool_name, e.tool_input, e.tool_response ?? e.tool_result, e.cwd)
+      : undefined;
+  const final =
+    stopping && !e.stop_hook_active ? (e.last_assistant_message ?? e.lastAssistantMessage) : undefined;
+  function inspectClaims({ root, base, changes }: ReturnType<typeof workingChanges>) {
+    if (!claims) return [];
+    // Never let an optional log failure change the result of a project scan.
+    try {
+      const run =
+        command && realPath(resolve(e.cwd)) !== root ? { ...command, status: "limited" as const } : command;
+      return verifyCompletion(claims, root, session, base, changes, run, final);
+    } catch (error) {
+      return [
+        "[claims] Could not verify completion claims. " +
+          (error instanceof LineError ? error.code : "Check the claims log."),
+      ];
+    }
+  }
   // Observation is an explicit, silent alternative to enforcement. Leave
   // tool calls and recursive stops out of the interruption denominator.
-  if (observation && !stopping) return {};
+  if (observation && !stopping) {
+    if (!command) return {};
+    try {
+      const notes = inspectClaims(workingChanges(e.cwd, env.UNSLOP_BASE || "HEAD"));
+      return notes.length ? { systemMessage: notes.join("\n") } : {};
+    } catch {
+      return { systemMessage: "[claims] Could not associate this check with the working tree." };
+    }
+  }
   function record(
     root: string | undefined,
     status: Parameters<typeof logStop>[3],
@@ -207,7 +244,9 @@ export function handleHook(input: unknown, env = process.env, execute = run): Re
       }
     }
     const { root, report, changes } = checked;
-    const messages = [explain(report), unchecked];
+    const notes =
+      !file?.length && (command || final) ? inspectClaims({ root, base: report.base, changes }) : [];
+    const messages = [explain(report), unchecked, ...notes];
     const rules = report.findings
       .filter((f) => f.severity === "blocking" && !f.declared)
       .map((f) => f.kind);

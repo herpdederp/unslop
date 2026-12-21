@@ -1,12 +1,8 @@
-import { lstatSync, readFileSync } from "node:fs";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { isAbsolute, join } from "node:path";
 import { SaxesParser } from "saxes";
 import type { Change } from "../analysis/evidence.js";
-import { changedRanges } from "../analysis/mutation.js";
-import { isSource, isTest } from "../analysis/syntax.js";
-import { filePath, gitSha, requireThat } from "../core.js";
-import { git } from "../source.js";
-import { realPath, workingChanges } from "./worktree.js";
+import { requireThat } from "../core.js";
+import { addedRanges, measuredSources, readPatchReport, reportPath } from "./patch-report.js";
 
 type Lines = Map<number, boolean>;
 type Coverage = Map<string, Lines>;
@@ -29,15 +25,6 @@ export type PatchCoverage = {
   files: FileResult[];
 };
 
-// Paths in an untrusted report are labels only. Never open them, follow
-// links, or use a basename match to assign hits to another package.
-function reportPath(root: string, label: string) {
-  const path = label.replaceAll("\\", "/");
-  if (!path || path.split("/").includes("..") || (/^[A-Za-z]:/.test(path) && !isAbsolute(path))) return;
-  const name = relative(root, resolve(root, path)).split(sep).join("/");
-  const parsed = filePath.safeParse(name);
-  return parsed.success ? parsed.data : undefined;
-}
 function add(lines: Lines | undefined, number: string | undefined, hits: string | undefined) {
   requireThat(
     number &&
@@ -140,34 +127,13 @@ function readCoverage(roots: string[], text: string, paths: Set<string>) {
 }
 
 function intersect(root: string, base: string, change: Change, lines?: Lines): FileResult {
-  const { path, after, before } = change;
+  const { path, after } = change;
   const empty = { path, covered: 0, executable: 0, uncovered: [] };
   if (!after || !lines?.size) return { ...empty, reason: "No line records for this file." };
   const count = after.split("\n").length - Number(after.endsWith("\n"));
   const sorted = [...lines.keys()].sort((a, b) => a - b);
   if (sorted.at(-1)! > count) return { ...empty, reason: "Line numbers exceed the current file length." };
-  const ranges =
-    before === undefined
-      ? [{ first: 1, last: count }]
-      : changedRanges(
-          path,
-          git(root, [
-            "--no-lazy-fetch",
-            "--literal-pathspecs",
-            "-c",
-            "core.fsmonitor=false",
-            "diff",
-            "--no-color",
-            "--no-ext-diff",
-            "--no-textconv",
-            "--no-renames",
-            "--unified=0",
-            "--inter-hunk-context=0",
-            base,
-            "--",
-            path,
-          ]).toString(),
-        );
+  const ranges = addedRanges(root, base, change, count);
   const uncovered: number[] = [];
   let index = 0,
     covered = 0;
@@ -194,35 +160,12 @@ export function patchCoverage(
   function unknown(reason: string): PatchCoverage {
     return { status: "unknown", reason, covered: 0, executable: 0, percent: null, files: [] };
   }
-  const sources = changes.filter(
-    (c) => c.after !== undefined && isSource(c.path) && !isTest(c.path) && !/\.d\.[cm]?ts$/i.test(c.path),
-  );
+  const sources = measuredSources(changes);
   if (!sources.length) return unknown("No changed source files to measure.");
   try {
-    const stat = lstatSync(file, { throwIfNoEntry: false });
-    if (!stat?.isFile()) return unknown("Coverage report missing or not a regular file.");
-    if (stat.size > 64 * 1024 * 1024) return unknown("Coverage report exceeds 64 MiB.");
-    if (revision !== undefined) {
-      if (
-        !gitSha.safeParse(revision).success ||
-        git(root, ["--no-lazy-fetch", "rev-parse", "--verify", "HEAD"]).toString().trim() !== revision ||
-        workingChanges(root, revision).changes.some((c) => isSource(c.path))
-      )
-        return unknown("Coverage revision does not match the current source checkout.");
-    }
-    if (
-      changes.some(
-        (c) =>
-          c.after !== undefined && isSource(c.path) && lstatSync(join(root, c.path)).mtimeMs > stat.mtimeMs,
-      )
-    )
-      return unknown("Coverage report predates a changed source or test file.");
-    const text = new TextDecoder("utf-8", { fatal: true }).decode(readFileSync(file)).trim();
-    // A Windows caller can use an 8.3 spelling for --repo and SF: while
-    // Git returns the long spelling. Verify only the caller-supplied root.
-    const roots = [root],
-      given = resolve(repo);
-    if (given !== root && realPath(given) === root) roots.push(given);
+    const report = readPatchReport("Coverage", root, repo, changes, file, revision);
+    if ("reason" in report) return unknown(report.reason);
+    const { roots, text } = report;
     const { data, format } = readCoverage(roots, text, new Set(sources.map((c) => c.path)));
     const files = sources.map((c) => intersect(root, base, c, data.get(c.path)));
     const covered = files.reduce((sum, f) => sum + f.covered, 0);

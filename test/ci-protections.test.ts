@@ -39,6 +39,73 @@ test("coverage changes explain the metric, scope and direction, including uncove
   );
 });
 
+test("c8 and nyc explain threshold losses, stronger controls and disabled enforcement", () => {
+  for (const path of [
+    ".c8rc",
+    "pkg/.c8rc.json",
+    ".nycrc",
+    "pkg/.nycrc.json",
+    "pkg/.nycrc.yml",
+    "pkg/.nycrc.yaml",
+    "nyc.config.js",
+    "pkg/nyc.config.cjs",
+    "pkg/nyc.config.mjs",
+    "package.json",
+    "pkg/package.json",
+  ]) {
+    const config = (lines: number, enabled = true) => {
+      const settings = {
+        "check-coverage": enabled,
+        lines,
+        "per-file": enabled,
+        exclude: enabled ? [] : ["src/billing.ts"],
+      };
+      if (path.endsWith("js"))
+        return (path.endsWith(".mjs") ? "export default " : "module.exports = ") + JSON.stringify(settings);
+      return JSON.stringify(
+        path.endsWith("package.json")
+          ? path.startsWith("pkg")
+            ? { nyc: settings }
+            : { c8: settings }
+          : settings,
+      );
+    };
+    const before = config(85),
+      after = config(60);
+    assert.match(describe(path, before, after), /lines 85%.*60%.*weaker/);
+    assert.match(describe(path, after, before), /60%.*85%.*stronger/);
+    const off = describe(path, before, config(85, false));
+    assert.match(off, /check-coverage.*disabled/);
+    assert.match(off, /per-file.*disabled/);
+    assert.match(off, /exclude added.*billing/);
+    const a = analyze({ [path]: before }, { [path]: after }, invoice, policy());
+    const edit = a.edits.find((e) => e.kind === "protected")!;
+    assert.match(a.reviews[editId(edit)]!.reason, /weaker/);
+  }
+  assert.match(describe(".nycrc.yml", "lines: 85\n", "lines: 70\n"), /85%.*70%/);
+  const invalid = checkEvidence([{ path: ".c8rc", before: '{"lines":85}', after: "{lines: dynamic()}" }]);
+  assert.equal(invalid.blocking, 1);
+  assert.equal(invalid.findings[0]!.review, undefined);
+  assert.equal(checkEvidence([{ path: ".c8rc.example", after: "sample" }]).blocking, 0);
+  const dynamic = checkEvidence([
+    {
+      path: "nyc.config.cjs",
+      before: "module.exports = {lines: 90}",
+      after: "module.exports = (()=>{ throw new Error('do not evaluate'); })()",
+    },
+  ]);
+  assert.equal(dynamic.findings.find((f) => f.kind === "protected")?.severity, "blocking");
+  assert.doesNotMatch(explain(dynamic), /weaker|stronger|do not evaluate/i);
+  for (const tool of ["c8", "nyc"]) {
+    const after = JSON.stringify({
+      name: "prices",
+      scripts: { test: "vitest run" },
+      [tool]: { lines: 75 },
+    });
+    assert.equal(checkEvidence([{ path: "package.json", after }]).blocking, 1);
+  }
+});
+
 test("dynamic thresholds never invent a limit or remove protection", () => {
   for (const value of ["required()", "60, ...dynamic", "60, lines:90", "60,[key]:90"]) {
     const report = checkEvidence([

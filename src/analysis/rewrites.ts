@@ -3,7 +3,7 @@ import { z } from "zod";
 import { digest, distinct, hash, id, type Tree } from "../core.js";
 import type { Binding } from "../records/contract.js";
 import { assertion } from "./assertions.js";
-import { editId, editReview, type Edit, type evidenceBatch } from "./evidence.js";
+import { editId, editReview, setupTests, type Edit, type evidenceBatch } from "./evidence.js";
 import { enabledRegistration } from "./execution.js";
 import { isSource, isTest, parseSource, syntaxKey, testName, testScope, visit } from "./syntax.js";
 import type { TestSupport } from "./test-support.js";
@@ -25,6 +25,7 @@ export type RewriteTarget = Location & {
   edits: string[];
   original?: Location;
   helpers?: Helper[];
+  setup?: Edit;
   uncertain?: true;
 };
 
@@ -113,6 +114,7 @@ export function rewriteTargets(
   const helpers = new Map<string, TestSupport>();
   const mixed = new Set<string>();
   const selected: Edit[] = [];
+  const setup = new Set<string>();
   for (const [path, { edits, support }] of batch) {
     if (support && (support.before.helpers.size || support.after.helpers.size)) {
       helpers.set(path, support);
@@ -124,7 +126,8 @@ export function rewriteTargets(
       for (const callers of [...support.prior.values(), ...support.callers.values()])
         for (const caller of callers) paths.add(caller.split(" > ")[0]!);
     }
-    for (const e of edits)
+    for (const e of edits) {
+      for (const scope of setupTests(e) ?? []) setup.add(path + " > " + scope);
       if (
         !e.advisory &&
         e.output !== "<file>" &&
@@ -132,8 +135,13 @@ export function rewriteTargets(
         editReview(e)?.classification !== "tightened"
       )
         selected.push(e);
+    }
   }
-  if (!selected.length || !changed.some((p) => isSource(p) && !isTest(p) && !helpers.has(p))) return [];
+  if (
+    (!selected.length && !setup.size) ||
+    !changed.some((p) => isSource(p) && !isTest(p) && !helpers.has(p))
+  )
+    return [];
   const left = registrations(before, paths),
     right = registrations(after, paths);
   const renamed = replacements(left, right);
@@ -177,6 +185,26 @@ export function rewriteTargets(
       const known = support.prior.get(e.output)?.has(prior.get(id) ?? id);
       include(id, e, helper, mixed.has(e.path) || !known);
     }
+  }
+  // Input changes, hook edits and control flow can invalidate an original
+  // test even if the matcher is byte-for-byte identical. Keep ordinary
+  // setup edits advisory. Bind any changed-intent approval to one scope
+  // and to both complete file versions, including file-level fixtures.
+  const eligible = (r?: Registration) =>
+    r?.unique && !r.scope.includes("<dynamic>") && !testName(r.call)?.table && enabledRegistration(r.call);
+  const versions = new Map<string, { before: string; after: string }>();
+  for (const test of setup) {
+    if (targets.has(test)) continue;
+    const current = right.get(test);
+    if (!current || !eligible(current) || !eligible(left.get(test))) continue;
+    const { path, scope } = current;
+    let pair = versions.get(path);
+    if (!pair) {
+      pair = { before: digest(before[path]), after: digest(after[path]) };
+      versions.set(path, pair);
+    }
+    const edit: Edit = { kind: "test-setup-changed", path, output: scope, ...pair, advisory: true };
+    targets.set(test, { test, path, scope, edits: [editId(edit)], setup: edit });
   }
   for (const t of targets.values()) t.edits.sort();
   return [...targets.values()];
@@ -248,7 +276,8 @@ export function assessRewrites(
   return targets.map((target) => {
     const matrix = target.uncertain ? undefined : rows.get(target.test);
     const outcome = classify(matrix);
-    const intentApproved = outcome === "changed-intent" && target.edits.every((e) => approved.has(e));
+    const intentApproved =
+      outcome === "changed-intent" && target.edits.length > 0 && target.edits.every((e) => approved.has(e));
     return {
       test: target.test,
       ...(target.original && { original: target.original.path + " > " + target.original.scope }),

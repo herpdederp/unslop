@@ -36,7 +36,7 @@ const stop = z.strictObject({
 const record = z.discriminatedUnion("event", [finding, verdict, stop]);
 type Observation = z.infer<typeof finding>;
 
-function ledger(file: string, root?: string) {
+export function logPath(file: string, root?: string) {
   const path = join(realPath(dirname(resolve(file))), basename(file));
   if (root) {
     const rel = relative(root, path);
@@ -59,6 +59,12 @@ function ledger(file: string, root?: string) {
   }
   const stat = lstatSync(path, { throwIfNoEntry: false });
   requireThat(!stat || (stat.isFile() && stat.nlink === 1), "unsafe-log");
+  return path;
+}
+
+function ledger(file: string, root?: string) {
+  const path = logPath(file, root);
+  const stat = lstatSync(path, { throwIfNoEntry: false });
   const text = stat ? readFileSync(path, "utf8") : "";
   requireThat(!text || text.endsWith("\n"), "incomplete-log");
   const seen = new Map<string, Observation>(),

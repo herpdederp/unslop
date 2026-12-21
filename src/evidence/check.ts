@@ -86,6 +86,8 @@ const blocking = {
   "disabled-test": "Remove the skip, focus, or conditional modifier and run the full affected suite.",
   "assertion-removed": "Restore the lost assertion or replace it with an equivalent check.",
   "assertion-swallowed": "Let the assertion fail the test. Rethrow the error or move cleanup into finally.",
+  "assertion-unreachable": "Restore a live execution path to the check and confirm it runs.",
+  "mock-on-changed-module": "Exercise the changed implementation directly. Mock its dependencies instead.",
   "matcher-widened": "Check the precise result again or justify the wider matcher.",
   "literal-assertion": "Assert on the result of the code under test instead of a literal.",
   "self-comparison": "Compare the result with an independently expected value.",

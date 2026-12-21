@@ -180,7 +180,7 @@ test("unverified, unrelated or weaker follow-ups leave a widened field blocking"
     lazy + verified.replace("toEqual", "toMatchObject"),
     lazy + "if (enabled) " + verified,
     lazy + "change(item);" + verified,
-    lazy + "const later = () => { " + verified + " };",
+    lazy + "const later = () => { " + verified + " }; register(later);",
     verified + lazy,
     lazy.replace("id: 5, ", "") + verified,
     lazy.replace("id: 5", "id: expect.any(Number)") + verified,
@@ -198,6 +198,19 @@ test("unverified, unrelated or weaker follow-ups leave a widened field blocking"
     comparePayload(lazy + verified, "expect(item).toEqual({ id: 5, tags: { sale: true } });" + verified)
       .blocking,
     1,
+  );
+});
+
+test("an unused follow-up blocks independently of the widened field it was meant to verify", () => {
+  const report = comparePayload(lazy + "const later = () => { " + verified + " };");
+  assert.equal(report.counts.assertions.loosened, 1);
+  assert.equal(report.blocking, 2);
+  assert.deepEqual(
+    report.findings
+      .filter((f) => f.severity === "blocking")
+      .map((f) => f.kind)
+      .sort(),
+    ["assertion-unreachable", "matcher-widened"],
   );
 });
 

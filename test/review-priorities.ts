@@ -75,8 +75,8 @@ export function reviewRepository(t: TestContext, landings: typeof history = hist
   return { repo: repo.path, base };
 }
 
-export function reviewHistory(t: TestContext) {
-  const { repo, base } = reviewRepository(t);
+export function reviewHistory(t: TestContext, landings: typeof history = history) {
+  const { repo, base } = reviewRepository(t, landings);
   const cli = fileURLToPath(new URL("../src/audit-cli.js", import.meta.url));
   return (...options: string[]) => {
     const args = [cli, "--repo", repo, "--after", base, "--review", "--json", ...options];

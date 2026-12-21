@@ -208,7 +208,13 @@ export function decide(s: State, ctx: Context, key: string) {
     manual.push(reason);
     ineligible.push(reason);
   }
-  const edits = routeEvidence(a.edits, c.spec, extra.declared);
+  // An ordinary setup change needs no declaration. If replay demonstrates
+  // changed intent, the owner can use the same signed, per-test approval
+  // path as for an assertion rewrite. No declaration grants no approval.
+  const setup = (a.rewrites ?? []).flatMap((t) => (t.setup ? [t.setup] : []));
+  const edits = routeEvidence([...a.edits, ...setup], c.spec, extra.declared).filter(
+    (e) => !e.advisory || e.bucket !== "undeclared",
+  );
   const solo: string[] = [],
     approved: Record<string, string> = {};
   const gate = a.classes.includes("gate");

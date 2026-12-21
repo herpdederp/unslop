@@ -739,12 +739,125 @@ test("missing, stale, malformed and partial reports cannot imply zero or complet
   assert.match(partial.files[1]!.reason!, /No line records/);
 });
 
+const mutant = (line: number, status = "Survived", name = "ArithmeticOperator") => ({
+  id: status + "-" + line,
+  mutatorName: name,
+  replacement: "PRIVATE REPLACEMENT",
+  location: { start: { line, column: 1 }, end: { line, column: 3 } },
+  status,
+});
+const mutations = (mutants: unknown[], path = "lib.ts", source?: string) =>
+  JSON.stringify({
+    files: { [path]: { source, mutants } },
+    testFiles: { "private.test.ts": { tests: [{ id: "0", name: "PRIVATE TEST" }] } },
+  });
+
+test("Stryker reports distinguish surviving mutations on covered changed lines from off-patch noise", (t) => {
+  const { repo, base, put, log, declarations } = fixture(t);
+  const text = "const prior = 1;\nconst price=175;\nconst fee=5;\n";
+  put("lib.ts", text);
+  writeFileSync(declarations, "SF:lib.ts\nDA:2,1\nDA:3,1\nend_of_record\n");
+  writeFileSync(log, mutations([mutant(1), mutant(2), mutant(3, "Killed")], join(repo, "lib.ts"), text));
+  const args = ["--repo", repo, "--base", base, "--coverage", declarations, "--mutation", log];
+  const { data, message } = cli(args, 0, true);
+  assert.equal(data.patchCoverage.percent, 100);
+  assert.equal(data.patchMutation.percent, 50);
+  assert.equal(data.patchMutation.status, "measured");
+  assert.equal(data.patchMutation.counts.survived, 1);
+  assert.equal(data.patchMutation.counts.killed, 1);
+  assert.deepEqual(data.patchMutation.files[0].survivingLines, [2]);
+  assert.equal(data.blocking, 0);
+  assert.match(message, /lib\.ts.*surviving mutations on lines 2/);
+  assert.doesNotMatch(JSON.stringify(data) + message, /PRIVATE/);
+  assert.equal(cli([...args, "--json"], 0).message, "");
+  assert.ok(!("patchMutation" in scan({ repo, base }).report));
+  assert.match(
+    cli(["--repo", repo, "--base", base, "--mutation-revision", base], 2).message,
+    /revision-needs-mutation/,
+  );
+});
+
+test("Stryker uses the worker denominator, excludes ignored or invalid cases and refuses partial scores", (t) => {
+  const { repo, base, put, log } = fixture(t);
+  put("lib.ts", "const prior = 2;\n");
+  const statuses = [
+    "Killed",
+    "Survived",
+    "NoCoverage",
+    "Timeout",
+    "Ignored",
+    "CompileError",
+    "RuntimeError",
+  ];
+  const items = statuses.map((s) => mutant(1, s, s + "Operator"));
+  const read = () => scan({ repo, base, mutation: log }).report.patchMutation!;
+  writeFileSync(log, mutations(items));
+  const normal = read();
+  assert.equal(normal.denominator, 4);
+  assert.equal(normal.percent, 25);
+  assert.deepEqual(normal.counts, {
+    killed: 1,
+    survived: 1,
+    uncovered: 1,
+    timedOut: 1,
+    ignored: 1,
+    invalid: 2,
+    pending: 0,
+  });
+  writeFileSync(log, mutations([...items, mutant(1, "Pending")]));
+  assert.equal(read().percent, null);
+  put("other.ts", "export const tax=2;");
+  writeFileSync(log, mutations(items));
+  const partial = read();
+  assert.equal(partial.status, "partial");
+  assert.equal(partial.percent, null);
+  assert.equal(scan({ repo, base, mutation: log, file: ["lib.ts"] }).report.patchMutation?.percent, 25);
+});
+
+test("missing, duplicate, stale, unmeasured and unsafe mutation reports cannot claim a score", (t) => {
+  const { repo, base, put, log } = fixture(t);
+  put("lib.ts", "const prior = 1;\nconst price=50;\n");
+  const read = () => scan({ repo, base, mutation: log }).report.patchMutation!;
+  assert.equal(read().status, "unknown");
+  const crossing = mutant(1);
+  crossing.location.end = { line: 2, column: 1 };
+  for (const invalid of [
+    "{",
+    "{}",
+    mutations([]),
+    mutations([crossing]),
+    mutations([mutant(42)]),
+    mutations([mutant(2, "Ignored")]),
+    mutations([mutant(2, "nonsense")]),
+    mutations([mutant(2), mutant(2)]),
+    mutations([mutant(2)], "../lib.ts"),
+    mutations([mutant(2)], "other/lib.ts"),
+    mutations([mutant(2)], "lib.ts", "private stale text"),
+  ]) {
+    writeFileSync(log, invalid);
+    const result = read();
+    assert.equal(result.status, "unknown", invalid);
+    assert.equal(result.percent, null);
+  }
+  crossing.location.end.column = 2;
+  writeFileSync(log, mutations([crossing]));
+  assert.deepEqual(read().files[0]!.survivingLines, [2]);
+  utimesSync(log, 1, 1);
+  assert.match(read().reason!, /predates/);
+});
+
 test("pinned coverage requires the current revision and unchanged sources including tests", (t) => {
   const { repo, base, put, log } = fixture(t);
   put("lib.ts", "const prior = 2;\n");
   git(repo, ["add", "--all"]);
   git(repo, ["-c", "user.email=test@example.invalid", "-c", "user.name=Test", "commit", "-qm", "change"]);
   const head = git(repo, ["rev-parse", "HEAD"]).toString().trim();
+  const mutation = join(log + "-mutants.json");
+  writeFileSync(mutation, mutations([mutant(1)]));
+  const pinned = (revision: string) =>
+    scan({ repo, base, mutation, mutationRevision: revision }).report.patchMutation!;
+  assert.equal(pinned(head).percent, 0);
+  assert.match(pinned(base).reason!, /revision/);
   writeFileSync(log, "SF:lib.ts\nDA:1,1\nend_of_record");
   const args = ["--repo", repo, "--base", base, "--coverage", log, "--coverage-revision"];
   assert.equal(cli([...args, head], 0).data.patchCoverage.percent, 100);

@@ -38,6 +38,23 @@ The optional `--coverage-revision` takes the full commit SHA recorded by your te
 
 Use repository-relative filenames or absolute paths inside this checkout. Cobertura source roots must resolve unambiguously. Report paths are interpreted relative to the invocation directory. Keep reports ignored by Git or outside the repository. Reports over 64 MiB, invalid reports and stale reports give `unknown`. When only some files have usable line data, the result is `partial`. Both states have a null percentage. An uninstrumented line has no measured hit count. This advisory comparison never changes exit status, grants independent evidence or runs the target.
 
+## Mutation testing on changed lines
+
+Use a fresh Stryker JSON report to see where a line ran but a small change to its behavior still passed the tests. The two inputs are independent.
+
+```sh
+unslop evidence --repo . --base origin/main \
+  --coverage coverage/lcov.info --mutation reports/mutation/mutation.json
+unslop evidence --repo . --base origin/main \
+  --mutation reports/mutation/mutation.json --mutation-revision "$(git rev-parse HEAD)" --json
+```
+
+`patchMutation.files[].survivingLines` identifies changed lines to inspect. A multiline mutation counts once, at its first overlap with an added line. The report also lists killed, surviving, timed-out, uncovered, invalid, ignored and pending counts. The percentage uses the worker's formula. Divide kills by the total of kills, survivors, timeouts and uncovered mutants. A timeout contributes no kill.
+
+An unavailable, stale or malformed report, missing files, pending work on the patch or a lack of eligible mutations can leave the overall percentage null. Check `status` and the file reasons. Off-patch mutants and test files contribute nothing. When present, embedded source must match the current file after normalizing line endings. Use the optional full SHA for a committed run. The same revision, freshness, file size and path restrictions apply as for coverage.
+
+This local command reads reports without running Stryker. Its measurements are advisory. They leave finding IDs, exit status and the hosted worker's signed evidence unchanged.
+
 ## Shared profiles
 
 Keep a JSON profile in a trusted location outside the repository. Both `evidence` and [`audit`](audit.md) accept the same file. For example, save this as `/private/project.json`.
@@ -108,7 +125,9 @@ Stdout contains one JSON object with `base`, `files`, `counts`, the undeclared `
 
 The standalone rules include Oxlint disable comments, Oxlint configuration, `pnpm-workspace.yaml` and named Vitest configurations such as `vitest.unit.config.ts`.
 
-**Informational findings** cover changed expectations and snapshots, new mocks, casts, non-null assertions and `any`, test renames and moves, recognizable test data writes, discarded errors, tests without recognized assertions, added package dependencies, new ES module exports and net growth over 100 lines in a file.
+**Informational findings** cover changed expectations and snapshots, ordinary mocks, casts, non-null assertions and `any`, test renames and moves, recognizable test data writes, discarded errors, tests without recognized assertions, added package dependencies, new ES module exports and net growth over 100 lines in a file.
+
+`mock-on-changed-module` blocks when a test mocks a changed export and checks a result from that export. The scanner follows direct relative imports, including aliases, a namespace or a default import. It distinguishes sibling exports and checks explicit properties in simple mock factories. A namespace spy qualifies when it explicitly replaces the implementation and the next statement calls that export for the check. Plain spies, unresolved factories and indirect dependencies stay informational.
 
 `silent-catch` includes empty catches, even with a comment, and inline rejection handlers such as `.catch(() => {})` and `.catch(() => undefined)`. Throwing, returning the caught error, calling a recognized reporter, setting a visible failure state or returning a recognized failure result such as `unavailable(...)` can account for the error. A report inside an uncalled nested function does not count. This is a syntax check. It cannot verify every runtime path or the behavior of a custom function.
 
@@ -165,6 +184,8 @@ The GitHub Actions check matches simple commands across all changed workflows be
 
 Literal Vitest coverage inclusions and exclusions, Jest coverage patterns, and lint ignores are compared as sets. For ESLint flat configuration and JSON overrides, the review names the affected file patterns and any rules added at `off` or `warn`. Check inherited settings and execution order before deciding what a pattern covers.
 
+The built-in protections include `.c8rc`, `.c8rc.json`, `.nycrc`, its JSON and YAML variants, and `nyc.config.js`, `nyc.config.cjs` and `nyc.config.mjs`. The `c8` and `nyc` sections of `package.json` are also protected. The explanation compares literal thresholds, include and exclude patterns, and settings such as `check-coverage` and `per-file`. A stronger setting still follows the protected-file review path. Dynamic settings remain protected without running the configuration.
+
 ### Imported checks and test data
 
 When a helper or table changes, Unslop checks for tests that import it directly through a relative path. A finding names the export, points at its definition and lists the consuming test scopes. An unchanged test stays out of the changed-file totals. Several callers of the same helper do not multiply its assertion count.
@@ -182,7 +203,13 @@ The comparison follows direct named and default imports, including aliases, and 
 
 For a named-file scan, select the changed helper or data module. The scanner reads potential consumers from the base Git tree and accounts for edits to them. Unrelated findings on those consumers stay outside the selected report. In hosted criterion mapping, a test using a changed helper or table no longer counts as independently authored evidence. An ordinary application import alone does not change authorship.
 
+When a loop skips cases with a leading `if (excluded.includes(row.id)) continue`, adding a value to `excluded` can reduce the checks without editing the loop. The scanner also recognizes early returns in `.forEach`, negative membership filters and a literal `Set` with `.has`. It matches known primitive values or a direct property of a literal row. Only a proven reduction blocks. Unknown row counts leave an informational notice. Duplicate exemptions and values absent from a known table do not reduce its count.
+
 ### Error handling and production returns
+
+`assertion-unreachable` flags an assertion after an unconditional exit, on a statically impossible path, or in a local function that is never referenced. The finding points to the control flow or declaration. The review identifies the assertion. An ordinary dynamic guard requires context. The inventory still counts the written assertion.
+
+The scanner follows a named promise handler when it can resolve a local function with a quiet exit. A surrounding catch can also suppress a failure inside a synchronous array callback. Deferred callbacks and unknown receivers do not establish that the outer handler caught the error.
 
 `assertion-swallowed` identifies a check whose failure can stop at an empty, logging or simple returning `catch`, a returning `finally`, or a direct rejection handler on a promise matcher. The reported line points to the handler. The review names the affected check's line. A rethrow or ordinary cleanup alone does not trigger it. Complex branches and arbitrary error handlers can require manual review.
 
@@ -302,6 +329,20 @@ The hook uses the existing event formats. For a custom harness, send `{"hook_eve
 - Copilot has no blocking reply after an edit. The findings reach its model as context added to the tool result. At a repeated stop the command exits with code 2, which Copilot shows as a warning. Copilot stops a hook after 30 seconds by default, so keep the finish hook's `timeoutSec`.
 
 The Codex and Copilot replies follow those agents' published hook references. The tests replay the documented events. Neither agent has run these hooks in a live session yet. Copilot's cloud agent is unsupported, since its sandbox holds no Unslop checkout.
+
+### Check completion claims
+
+Set `UNSLOP_CLAIMS_LOG` to a separate JSON Lines file outside the checkout. Subscribe the same hook to shell results as well as edits and stops. For example, add `Bash` to the `PostToolUse` matcher in the Claude Code or Codex example. Send `PostToolUseFailure` for failed shell commands if the client supports it. Supply a stable `session_id`, `sessionId` or `UNSLOP_SESSION` for both events.
+
+The hook looks for explicit positive statements about tests, builds, lint and type checking in the stop event's `last_assistant_message` or `lastAssistantMessage`. A matching check needs the same session, checkout, base and working-tree contents. A later failed or partial run supersedes earlier success. A missing run, an unknown exit code or a later change leaves the claim unverified. Project checks that the hook starts after receiving the statement cannot substantiate a prior claim.
+
+Use simple commands such as `npm test`, `npm run build`, `npm run lint` and `npx tsc --noEmit` from the repository root. A shell result must include a structured status such as `exit_code: 0` or `exitCode: 0`. Filtered commands, compound shell expressions and output text alone cannot establish a full pass. The hook trusts the client's metadata and the repository's script definitions. It cannot establish which tests an arbitrary package script runs.
+
+Warnings are advisory. Observation mode records the verdicts silently. The log stores check names, statuses and digests. It omits raw commands, file names, output, session IDs and final messages. No transcript is opened. Review aggregate counts with the following command.
+
+```sh
+unslop evidence claims --log "$UNSLOP_CLAIMS_LOG"
+```
 
 ### Measure interruptions before enforcing
 

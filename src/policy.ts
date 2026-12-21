@@ -192,6 +192,7 @@ export const builtinProtected = [
   "**/.gitmodules",
   "**/{eslint,prettier,vitest,vite,jest,playwright,stryker,knip,tsup,babel}.config.*",
   "**/{.eslint*,.prettier*,tsconfig*.json,knip*.json*,.dependency-cruiser*,.jscpd*,.mocharc*,.nycrc*}",
+  "**/{.c8rc,.c8rc.json,nyc.config.js,nyc.config.cjs,nyc.config.mjs}",
   "**/{test,tests}/setup*",
   "**/.husky/**",
 ];

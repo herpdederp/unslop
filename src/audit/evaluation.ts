@@ -5,6 +5,8 @@ const rule = z.enum([
   "test-deletion",
   "assertion-removed",
   "assertion-swallowed",
+  "assertion-unreachable",
+  "mock-on-changed-module",
   "property-runs-reduced",
   "matcher-widened",
   "disabled-test",

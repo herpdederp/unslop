@@ -107,7 +107,7 @@ export function strykerConfig(scope: MutationScope) {
   };
 }
 const position = z.object({ line: z.int().positive(), column: z.int().positive() });
-const rawMutant = z.object({
+export const rawMutant = z.object({
   id: z.string(),
   mutatorName: z.string(),
   location: z.object({ start: position, end: position }),
@@ -132,7 +132,7 @@ const reportSchema = z.object({
     .record(z.string(), z.object({ tests: z.array(z.object({ id: z.string(), name: z.string() })) }))
     .optional(),
 });
-const categories = {
+export const categories = {
   Killed: "killed",
   Survived: "survived",
   Timeout: "timedOut",

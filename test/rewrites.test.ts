@@ -76,9 +76,15 @@ function events(result: Cell) {
     },
   };
 }
-async function simulation(outcomes = byChange, after = updated, unstable = false, spec = doc) {
+async function simulation(
+  outcomes = byChange,
+  after = updated,
+  unstable = false,
+  spec = doc,
+  base = before,
+) {
   const state = enrolled(2);
-  const { ctx, b } = await candidate(state, before, after, spec);
+  const { ctx, b } = await candidate(state, base, after, spec);
   const plan: JobPlan = { ...ctx.execution.build.plan!, expires: Date.now() + 120000 };
   const calls = [0, 0, 0, 0];
   const guest: Guest = {
@@ -98,7 +104,7 @@ async function simulation(outcomes = byChange, after = updated, unstable = false
       return events(unstable && cell === 1 && calls[cell] === 2 ? "pass" : outcomes[cell]!);
     },
   };
-  const result = await supervise(plan, { before, after, ranges: [], map: state.policy.risk }, guest);
+  const result = await supervise(plan, { before: base, after, ranges: [], map: state.policy.risk }, guest);
   const suite = result.checks.find((c) => c.check === "suite")!;
   assert.equal(suite.status, "pass", JSON.stringify(suite.detail));
   assert.doesNotMatch(JSON.stringify(suite.detail) ?? "", /PRIVATE_FAILURE|TypeError/);
@@ -108,6 +114,65 @@ async function simulation(outcomes = byChange, after = updated, unstable = false
   );
   return { state, ctx, b, calls, decision: () => decide(state, ctx, key) };
 }
+
+const input = (n: number) =>
+  body("toBe(Math.min(n,100))")
+    .replace("price(175)", "price(n)")
+    .replace("\n", " const n=" + n + ";\n");
+const originalInput = { ...before, [path]: input(175) };
+const nextInput = { ...updated, [path]: input(50) };
+
+test("input-only rewrites preserve original checks and ordinary passing setup edits remain advisory", async () => {
+  const lost = await simulation(
+    ["pass", "assertion", "pass", "pass"],
+    nextInput,
+    false,
+    doc,
+    originalInput,
+  );
+  assert.deepEqual(lost.calls, [2, 2, 2, 2]);
+  const result = lost.decision();
+  assert.equal(result.behavior.rewrites[0]?.outcome, "lost-check");
+  assert.equal(result.behavior.mapping[0]?.unmeasured, true);
+  const safe = await simulation(["pass", "pass", "pass", "pass"], nextInput, false, doc, originalInput);
+  assert.equal(safe.decision().behavior.rewrites[0]?.outcome, "both-pass");
+  assert.ok(!safe.decision().edits.some((e) => e.kind === "test-setup-changed"));
+  for (const text of [
+    input(175) + " // formatting",
+    input(175).replace("test(", "test.skip("),
+    input(50).replace("test(", "test.skip("),
+  ]) {
+    const control = await simulation(byChange, { ...nextInput, [path]: text }, false, doc, originalInput);
+    assert.deepEqual(control.calls, [0, 0, 0, 0]);
+  }
+});
+
+test("each setup rewrite has its own approvable intent, never a shared blanket waiver", async () => {
+  const { decision, state, b, ctx } = await simulation(byChange, nextInput, false, doc, originalInput);
+  const target = ctx.analysis.rewrites[0]!;
+  assert.equal(target.setup?.output, "adds");
+  assert.ok(decision().waiting.includes("rewrite-intent/DOC-1"));
+  const declaration = { edit: target.edits[0]!, reason: "The criterion now checks the lower price band." };
+  ctx.extra.declared = [declaration];
+  assert.equal(decision().behavior.rewrites[0]?.intentApproved, false);
+  ctx.reviews = [approve(state, b, "21", evidencePurpose(declaration))];
+  assert.equal(decision().behavior.rewrites[0]?.intentApproved, true);
+  assert.equal(decision().behavior.mapping[0]?.independent, false);
+  const pair =
+    "import {expect,test,beforeEach} from 'vitest'; let n; beforeEach(()=>{n=175});\n" +
+    "test('adds',()=>expect(n).toBe(175));test('other',()=>expect(n).toBeDefined());";
+  const grouped = await replay(
+    { ...before, [path]: pair },
+    { ...updated, [path]: pair.replace("n=175", "n=50") },
+    () => events("pass"),
+  );
+  assert.deepEqual(
+    grouped.analysis.rewrites.map((t) => t.scope),
+    ["adds", "other"],
+  );
+  assert.equal(new Set(grouped.analysis.rewrites.flatMap((t) => t.edits)).size, 2);
+  assert.equal(grouped.assessments[1]?.outcome, "unverified");
+});
 
 // The same expectation can hide a removed price cap, or express changed intent.
 test("the protected worker checks both versions on both implementations and requires explicit changed intent", async () => {

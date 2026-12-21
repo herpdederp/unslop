@@ -10,6 +10,7 @@ export const protectedManifestFields = [
   "vitest",
   "knip",
   "nyc",
+  "c8",
   "packageManager",
   "overrides",
   "resolutions",

@@ -29,10 +29,13 @@ import {
 } from "./execution.js";
 import { HookSources, moveSyntax, unmatchedImport } from "./hook-setup.js";
 import { swallowedFailure } from "./failure-handling.js";
+import { unreachable } from "./reachability.js";
+import { changedMocks } from "./changed-mocks.js";
 import { testReturn } from "./test-branches.js";
 import {
   boundedSlice,
   checkedIteration,
+  exclusions,
   tableInput,
   filteredTable,
   literalTable,
@@ -81,6 +84,7 @@ export const editId = (edit: Edit) => digest(edit);
 // Keep the parser's normalized comparison key available to history without
 // including it in the serialized edit, declaration ID or approval records.
 const anchors = new WeakMap<Edit, string>();
+const mockSites = new WeakMap<Edit, ts.CallExpression>();
 export const editAnchor = (edit: Edit) => anchors.get(edit);
 const origins = new WeakMap<Edit, { path: string; scope: string }>();
 export const testOrigin = (edit: Edit) => origins.get(edit);
@@ -98,6 +102,10 @@ export const editReview = (edit: Edit) => reviews.get(edit);
 // edits with the same kind. Keep raw evidence and approval IDs intact.
 const notes = new WeakMap<Edit, string>();
 export const editNote = (edit: Edit) => notes.get(edit);
+// The standalone notice groups shared setup edits. The worker must still
+// check every affected registration by its exact name, never the display text.
+const setupScopes = new WeakMap<Edit, string[]>();
+export const setupTests = (edit: Edit) => setupScopes.get(edit);
 export function validateDeclarations(ids: string[], declarations: Declared[]) {
   const known = new Set(ids);
   requireThat(
@@ -128,15 +136,17 @@ export function routeEvidence(edits: Edit[], spec: Spec, declarations: Declared[
   });
 }
 type Fact = {
+  mock?: ts.CallExpression;
   key: string;
   value: string;
   line: number;
   check?: Assertion;
   detail?: Review;
-  swallowed?: boolean;
+  ineffective?: boolean;
   imported?: boolean;
   rows?: ts.ArrayLiteralExpression;
   filtered?: boolean;
+  exclusions?: boolean;
   sliced?: boolean;
   loop?: string;
   indirect?: boolean;
@@ -156,6 +166,15 @@ const lineOf = (n: ts.Node) => n.getSourceFile().getLineAndCharacterOfPosition(n
 
 function registrationRows(call: ts.CallExpression): Fact {
   const table = parameterTable(call);
+  const excluded = table && exclusions(tableInput(table.source));
+  if (excluded)
+    return {
+      key: excluded.key,
+      value: excluded.count === undefined ? "dynamic" : String(excluded.count),
+      line: lineOf(excluded.list),
+      exclusions: true,
+      indirect: true,
+    };
   return {
     key: table ? syntaxKey(table.source) : "single",
     value: !table ? "1" : table.rows === null ? "dynamic" : String(table.rows),
@@ -205,16 +224,24 @@ function rowEdit(path: string, output: string, was: Fact, next: Fact, callers?: 
     reviewed(
       {
         confidence: reduced ? "direct" : "contextual",
-        reason: next.filtered
-          ? "A filter now selects test inputs. The remaining row count depends on its predicate."
-          : next.sliced
-            ? "A slice now selects test inputs. Check the range of cases that still run."
-            : "Parameter rows changed from " +
+        reason: next.exclusions
+          ? next.value === "dynamic" || was.value === "dynamic"
+            ? "An exclusion list selects the checked cases. The remaining row count depends on the input."
+            : "After exclusions, the number of checked rows changed from " +
               was.value +
               " to " +
               next.value +
-              "." +
-              (was.rows && next.rows ? missingRows(was.rows, next.rows) : ""),
+              "."
+          : next.filtered
+            ? "A filter now selects test inputs. The remaining row count depends on its predicate."
+            : next.sliced
+              ? "A slice now selects test inputs. Check the range of cases that still run."
+              : "Parameter rows changed from " +
+                was.value +
+                " to " +
+                next.value +
+                "." +
+                (was.rows && next.rows ? missingRows(was.rows, next.rows) : ""),
         beforeLine: was.line,
         afterLine: next.line,
       },
@@ -274,6 +301,7 @@ function collect(
     const add = (kind: string, target: ts.Node = node, key?: string, annotation?: Fact["annotation"]) =>
       push(kind, testScope(node) || "<file>", {
         annotation,
+        mock: kind === "mock" && ts.isCallExpression(node) ? node : undefined,
         key: key ?? syntaxKey(target),
         value: target.getText(file),
         line: lineOf(target),
@@ -296,7 +324,16 @@ function collect(
       const filtered = filteredTable(source);
       const sliced = boundedSlice(source);
       const { loop } = each;
-      if (rows || filtered || sliced || (ts.isCallExpression(node) && ts.isIdentifier(source)))
+      const excluded = exclusions(source, each.iteration);
+      if (excluded)
+        push("loop-rows", testScope(each.owner), {
+          key: JSON.stringify([loop, excluded.key]),
+          value: excluded.count === undefined ? "dynamic" : String(excluded.count),
+          line: lineOf(excluded.list),
+          exclusions: true,
+          loop,
+        });
+      else if (rows || filtered || sliced || (ts.isCallExpression(node) && ts.isIdentifier(source)))
         push("loop-rows", testScope(each.owner), {
           key: JSON.stringify([loop, syntaxKey(rows ?? source)]),
           value: rows ? String(rows.elements.length) : "dynamic",
@@ -374,7 +411,25 @@ function collect(
           if (testOwner) verified.add(testOwner);
           const scope = testScope(testOwner ?? node) || external || "<file>";
           const key = syntaxKey(node);
-          const failure = swallowedFailure(node);
+          const dead = unreachable(node, testOwner);
+          const failure = !dead && swallowedFailure(node);
+          if (dead)
+            push("assertion-unreachable", scope, {
+              key,
+              value: node.getText(file),
+              line: lineOf(dead),
+              detail: {
+                confidence: "direct",
+                subject: check.subjectLabel,
+                reason:
+                  "The assertion on line " +
+                  lineOf(node) +
+                  (ts.isFunctionLike(dead)
+                    ? " is inside an unused local function."
+                    : " cannot run because of control flow on line " + lineOf(dead) + "."),
+                afterLine: lineOf(node),
+              },
+            });
           if (selfComparison(check))
             push("self-comparison", scope, {
               key,
@@ -418,7 +473,7 @@ function collect(
           }
           push("assertion", scope, {
             key,
-            swallowed: !!failure,
+            ineffective: !!failure || !!dead,
             imported: !!external,
             value: node.getText(file),
             line: lineOf(node),
@@ -793,8 +848,9 @@ function matchAssertions(
     shifted ||= moved;
     last = i;
     if (was.key === next.key) {
-      if (!was.swallowed && next.swallowed) tally.loosened++;
-      else tally[moved || changedSetup || was.swallowed !== next.swallowed ? "uncertain" : "preserved"]++;
+      if (!was.ineffective && next.ineffective) tally.loosened++;
+      else
+        tally[moved || changedSetup || was.ineffective !== next.ineffective ? "uncertain" : "preserved"]++;
       continue;
     }
     const trials = trialChange(check, next.check!);
@@ -898,6 +954,7 @@ function compare(
         ? before
         : (after ?? before);
       if (anchor) anchors.set(edit, anchor.key);
+      if (after?.mock) mockSites.set(edit, after.mock);
       if (
         tag === "runner" &&
         (!before || before.annotation === "timeout") &&
@@ -989,6 +1046,10 @@ function compare(
           : first.scope + " and " + (affected.length - 1) + " other scopes",
     };
     reviews.set(edit, { confidence: "contextual", reason: first.reason });
+    setupScopes.set(
+      edit,
+      affected.map((item) => item.scope),
+    );
     edits.push(edit);
   }
   return edits;
@@ -1398,6 +1459,7 @@ export function protectedPath(
 export function evidenceBatch(changes: Change[], map: Rules, lookup?: TestLookup) {
   const files = pairs(changes, !!map.standalone);
   const support = testSupport(files, lookup);
+  const changedMock = changedMocks(changes);
   const results = new Map(
     files.map((pair) => {
       const inputs = support.get(pair.path);
@@ -1406,6 +1468,31 @@ export function evidenceBatch(changes: Change[], map: Rules, lookup?: TestLookup
         affected: inputs?.affected,
         support: inputs,
       };
+      for (const edit of entry.edits) {
+        const site = mockSites.get(edit);
+        if (!site) continue;
+        // Audit results can outlive this scan. Release the syntax tree as
+        // soon as the mock has been compared with the changed product.
+        mockSites.delete(edit);
+        const use = changedMock?.(site);
+        if (!use) continue;
+        edit.kind = "mock-on-changed-module";
+        reviews.set(edit, {
+          confidence: "direct",
+          subject: use.name,
+          afterLine: use.line,
+          reason:
+            "The mock replaces " +
+            JSON.stringify(use.name) +
+            " in " +
+            JSON.stringify(use.path) +
+            ". Test " +
+            JSON.stringify(use.scope) +
+            " checks its result on line " +
+            use.line +
+            ".",
+        });
+      }
       return [pair.path, entry] as const;
     }),
   );
