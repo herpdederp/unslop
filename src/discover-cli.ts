@@ -11,6 +11,7 @@ import { html, summary } from "./discovery/report.js";
 
 const usage = `unslop discover [--repo DIR] [--head REV] [--scope PATH ...] [--engine NAME ...]
   [--execute] [--cases 40] [--max-functions 5000] [--seed 42] [--timeout-ms 500] [--no-examples]
+  [--mutations 12] [--cross-scope] [--full-modules]
   [--out NEW.json] [--html NEW.html] [--top 5] [--json] [--llm off]
 unslop discover --input REPORT [--read-notes FILE] [--html NEW.html] [--top 5] [--json]
 unslop discover --replay --input REPORT [--repo DIR] [--execute]
@@ -21,6 +22,9 @@ unslop discover --check-modules NEW.json --execute [--repo DIR] [--deps DIR] [--
   Only committed production JS/TS at HEAD by default. Repeat --scope for repo-relative files or directories.
   Static analysis runs by default. --execute runs generated examples on trusted local code.
   --no-examples skips reading literal examples from committed tests. No test modules are executed.
+  --mutations 0..128 extra cases per property target guided by coverage. Use 0 for measurement only.
+  --cross-scope resolves bounded local dependencies outside --scope without adding scan targets.
+  --full-modules enables fallback to complete local modules including trusted initialization code.
   The child limits resources. Use an isolated machine for untrusted repositories.
   --cases 4..256, --max-functions 1..10000, --timeout-ms 50..5000 per job.
   Results are review leads. Missed coverage is reported separately.
@@ -42,6 +46,9 @@ const options = {
   engine: many,
   execute: flag,
   "no-examples": flag,
+  "cross-scope": flag,
+  "full-modules": flag,
+  mutations: str,
   "check-modules": str,
   deps: str,
   scratch: str,
@@ -110,9 +117,17 @@ export function discoverMain(args: string[]) {
         !v.out &&
           !v.scope &&
           !v.engine &&
-          [v.head, v.seed, v.cases, v["max-functions"], v["timeout-ms"], v["no-examples"]].every(
-            (x) => x === undefined,
-          ) &&
+          [
+            v.head,
+            v.seed,
+            v.cases,
+            v["max-functions"],
+            v["timeout-ms"],
+            v["no-examples"],
+            v["full-modules"],
+            v["cross-scope"],
+            v.mutations,
+          ].every((x) => x === undefined) &&
           (v.replay || v["check-modules"] || (!v.repo && !v.execute)),
         "saved-report-options",
       );
@@ -130,6 +145,9 @@ export function discoverMain(args: string[]) {
       engines: v.engine?.map((e) => engine.parse(e)) ?? [...engines],
       execute: v.execute ?? false,
       examples: !v["no-examples"],
+      fullModules: !!v["full-modules"],
+      crossScope: !!v["cross-scope"],
+      mutations: Number(v.mutations ?? 12),
       cases: Number(v.cases ?? 40),
       seed: Number(v.seed ?? 42),
       maxFunctions: Number(v["max-functions"] ?? 5000),

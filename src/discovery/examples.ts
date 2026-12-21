@@ -1,12 +1,19 @@
 import ts from "typescript";
 import { canonical, type Tree } from "../core.js";
 import { parseSource, resolveFrom, visit } from "../analysis/syntax.js";
-import { accepts } from "./domains.js";
-import type { Data, Loc, Receipt } from "./model.js";
+import { allows } from "./domains.js";
+import type { Data, Loc } from "./model.js";
+import type { Resolve } from "./workspace.js";
 import type { Target } from "./plans.js";
 import { location, numberValue, unwrap } from "./syntax.js";
 
-export type Example = { row: Data[]; loc: Loc; expected?: Data; conflict?: boolean };
+export type Example = {
+  row: Data[];
+  loc: Loc;
+  expected?: Data;
+  conflict?: boolean;
+  origin?: "test" | "fixture" | "call" | "default" | "documentation" | "schema";
+};
 function binding(id: ts.Identifier): ts.Expression | undefined {
   for (let n: ts.Node | undefined = id.parent; n; n = n.parent) {
     if (ts.isFunctionLike(n) && n.parameters.some((p) => p.name.getText() === id.text)) return;
@@ -22,12 +29,23 @@ function binding(id: ts.Identifier): ts.Expression | undefined {
   }
   return undefined;
 }
-function literal(n: ts.Expression, depth = 0, budget = { left: 220 }): Data | undefined {
+type Budget = { left: number; objects: Set<ts.Node> };
+export function literal(
+  n: ts.Expression,
+  depth = 0,
+  budget: Budget = { left: 220, objects: new Set() },
+): Data | undefined {
   if (--budget.left < 0 || depth > 8 || n.end - n.pos > 3000) return;
   const x = unwrap(n);
   if (ts.isIdentifier(x)) {
     const init = binding(x);
     return init ? literal(init, depth + 1, budget) : undefined;
+  }
+  // JSON cannot encode shared identity. Refuse a second use of the same
+  // literal node, while allowing separate literals with identical contents.
+  if (ts.isArrayLiteralExpression(x) || ts.isObjectLiteralExpression(x)) {
+    if (budget.objects.has(x)) return;
+    budget.objects.add(x);
   }
   if (ts.isStringLiteralLike(x)) return x.text.length <= 256 ? x.text : undefined;
   if (x.kind === ts.SyntaxKind.TrueKeyword) return true;
@@ -48,10 +66,10 @@ function literal(n: ts.Expression, depth = 0, budget = { left: 220 }): Data | un
         for (const [k, v] of Object.entries(src)) values.set(k, v);
         continue;
       }
-      if (!ts.isPropertyAssignment(p) || !(ts.isIdentifier(p.name) || ts.isStringLiteralLike(p.name)))
-        return;
+      if (!ts.isPropertyAssignment(p) && !ts.isShorthandPropertyAssignment(p)) return;
+      if (!(ts.isIdentifier(p.name) || ts.isStringLiteralLike(p.name))) return;
       const key = p.name.text;
-      const v = literal(p.initializer, depth + 1, budget);
+      const v = literal(ts.isPropertyAssignment(p) ? p.initializer : p.name, depth + 1, budget);
       if (v === undefined || ["__proto__", "constructor", "prototype"].includes(key)) return;
       values.set(key, v);
     }
@@ -144,12 +162,7 @@ function independentExpectations(file: ts.SourceFile, imports: Map<string, Input
   return expected;
 }
 function admissible(target: InputTarget, row: Data[]) {
-  if (!target.domain) return true;
-  const params = target.domain.params;
-  return (
-    row.length <= params.length &&
-    params.every((p, i) => (i < row.length ? accepts(p.shape, row[i]) : p.optional))
-  );
+  return !target.domain || allows(target.domain, row);
 }
 function directTest(node: ts.CallExpression) {
   let found = false;
@@ -165,7 +178,33 @@ function directTest(node: ts.CallExpression) {
 // Use literal arguments, never evaluate a test module. These are examples,
 // not a claim that the suite passes. A peer expectation can raise priority
 // only if its own extracted implementation produces that value twice.
-export function collectInputs(tree: Tree, tests: Tree, targets: InputTarget[], limit: number) {
+function fixtureValue(path: string, text: string, name: string) {
+  const data = path.endsWith(".json");
+  const source = parseSource(data ? "fixture.ts" : path, data ? "export default (" + text + ")" : text);
+  for (const s of source.statements) {
+    if (ts.isExportAssignment(s) && name === "default") return literal(s.expression);
+    if (
+      ts.isVariableStatement(s) &&
+      s.declarationList.flags & ts.NodeFlags.Const &&
+      s.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)
+    )
+      for (const d of s.declarationList.declarations)
+        if (ts.isIdentifier(d.name) && d.name.text === name && d.initializer) return literal(d.initializer);
+  }
+  return;
+}
+export type InputContext = {
+  resolve: Resolve;
+  fixtures: Tree;
+  exported?: (path: string, name: string) => InputTarget | undefined;
+};
+export function collectInputs(
+  tree: Tree,
+  tests: Tree,
+  targets: InputTarget[],
+  limit: number,
+  context?: InputContext,
+) {
   const byFile = Map.groupBy(
     targets.filter((t) => t.public),
     (t) => t.loc.path,
@@ -173,7 +212,9 @@ export function collectInputs(tree: Tree, tests: Tree, targets: InputTarget[], l
   for (const [path, text] of Object.entries(tests)) {
     const file = parseSource(path, text);
     const imports = new Map<string, InputTarget>();
-    let mocked = false;
+    const fixtures = new Map<string, Data>();
+    // Environment directives are setup even when the file has no hooks.
+    let mocked = /@(?:vitest|jest)-environment\b/.test(text);
     for (const node of file.statements) {
       if (
         !ts.isImportDeclaration(node) ||
@@ -182,17 +223,31 @@ export function collectInputs(tree: Tree, tests: Tree, targets: InputTarget[], l
       )
         continue;
       const names = node.importClause?.namedBindings;
-      if (!names || !ts.isNamedImports(names)) continue;
       const spec = node.moduleSpecifier.text;
-      const resolved = spec.startsWith("@/")
-        ? resolveFrom(tree, "index.ts", "./src/" + spec.slice(2))
-        : resolveFrom(tree, path, spec);
+      const resolved = context
+        ? context.resolve(path, spec)
+        : spec.startsWith("@/")
+          ? resolveFrom(tree, "index.ts", "./src/" + spec.slice(2))
+          : resolveFrom(tree, path, spec);
       const candidates = resolved && byFile.get(resolved);
-      if (!candidates) continue;
-      for (const symbol of names.elements) {
-        if (symbol.isTypeOnly) continue;
-        const target = candidates.find((t) => t.loc.name === (symbol.propertyName ?? symbol.name).text);
-        if (target) imports.set(symbol.name.text, target);
+      const fixture = context && resolveFrom(context.fixtures, path, spec);
+      if (!candidates && !fixture && !(resolved && context?.exported)) continue;
+      const aliases =
+        names && ts.isNamedImports(names)
+          ? names.elements
+              .filter((s) => !s.isTypeOnly)
+              .map((s) => [s.name.text, (s.propertyName ?? s.name).text] as const)
+          : [];
+      if (node.importClause?.name) aliases.push([node.importClause.name.text, "default"]);
+      for (const [local, name] of aliases) {
+        const target =
+          (candidates && candidates.find((t) => t.loc.name === name)) ||
+          (resolved && context?.exported?.(resolved, name));
+        if (target) imports.set(local, target);
+        if (fixture && context) {
+          const val = fixtureValue(fixture, context.fixtures[fixture]!, name);
+          if (val !== undefined) fixtures.set(local, val);
+        }
       }
     }
     if (!imports.size) continue;
@@ -213,8 +268,10 @@ export function collectInputs(tree: Tree, tests: Tree, targets: InputTarget[], l
           ts.isBindingElement(n)) &&
         n.name &&
         ts.isIdentifier(n.name)
-      )
+      ) {
         imports.delete(n.name.text);
+        fixtures.delete(n.name.text);
+      }
     });
     if (!imports.size) continue;
     const expectations = mocked ? undefined : independentExpectations(file, imports);
@@ -222,18 +279,30 @@ export function collectInputs(tree: Tree, tests: Tree, targets: InputTarget[], l
       if (
         !ts.isCallExpression(n) ||
         !ts.isIdentifier(n.expression) ||
-        n.arguments.length > 6 ||
+        n.arguments.length > 8 ||
         n.end - n.pos > 4096
       )
         return;
       const target = imports.get(n.expression.text);
       if (!target || target.examples.size >= limit || !directTest(n)) return;
-      const args = n.arguments.map((a) => literal(a));
+      let fromFixture = false;
+      const objects = new Set<ts.Node>();
+      const imported = new Set<Data>();
+      const args = n.arguments.map((a) => {
+        if (ts.isIdentifier(a) && fixtures.has(a.text)) {
+          fromFixture = true;
+          const value = fixtures.get(a.text)!;
+          if (value && typeof value === "object" && imported.has(value)) return;
+          imported.add(value);
+          return value;
+        }
+        return literal(a, 0, { left: 220, objects });
+      });
       if (!args.every((x) => x !== undefined) || !admissible(target, args)) return;
-      const key = canonical(args),
+      const key = JSON.stringify(args),
         prior = target.examples.get(key);
       if (key.length > 8192) return;
-      const expected = expectations?.get(n);
+      const expected = fromFixture ? undefined : expectations?.get(n);
       if (prior) {
         if (expected === undefined) return;
         if (prior.expected !== undefined && canonical(expected) !== canonical(prior.expected)) {
@@ -242,30 +311,26 @@ export function collectInputs(tree: Tree, tests: Tree, targets: InputTarget[], l
         }
         if (!prior.conflict && prior.expected === undefined)
           Object.assign(prior, { expected, loc: location(n, target.loc.name) });
-      } else target.examples.set(key, { row: args, loc: location(n, target.loc.name), expected });
+      } else
+        target.examples.set(key, {
+          row: args,
+          loc: location(n, target.loc.name),
+          expected,
+          origin: fromFixture ? "fixture" : "test",
+        });
     });
   }
 }
 
-export function collectExamples(
-  tree: Tree,
-  tests: Tree,
-  targets: Target[],
-  info: NonNullable<Receipt["scope"]["examples"]>,
-  limit: number,
-) {
-  collectInputs(tree, tests, targets, limit);
-  for (const target of targets) {
-    info.inputs += target.examples.size;
-    info.assertions += [...target.examples.values()].filter((x) => x.expected !== undefined).length;
-    const seeds = [...target.examples.values()]
-      .sort((a, b) => Number(b.expected !== undefined) - Number(a.expected !== undefined))
-      .slice(0, Math.floor(limit / 2));
-    const rows = new Map<string, Data[]>();
-    for (const row of [...seeds.map((s) => s.row), ...target.rows]) {
-      if (rows.size >= limit) break;
-      rows.set(canonical(row), row);
-    }
-    target.rows = [...rows.values()];
+export function seedRows(target: Target, limit: number) {
+  const seeds = [...target.examples.values()]
+    .sort((a, b) => Number(b.expected !== undefined) - Number(a.expected !== undefined))
+    .slice(0, target.domain.literalOnly ? limit : Math.floor(limit / 2));
+  const rows = new Map<string, Data[]>();
+  for (const s of seeds) rows.set(JSON.stringify(s.row), s.row);
+  for (const row of target.rows) {
+    if (rows.size >= limit) break;
+    rows.set(JSON.stringify(row), row);
   }
+  target.rows = [...rows.values()];
 }

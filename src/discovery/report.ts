@@ -7,6 +7,72 @@ const clean = (s: string) =>
 const where = (p: Loc) => p.path + ":" + p.line + " · " + p.name;
 const format = (n: number) => n.toLocaleString("en-US");
 const primary = (finding: Finding) => finding.priority >= 80;
+function coverageSummary(r: Receipt) {
+  const c = r.runtime.coverage;
+  if (!c) return [];
+  const modes = Object.entries(c.modes)
+    .map(([key, n]) => format(n) + " " + key)
+    .join(" · ");
+  const blockers = Object.entries(c.blockers)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 6)
+    .map(([reason, n]) => format(n) + " " + reason);
+  const rows = [
+    format(r.runtime.eligible) +
+      " eligible · " +
+      format(r.runtime.selected) +
+      " selected" +
+      (modes ? " · " + modes : ""),
+    ...(blockers.length ? ["Overlapping input and dependency diagnostics · " + blockers.join(" · ")] : []),
+  ];
+  if (!r.settings.execute) return rows;
+  const ratio = (x: number, y: number) =>
+    format(x) + " / " + format(y) + (y ? " (" + ((100 * x) / y).toFixed(1) + "%)" : "");
+  return [
+    ...rows,
+    format(c.attempted) +
+      " attempted · " +
+      format(c.executed) +
+      " repeatable · " +
+      format(c.supported) +
+      " inspectable · " +
+      format(c.completed) +
+      " with an ordinary return",
+    ratio(c.lines.hit, c.lines.total) +
+      " statement lines · " +
+      ratio(c.branches.hit, c.branches.total) +
+      " branch outcomes in named functions · " +
+      format(c.traceMisses) +
+      " unavailable traces",
+    format(c.guided.tried) +
+      " mutations tried · " +
+      format(c.guided.retained) +
+      " retained · " +
+      format(c.lines.gained) +
+      " additional lines · " +
+      format(c.branches.gained) +
+      " additional outcomes",
+    ...(r.runtime.repeated
+      ? [
+          (
+            (r.findings.filter((f) => f.evidence === "repeated").length * 1000) /
+            r.runtime.repeated
+          ).toFixed(2) + " repeated leads per 1,000 repeated scenarios",
+        ]
+      : []),
+  ];
+}
+function coverageTable(r: Receipt) {
+  const c = r.runtime.coverage;
+  if (!c) return "";
+  return `<h2>Execution coverage</h2>${coverageSummary(r)
+    .map((line) => "<p>" + escape(line) + "</p>")
+    .join("")}
+ <p>Line and branch totals cover instrumentable sites in top-level named functions, including unselected ones. Only direct target calls count. A throw can be repeatable without producing a normal return.</p>
+ <details><summary>Individual targets · ${format(c.targets.length)}</summary><div class="scroll"><table><thead><tr><th>Function</th><th>Mode</th><th>Inputs</th><th>Outcome</th><th>Lines</th><th>Branches</th><th>Mutations</th></tr></thead><tbody>
+ ${c.targets.map((x) => "<tr><td>" + escape(where(x.subject)) + "</td><td>" + x.mode + "</td><td>" + x.inputs + "</td><td>" + (x.completed ? "returned" : x.supported ? "throw / non-finite" : x.executed ? "unsupported" : x.attempted ? "incomplete" : "not attempted") + "</td><td>" + (x.measured ? x.hitLines.length + "/" + x.lines : "—") + "</td><td>" + (x.measured ? x.hitBranches.length + "/" + x.branches : "—") + "</td><td>" + x.guided + "</td></tr>").join("")}
+ </tbody></table></div></details>`;
+}
 function headline(f: Finding) {
   const witness = f.witness;
   if (!witness || typeof witness !== "object" || Array.isArray(witness)) return "";
@@ -44,6 +110,7 @@ export function summary(r: Receipt, top: number, notes?: Notes) {
       format(t.repeated) + " scenarios repeated",
       "0 model calls during discovery",
     ].join(" / "),
+    ...coverageSummary(r),
     ...r.stats.map(
       (x) =>
         x.engine.padEnd(14) +
@@ -121,9 +188,11 @@ export function html(r: Receipt, notes?: Notes, checks?: ReturnType<typeof verif
         ? "<details><summary>Full modules · " +
           (verified.verdict === "inconclusive"
             ? "inconclusive"
-            : verified.test.kind === "pair"
-              ? "disagreement reproduced twice"
-              : "missing context reproduced twice") +
+            : verified.test.kind === "expectation"
+              ? "literal expectation disagreement reproduced twice"
+              : verified.test.kind === "pair"
+                ? "disagreement reproduced twice"
+                : "missing context reproduced twice") +
           "</summary><p>Two control assertions must pass. Only the proposed common rule may fail. The generated test records what was checked.</p><pre>" +
           json(verified.observation) +
           "</pre><pre>" +
@@ -170,7 +239,8 @@ export function html(r: Receipt, notes?: Notes, checks?: ReturnType<typeof verif
  <div class="scroll"><table><thead><tr><th>Engine</th><th>Status</th><th>Subjects</th><th>Checks</th><th>Skipped</th><th>Leads</th></tr></thead><tbody>
  ${r.stats.map((x) => `<tr><td>${x.engine}</td><td>${x.status}</td><td>${format(x.subjects)}</td><td>${format(x.checks)}</td><td>${format(x.skipped)}</td><td><b>${format(x.findings)}</b></td></tr>`).join("")}
  </tbody></table></div>
- <details><summary>Coverage and settings · ${s.omitted.length} omitted · ${s.parseErrors.length} parse errors · ${t.incomplete.length} incomplete jobs</summary><pre>${json({ settings: c, environment: r.environment, scope: s, runtime: t, fingerprint: r.fingerprint, modelNotes: notes?.fingerprint })}</pre></details>
+ ${coverageTable(r)}
+ <details><summary>Coverage and settings · ${s.omitted.length} omitted · ${s.parseErrors.length} parse errors · ${t.incomplete.length} incomplete jobs</summary><pre>${json({ settings: c, environment: r.environment, scope: s, runtime: { ...t, coverage: t.coverage ? { ...t.coverage, targets: undefined } : undefined }, fingerprint: r.fingerprint, modelNotes: notes?.fingerprint })}</pre></details>
  <h2>Evidence</h2><p>Each lead depends on an assumption. Repeated examples come from extracted functions. Verify the intended behavior in the full application.</p>
  ${notes ? choice("annotations", "Annotated " + notes.notes.length) : ""}${count ? choice("primary", "Prioritized " + count) : ""}${choice("all", "All " + r.findings.length)}${active.map((x) => choice(x.engine, x.engine + " " + x.findings)).join("")}
  ${notes ? '<input type="checkbox" id="hide"><label for="hide">Hide LLM notes</label>' : ""}

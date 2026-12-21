@@ -3,7 +3,6 @@ import ts from "typescript";
 import { digest, sha256 } from "../core.js";
 import { seal } from "../review/behavior.js";
 import { experiments } from "./experiments.js";
-import { collectExamples } from "./examples.js";
 import { forwarding } from "./forward.js";
 import { readReceipt, recorder, settings, type Settings } from "./model.js";
 import { patterns } from "./patterns.js";
@@ -24,6 +23,12 @@ function implementation() {
     "plans",
     "experiments",
     "examples",
+    "workspace",
+    "probes",
+    "seeds",
+    "modules",
+    "guidance",
+    "coverage",
     "model",
     "../core",
     "../analysis/syntax",
@@ -34,15 +39,16 @@ function implementation() {
 }
 export function discover(dir: string, ref: string, options: Omit<Settings, "head">) {
   const dynamic = options.engines.some((e) => e !== "invariant" && e !== "flow");
-  const { tree, tests, head, info } = snapshot(
+  const { tree, tests, head, info, index } = snapshot(
     dir,
     ref,
     options.scope,
     options.examples && (dynamic || options.engines.includes("flow")),
+    options.crossScope,
   );
   const config = settings.parse({ ...options, head });
   const r = recorder(config);
-  const p = program(tree);
+  const p = program(tree, index);
   info.parseErrors = p.errors;
   const named = functions(p.files, p.checker);
   r.runtime.functions = named.length;
@@ -51,10 +57,9 @@ export function discover(dir: string, ref: string, options: Omit<Settings, "head
     forwarding(named, p.checker, r);
   }
   if (dynamic) {
-    const targets = select(p, named, r);
-    if (info.examples) collectExamples(tree, tests, targets, info.examples, config.cases);
+    const targets = select(p, named, r, { tree, tests, fixtures: index.fixtures, info: info.examples });
     const work = plans(targets, r);
-    if (config.execute) experiments(work, r);
+    experiments(work, r, targets);
   }
   return readReceipt(
     seal({

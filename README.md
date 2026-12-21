@@ -13,6 +13,8 @@ npm run build
 node dist/src/cli.js discover --repo /path/to/project --scope src --execute --llm off --out discovery.json --html discovery.html
 ~~~
 
+The report separates selected functions, repeatable calls, ordinary returns, lines and branch outcomes. Discovery tries up to 12 extra coverage-guided property cases per target. Use `--mutations 0` to measure the initial cases alone. For trusted code, `--cross-scope` follows local imports beyond the requested scope and `--full-modules` allows complete local modules to run their initialization when extraction fails.
+
 Each lead includes the observed behavior and the assumption to check. Optional `--llm assist` or `--llm follow-up` writes separate notes against saved findings.
 
 ## Verify behavior and measure review value

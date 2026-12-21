@@ -1,11 +1,15 @@
 import { canonical, digest } from "../core.js";
-import { domain, samples, signature, type Domain, type Shape } from "./domains.js";
+import ts from "typescript";
+import { domain, samples, signature, type Domain, type Shape, type Problem } from "./domains.js";
 import { slicer, type Slice } from "./slice.js";
 import type { Named } from "./syntax.js";
-import { compareKey, type Data, type Loc, type Recorder } from "./model.js";
+import { compareKey, emptyCoverage, type Data, type Loc, type Recorder } from "./model.js";
 import type { Program } from "./snapshot.js";
 import type { Scenario } from "./execute.js";
-import type { Example } from "./examples.js";
+import { seedRows, type Example } from "./examples.js";
+import { collectSeeds, type SeedSources } from "./seeds.js";
+import { moduleBuilder } from "./modules.js";
+import { probe } from "./probes.js";
 
 export type Target = {
   loc: Loc;
@@ -70,43 +74,156 @@ function groupKey(name: string, d: Domain) {
   const root = name.replace(/(?:Legacy|Reference|Baseline|Optimized|Fast|Slow|V\d+|_v\d+)$/, "");
   return [root || name, signature(d)].join("#");
 }
-export function select(p: Program, functions: Named[], r: Recorder): Target[] {
+const groupedReason = (reason: string) =>
+  ["unresolved-binding", "unsupported-binding", "ambient-binding"].includes(reason)
+    ? "external-or-unresolved"
+    : reason;
+
+function candidateGroup(t: Target) {
+  // Partial and example-only generators do not establish signature equality.
+  return t.domain.partial || t.domain.rest || !t.domain.params.length ? t : groupKey(t.loc.name, t.domain);
+}
+
+export function select(p: Program, functions: Named[], r: Recorder, sources: SeedSources): Target[] {
   const { config, runtime } = r;
-  const targets: (Target & { rank: number })[] = [];
-  const build = slicer(p);
+  const targets: (Target & { named: Named; rank: number; fallback?: string })[] = [];
+  const build = slicer(p),
+    whole = moduleBuilder(p);
+  const coverage = emptyCoverage();
+  runtime.coverage = coverage;
+  const record = (counts: Record<string, number>, k: string) => {
+    counts[k] = (counts[k] ?? 0) + 1;
+  };
+  const examples = new Map<string, number>();
+  function problem(f: Named, reason: string, parameter?: string) {
+    record(coverage.blockers, reason);
+    const n = examples.get(reason) ?? 0;
+    if (n < 6) {
+      coverage.diagnostics.push({ subject: f.loc, reason, ...(parameter ? { parameter } : {}) });
+      examples.set(reason, n + 1);
+    }
+  }
   function skip(why: string) {
-    runtime.exclusions[why] = (runtime.exclusions[why] ?? 0) + 1;
+    record(runtime.exclusions, groupedReason(why));
   }
   runtime.functions = functions.length;
   for (const f of functions) {
-    if (f.fn.asteriskToken || !f.fn.parameters.length) {
-      skip("generator-or-no-input");
+    const sites = probe(f);
+    coverage.lines.total += sites.lines.length;
+    coverage.branches.total += sites.branches.length;
+    if (f.fn.asteriskToken || f.fn.parameters.some((a) => a.name.getText() === "this")) {
+      const why = f.fn.asteriskToken ? "generator" : "explicit-this";
+      problem(f, why);
+      skip(why);
       continue;
     }
-    const d = domain(f, p.checker);
-    if (!d) {
-      skip("unsupported-domain");
+    if (!f.fn.parameters.length) {
+      // A no-argument initializer with no result gives these engines neither
+      // an input to vary nor an observable return contract.
+      const sig = p.checker.getSignatureFromDeclaration(f.fn);
+      const type = sig && p.checker.getAwaitedType(p.checker.getReturnTypeOfSignature(sig));
+      if (type && type.flags & (ts.TypeFlags.Void | ts.TypeFlags.Never)) {
+        skip("no-input-or-output");
+        problem(f, "no-input-or-output");
+        continue;
+      }
+    }
+    const problems: Problem[] = [];
+    const d = domain(f, p.checker, problems);
+    for (const issue of problems) problem(f, issue.reason, issue.parameter);
+    // Check both gates, even when we cannot currently synthesize an input.
+    // The preflight follows the same declaration graph without transpiling it.
+    const checked = build(f, true);
+    const fallback = "reason" in checked ? checked.reason : undefined;
+    if (fallback) problem(f, fallback);
+    if (d.literalOnly) record(coverage.overlaps, fallback ?? "sliceable");
+    if (
+      fallback &&
+      (!config.fullModules ||
+        !f.public ||
+        ["unstable-or-reflective", "clock", "unsupported-name"].includes(fallback))
+    ) {
+      skip(d.literalOnly ? "unsupported-domain" : fallback);
       continue;
     }
-    const slice = build(f);
-    if ("reason" in slice) {
-      skip(slice.reason);
-      continue;
-    }
+    const slice =
+      "reason" in checked ? { mutable: true, async: false, files: [], source: "", hash: "" } : checked;
     const rank = Number(f.public) + 2 * Number(enabledMeta(f.name, d)) + 4 * Number(reducer(f.name, d));
-    targets.push({ loc: f.loc, domain: d, slice, rows: [], rank, public: f.public, examples: new Map() });
+    targets.push({
+      named: f,
+      loc: f.loc,
+      domain: d,
+      slice,
+      rows: [],
+      rank,
+      public: f.public,
+      examples: new Map(),
+      fallback,
+    });
   }
-  runtime.eligible = targets.length;
-  // Keep pairs together near the front. The order is stable across machines.
-  const compatible = Map.groupBy(targets, (t) => groupKey(t.loc.name, t.domain));
+  // Mine real inputs before rejecting abstract signatures. Raw seeds and
+  // independent assertions retain distinct provenance throughout selection.
+  collectSeeds(p, targets, sources, config.cases);
+  const usable = targets.filter((t) => {
+    if (t.domain.literalOnly && !t.examples.size) {
+      skip("unsupported-domain");
+      return false;
+    }
+    if (t.examples.size) t.rank += 2;
+    if ([...t.examples.values()].some((x) => x.expected !== undefined)) t.rank += 4;
+    return true;
+  });
+  const compatible = Map.groupBy(usable, candidateGroup);
   for (const group of compatible.values())
     if (group.length > 1 && group.length <= 8) for (const t of group) t.rank += 3;
-  targets.sort((a, b) => b.rank - a.rank || compareKey(digest(a.loc), digest(b.loc)));
-  const selected = targets.slice(0, config.maxFunctions);
-  if (targets.length > selected.length)
-    runtime.exclusions["function-limit"] = targets.length - selected.length;
+  usable.sort((a, b) => b.rank - a.rank || compareKey(digest(a.loc), digest(b.loc)));
+  const selected: Target[] = [];
+  let moduleBytes = 0;
+  for (const t of usable) {
+    if (t.fallback) {
+      const mod = whole(t.named);
+      if ("reason" in mod) {
+        problem(t.named, mod.reason);
+        skip(mod.reason);
+        continue;
+      }
+      if (moduleBytes + mod.source.length > 32 * 1024 * 1024) {
+        skip("module-budget");
+        continue;
+      }
+      if (selected.length < config.maxFunctions) t.slice = mod;
+    }
+    if (selected.length < config.maxFunctions) {
+      if (!t.fallback) {
+        const code = build(t.named);
+        if ("reason" in code) {
+          problem(t.named, code.reason);
+          skip(code.reason);
+          continue;
+        }
+        t.slice = code;
+      }
+      t.rows = samples(t.domain, config.cases, config.seed);
+      seedRows(t, config.cases);
+      if (!t.rows.length) {
+        skip("empty-domain");
+        problem(t.named, "empty-domain");
+        continue;
+      }
+      if (t.fallback) moduleBytes += t.slice.source.length;
+      if (sources.info)
+        for (const e of t.examples.values())
+          if (e.origin === "test" || e.origin === "fixture") {
+            sources.info.inputs++;
+            if (e.expected !== undefined) sources.info.assertions++;
+          }
+      for (const row of t.rows)
+        record(coverage.inputs, t.examples.get(JSON.stringify(row))?.origin ?? "generated");
+      selected.push(t);
+    } else skip("function-limit");
+  }
   runtime.selected = selected.length;
-  for (const t of selected) t.rows = samples(t.domain, config.cases, config.seed);
+  runtime.eligible = selected.length + (runtime.exclusions["function-limit"] ?? 0);
   return selected;
 }
 
@@ -138,7 +255,7 @@ function events(t: Target, limit: number): Scenario[] {
   const cases = new Map<string, Scenario>();
   const add = (start: Data, events: Data[]) => {
     const calls = events.map((a, i) => (i === 0 ? [start, a] : [a]));
-    if (cases.size < limit) cases.set(canonical(calls), { mode: "reduce", calls });
+    if (cases.size < limit) cases.set(JSON.stringify(calls), { mode: "reduce", calls });
   };
   // Cover retries, both event orders, and then late repeats after a
   // different event. Every step uses the preceding result as its state.
@@ -172,6 +289,7 @@ export function plans(targets: Target[], r: Recorder): Plan[] {
     } = t;
     if (!rows.length) continue;
     if (r.metrics.property.status !== "disabled") include(t, "property", singles(rows));
+    if (d.literalOnly || d.overloads || d.rest || !d.params.length) continue;
     if (r.metrics.metamorphic.status !== "disabled" && enabledMeta(name, d)) {
       if (idempotent.test(name))
         include(
@@ -238,7 +356,7 @@ export function plans(targets: Target[], r: Recorder): Plan[] {
     }
   }
   if (r.metrics.differential.status !== "disabled") {
-    for (const group of Map.groupBy(targets, (t) => groupKey(t.loc.name, t.domain)).values()) {
+    for (const group of Map.groupBy(targets, candidateGroup).values()) {
       if (group.length > 8) {
         r.metrics.differential.skipped += group.length;
         continue;
@@ -252,7 +370,7 @@ export function plans(targets: Target[], r: Recorder): Plan[] {
           for (let j = 0; j < r.config.cases; j++)
             for (const side of [target, peer]) {
               const row = side.rows[j];
-              if (row && rows.size < r.config.cases) rows.set(canonical(row), row);
+              if (row && rows.size < r.config.cases) rows.set(JSON.stringify(row), row);
             }
           include(target, "differential", singles([...rows.values()]), peer);
         }

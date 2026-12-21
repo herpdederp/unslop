@@ -3,6 +3,7 @@ import { has } from "../analysis/syntax.js";
 import { sha256 } from "../core.js";
 import { deref, unwrap, type Named } from "./syntax.js";
 import type { Program } from "./snapshot.js";
+import { probe, type Probe } from "./probes.js";
 
 const globals = new Set([
   "undefined",
@@ -39,7 +40,7 @@ const globals = new Set([
 ]);
 type Decl = ts.FunctionDeclaration | ts.VariableDeclaration;
 type Edge = { name: string; target: Decl };
-type Part = { decl: Decl; code: string; edges: Edge[]; mutable: boolean };
+type Part = { decl: Decl; code?: string; edges: Edge[]; mutable: boolean };
 type Status = { reason: string } | Part;
 const located = (root: ts.Node, n: ts.Node) =>
   n.getSourceFile() === root.getSourceFile() && root.pos <= n.pos && n.end <= root.end;
@@ -56,7 +57,7 @@ function topLevel(n: ts.Declaration | undefined): n is Decl {
     !n.exclamationToken
   );
 }
-function valueRef(id: ts.Identifier) {
+export function valueRef(id: ts.Identifier) {
   const n = id.parent;
   if (ts.isPropertyAccessExpression(n) && n.name === id) return false;
   if (ts.isBindingElement(n) && (n.name === id || n.propertyName === id)) return false;
@@ -121,7 +122,11 @@ function compile(decl: Decl, program: Program, allowed: Set<ts.SourceFile>): Sta
       if (d && located(decl, d)) return;
       if (globals.has(n.text) && (!d || d.getSourceFile().isDeclarationFile)) return;
       if (!topLevel(d) || !d.name || !ts.isIdentifier(d.name)) {
-        reason = "external-or-unresolved";
+        reason = !d
+          ? "unresolved-binding"
+          : d.getSourceFile().isDeclarationFile
+            ? "ambient-binding"
+            : "unsupported-binding";
         return;
       }
       if (edges.has(n.text) && edges.get(n.text) !== d) {
@@ -139,15 +144,18 @@ function compile(decl: Decl, program: Program, allowed: Set<ts.SourceFile>): Sta
     if (ts.isNewExpression(init) || ts.isObjectLiteralExpression(init) || ts.isArrayLiteralExpression(init))
       mutable = true;
   }
+  return { decl, edges: [...edges].map(([name, target]) => ({ name, target })), mutable };
+}
+function transpile(decl: Decl, text = decl.getText()) {
   // Only the referenced declarations are emitted. No import statements,
   // project initializers, test setup, configuration or Node bindings.
   const raw = ts.isVariableDeclaration(decl)
     ? (ts.isVariableDeclarationList(decl.parent) && decl.parent.flags & ts.NodeFlags.Const
         ? "const "
         : "let ") +
-      decl.getText() +
+      text +
       ";"
-    : decl.getText().replace(/^export\s+(?:default\s+)?/, "");
+    : text.replace(/^export\s+(?:default\s+)?/, "");
   const result = ts.transpileModule(raw, {
     reportDiagnostics: true,
     compilerOptions: {
@@ -162,15 +170,19 @@ function compile(decl: Decl, program: Program, allowed: Set<ts.SourceFile>): Sta
     result.diagnostics?.some((d) => d.category === ts.DiagnosticCategory.Error) ||
     !result.outputText.trim()
   )
-    return { reason: "unsupported-transpile" };
-  return {
-    decl,
-    code: result.outputText,
-    edges: [...edges].map(([name, target]) => ({ name, target })),
-    mutable,
-  };
+    return;
+  return result.outputText;
 }
-export type Slice = { async: boolean; source: string; hash: string; mutable: boolean; files: string[] };
+export type Slice = {
+  async: boolean;
+  source: string;
+  hash: string;
+  mutable: boolean;
+  files: string[];
+  probe?: Probe;
+  module?: boolean;
+  guard?: string[];
+};
 // An empty declaration is not the initialized value when a separate module
 // statement populates it. Decline those slices rather than running setup.
 function setupDependencies(file: ts.SourceFile, checker: ts.TypeChecker) {
@@ -205,7 +217,7 @@ function setupDependencies(file: ts.SourceFile, checker: ts.TypeChecker) {
   return affected;
 }
 export function slicer(program: Program) {
-  const allowed = new Set(program.files);
+  const allowed = new Set(program.sources);
   const parts = new Map<Decl, Status>();
   const setup = new Map<ts.SourceFile, Set<Decl>>();
   function part(d: Decl) {
@@ -219,7 +231,7 @@ export function slicer(program: Program) {
     }
     return parts.get(d)!;
   }
-  return (f: Named): Slice | { reason: string } => {
+  return (f: Named, inspectOnly = false): Slice | { reason: string } => {
     // Each original module has its own lexical scope. Import aliases refer to
     // the same local instance, even when several callers import one module.
     type Module = { decls: Set<Decl>; imports: Map<string, Decl>; index: number };
@@ -242,7 +254,14 @@ export function slicer(program: Program) {
         reason = p.reason;
         return;
       }
-      bytes += p.code.length;
+      if (!inspectOnly) {
+        p.code ??= transpile(d);
+        if (!p.code) {
+          reason = "unsupported-transpile";
+          return;
+        }
+      }
+      bytes += p.code?.length ?? d.end - d.pos;
       if (depth > 24 || modules.size > 12 || bytes > 64000) {
         reason = "dependency-limit";
         return;
@@ -259,6 +278,8 @@ export function slicer(program: Program) {
     const done = new Set<Module>(),
       stack = new Set<Module>();
     const lines: string[] = [];
+    const sites = inspectOnly ? undefined : probe(f, true);
+    let measured: string | undefined;
     function emit(m: Module) {
       if (stack.has(m)) {
         reason = "cyclic-import";
@@ -278,34 +299,40 @@ export function slicer(program: Program) {
           return;
         }
         emit(other);
-        aliases.push("const " + name + "=__unslop" + other.index + "." + t.name!.getText() + ";");
+        if (!inspectOnly)
+          aliases.push("const " + name + "=__unslop" + other.index + "." + t.name!.getText() + ";");
       }
       const decls = [...m.decls].sort((a, b) => a.pos - b.pos);
       if (decls.some((d) => d.name!.getText().startsWith("__unslop"))) {
         reason = "unsupported-name";
         return;
       }
-      const names = decls.map((d) => d.name!.getText());
-      lines.push(
-        "const __unslop" +
-          m.index +
-          "=(()=>{\n" +
-          aliases.join("\n") +
-          "\n" +
-          decls.map((d) => (part(d) as Part).code).join("\n") +
-          "\nreturn {" +
-          names.join(",") +
-          "};\n})();",
-      );
       stack.delete(m);
       done.add(m);
+      if (inspectOnly) return;
+      const names = decls.map((d) => d.name!.getText());
+      const prefix = "const __unslop" + m.index + "=(()=>{\n" + aliases.join("\n") + "\n";
+      const suffix = "\nreturn {" + names.join(",") + "};\n})();";
+      const codes = decls.map((d) => (part(d) as Part).code);
+      lines.push(prefix + codes.join("\n") + suffix);
+      if (m.index === 0 && sites?.source) {
+        const code = transpile(f.decl, sites.source);
+        if (code) measured = prefix + codes.with(decls.indexOf(f.decl), code).join("\n") + suffix;
+      }
     }
     emit(modules.get(f.fn.getSourceFile())!);
     if (reason) return { reason };
+    if (inspectOnly)
+      return { mutable, async: has(f.fn, ts.SyntaxKind.AsyncKeyword), source: "", hash: "", files: [] };
     const source = lines.join("\n") + "\nreturn __unslop0." + f.name + ";";
+    if (sites)
+      sites.source = measured
+        ? lines.with(-1, measured).join("\n") + "\nreturn __unslop0." + f.name + ";"
+        : undefined;
     return {
       source,
       hash: sha256(source),
+      probe: sites,
       async: has(f.fn, ts.SyntaxKind.AsyncKeyword),
       mutable,
       files: [...modules.keys()].map((f) => f.fileName).sort(),

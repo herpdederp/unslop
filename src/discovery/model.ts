@@ -29,12 +29,78 @@ export const settings = z.strictObject({
   scope: z.array(filePath),
   execute: z.boolean(),
   examples: z.boolean().optional(),
+  crossScope: z.boolean().optional(),
+  fullModules: z.boolean().optional(),
+  mutations: z.int().min(0).max(128).optional(),
   cases: z.int().min(4).max(256),
   seed: z.int().nonnegative().max(0xffffffff),
   maxFunctions: z.int().positive().max(10000),
   timeoutMs: z.int().min(50).max(5000),
 });
 export type Settings = z.infer<typeof settings>;
+const count = z.int().nonnegative();
+const counts = z.record(z.string(), count);
+const reach = z.strictObject({ total: count, selected: count, hit: count, gained: count });
+const coverage = z.strictObject({
+  attempted: count,
+  executed: count,
+  completed: count,
+  supported: count,
+  lines: reach,
+  branches: reach,
+  traceMisses: count,
+  inputs: counts,
+  modes: counts,
+  blockers: counts,
+  overlaps: counts,
+  diagnostics: z.array(
+    z.strictObject({ subject: loc, reason: z.string(), parameter: z.string().optional() }),
+  ),
+  guided: z.strictObject({ tried: count, retained: count, targets: count, failed: count }),
+  targets: z.array(
+    z.strictObject({
+      subject: loc,
+      mode: z.enum(["slice", "module"]),
+      inputs: z.enum(["typed", "partial", "literal", "nullary"]),
+      attempted: z.boolean(),
+      executed: z.boolean(),
+      supported: z.boolean(),
+      completed: z.boolean(),
+      measured: z.boolean(),
+      lines: count,
+      executableLines: z.array(count),
+      hitLines: z.array(count),
+      branches: count,
+      branchLines: z.array(count),
+      hitBranches: z.array(count),
+      cases: count,
+      guided: count,
+      retained: count,
+      extraLines: count,
+      extraBranches: count,
+    }),
+  ),
+});
+export type Coverage = z.infer<typeof coverage>;
+export function emptyCoverage(): Coverage {
+  const empty = () => ({ total: 0, selected: 0, hit: 0, gained: 0 });
+  return {
+    attempted: 0,
+    executed: 0,
+    completed: 0,
+    supported: 0,
+    lines: empty(),
+    branches: empty(),
+    traceMisses: 0,
+    inputs: {},
+    modes: {},
+    blockers: {},
+    overlaps: {},
+    diagnostics: [],
+    guided: { tried: 0, retained: 0, targets: 0, failed: 0 },
+    targets: [],
+  };
+}
 export const receipt = z.strictObject({
   kind: z.literal("unslop-discovery-v1"),
   settings,
@@ -53,6 +119,17 @@ export const receipt = z.strictObject({
     ignored: z.int(),
     omitted: z.array(z.string()),
     parseErrors: z.array(z.string()),
+    workspace: z
+      .strictObject({
+        metadata: count,
+        dependencies: count,
+        bytes: count,
+        sourceHash: hash,
+        limited: z.boolean(),
+        resolutions: counts,
+        errors: count,
+      })
+      .optional(),
     classification: z
       .strictObject({
         testFiles: z.int().nonnegative(),
@@ -91,6 +168,7 @@ export const receipt = z.strictObject({
     incomplete: z.array(z.strictObject({ subject: loc, reason: z.string() })),
     repeated: z.int(),
     unstable: z.int(),
+    coverage: coverage.optional(),
   }),
   findings: z.array(item),
   fingerprint: hash,

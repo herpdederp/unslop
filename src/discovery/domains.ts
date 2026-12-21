@@ -3,33 +3,60 @@ import { canonical, digest, unique } from "../core.js";
 import { numberValue, ownNodes, type Named } from "./syntax.js";
 import type { Data } from "./model.js";
 
-// A deliberately closed subset. No mock object is invented for an unknown
-// interface, callback, generic constraint or imported opaque type.
+// The generator may choose a sound subset of an input type. Return checks
+// must understand the complete type. A narrowed generator is never an oracle.
 export type Shape =
-  | { kind: "number" | "string" | "boolean" | "undefined" }
+  | { kind: "number" | "string" | "boolean" | "undefined" | "json" }
   | { kind: "constant"; value: string | number | boolean | null }
   | { kind: "array"; item: Shape }
+  | { kind: "dictionary"; item: Shape; numeric: boolean }
   | { kind: "tuple" | "union"; items: Shape[] }
   | { kind: "object"; fields: { name: string; optional: boolean; value: Shape }[] };
-export type Arg = { name: string; shape: Shape; optional: boolean; defaulted: boolean };
+export type Arg = { name: string; shape: Shape; optional: boolean; defaulted: boolean; opaque?: boolean };
 export type Domain = {
   params: Arg[];
   output?: Shape;
   strings: string[];
   numbers: number[];
   stateCompatible?: boolean;
+  partial?: boolean;
+  literalOnly?: boolean;
+  rest?: boolean;
+  overloads?: Domain[];
 };
+export type Problem = { reason: string; parameter?: string };
 const unsupported =
   ts.TypeFlags.Any | ts.TypeFlags.Unknown | ts.TypeFlags.Never | ts.TypeFlags.TypeParameter;
 const unsafe = (s: string) => ["__proto__", "constructor", "prototype"].includes(s);
-function describe(checker: ts.TypeChecker, root: ts.Type): Shape | undefined {
+function describe(checker: ts.TypeChecker, root: ts.Type, issues?: Set<string>): Shape | undefined {
   let budget = 140;
+  const input = !!issues;
+  const fail = (why: string) => {
+    issues?.add(why);
+    return undefined;
+  };
   function shape(type: ts.Type, depth: number): Shape | undefined {
-    if (--budget < 0 || depth > 6 || type.flags & unsupported) return;
+    if (--budget < 0 || depth > 6) return fail("type-depth-or-size");
+    if (type.flags & ts.TypeFlags.TypeParameter) {
+      const constraint = checker.getBaseConstraintOfType(type);
+      if (!input || !constraint || constraint === type) return fail("unbound-generic");
+      issues.add("generic-constraint");
+      return shape(constraint, depth + 1);
+    }
+    if (type.flags & ts.TypeFlags.Unknown) {
+      if (!input) return;
+      issues.add("unknown-json-subset");
+      return { kind: "json" };
+    }
+    if (type.flags & ts.TypeFlags.Any)
+      return fail(
+        (type as { intrinsicName?: string }).intrinsicName === "error" ? "unresolved-type" : "any",
+      );
+    if (type.flags & ts.TypeFlags.Never) return fail("never");
     if (type.flags & ts.TypeFlags.Null) return { kind: "constant", value: null };
     if (type.flags & (ts.TypeFlags.Void | ts.TypeFlags.Undefined)) return { kind: "undefined" };
     if (type.isLiteral())
-      return typeof type.value === "object" ? undefined : { kind: "constant", value: type.value };
+      return typeof type.value === "object" ? fail("bigint") : { kind: "constant", value: type.value };
     if (type.flags & ts.TypeFlags.BooleanLiteral)
       return { kind: "constant", value: checker.typeToString(type) === "true" };
     if (type.flags & ts.TypeFlags.Boolean) return { kind: "boolean" };
@@ -37,36 +64,68 @@ function describe(checker: ts.TypeChecker, root: ts.Type): Shape | undefined {
     if (type.flags & ts.TypeFlags.Number) return { kind: "number" };
     if (type.isUnion() || checker.isTupleType(type)) {
       const members = type.isUnion() ? type.types : checker.getTypeArguments(type as ts.TypeReference);
-      if (!members.length || members.length > 48) return;
-      const list = members.map((t) => shape(t, depth + 1));
-      if (list.some((s) => !s)) return;
-      const items = list as Shape[];
+      if (!members.length || (members.length > 48 && (!input || !type.isUnion())))
+        return fail("variant-count");
+      if (members.length > 48) issues?.add("variant-count");
+      const items: Shape[] = [];
+      if (!type.isUnion()) {
+        const flags = ((type as ts.TypeReference).target as ts.TupleType).elementFlags;
+        if (flags?.some((flag) => flag !== ts.ElementFlags.Required)) return fail("variadic-tuple");
+      }
+      for (const member of members.slice(0, 48)) {
+        const choice = shape(member, depth + 1);
+        if (choice) items.push(choice);
+        else if (!type.isUnion() || !input) return;
+        else issues.add("partial-union");
+      }
+      if (
+        !items.length ||
+        (input && items.every((s) => s.kind === "undefined") && members.length > items.length)
+      )
+        return;
       if (type.isUnion())
         items.sort((a, b) => (canonical(a) < canonical(b) ? -1 : canonical(a) === canonical(b) ? 0 : 1));
       return { kind: type.isUnion() ? "union" : "tuple", items };
     }
-    if (!(type.flags & ts.TypeFlags.Object) && !type.isIntersection()) return;
+    if (!(type.flags & ts.TypeFlags.Object) && !type.isIntersection()) return fail("non-json-type");
     if (checker.isArrayType(type)) {
       const item = checker.getIndexTypeOfType(type, ts.IndexKind.Number);
       const nested = item && shape(item, depth + 1);
-      return nested ? { kind: "array", item: nested } : undefined;
+      return nested ? { kind: "array", item: nested } : fail("array-element");
     }
-    if (
-      type.getCallSignatures().length ||
-      type.getConstructSignatures().length ||
-      type.getStringIndexType() ||
-      type.getNumberIndexType() ||
-      type.isClass()
-    )
-      return;
+    if (type.getCallSignatures().length || type.getConstructSignatures().length) return fail("callable");
+    if (type.isClass()) return fail("class-instance");
     const props = type.getProperties();
-    if (!props.length || props.length > 32) return;
+    const index = type.getStringIndexType() ?? type.getNumberIndexType();
+    if (index) {
+      if (
+        props.length ||
+        (type.getStringIndexType() &&
+          type.getNumberIndexType() &&
+          type.getStringIndexType() !== type.getNumberIndexType())
+      )
+        return fail("mixed-index");
+      const item = shape(index, depth + 1);
+      if (!item) return fail("dictionary-value");
+      return { kind: "dictionary", item, numeric: !type.getStringIndexType() };
+    }
+    if (!props.length || props.length > 128 || (!input && props.length > 32)) return fail("object-size");
     const fields = [];
     for (const prop of props) {
-      if (unsafe(prop.name) || prop.name.startsWith("__@")) return;
-      const value = shape(checker.getTypeOfSymbol(prop), depth + 1);
       const optional = !!(prop.flags & ts.SymbolFlags.Optional);
-      if (!value) return;
+      if (input && optional && (depth >= 4 || budget < 4 || fields.length >= 24)) {
+        issues.add("bounded-optional");
+        continue;
+      }
+      if (unsafe(prop.name) || prop.name.startsWith("__@")) return fail("unsafe-field");
+      const value = shape(checker.getTypeOfSymbol(prop), depth + 1);
+      if (!value) {
+        if (input && optional) {
+          issues.add("omitted-optional-field");
+          continue;
+        }
+        return;
+      }
       fields.push({ name: prop.name, optional, value });
     }
     return {
@@ -76,21 +135,52 @@ function describe(checker: ts.TypeChecker, root: ts.Type): Shape | undefined {
   }
   return shape(root, 0);
 }
-export function domain(f: Named, checker: ts.TypeChecker): Domain | undefined {
-  if (!f.fn.parameters.length || f.fn.parameters.length > 6 || f.fn.typeParameters?.length) return;
+function parameters(fn: ts.SignatureDeclaration, checker: ts.TypeChecker, problems: Problem[]) {
   const params: Arg[] = [];
-  for (const p of f.fn.parameters) {
-    if (p.dotDotDotToken || p.name.getText() === "this") return;
+  let literalOnly = false,
+    rest = false;
+  if (fn.parameters.length > 8) {
+    literalOnly = true;
+    problems.push({ reason: "parameter-count" });
+  }
+  if (fn.typeParameters?.length) problems.push({ reason: "generic" });
+  for (const [i, p] of fn.parameters.entries()) {
+    const name = ts.isIdentifier(p.name) ? p.name.text : "input" + i;
+    const issues = new Set<string>();
+    const optional = !!(p.questionToken || p.initializer);
     const type = checker.getTypeAtLocation(p);
-    const shape = describe(checker, type);
-    if (!shape || shape.kind === "undefined") return;
+    const shape = describe(checker, type, issues);
+    if (p.dotDotDotToken) {
+      rest = true;
+      if (shape?.kind !== "array") {
+        issues.add("rest-tuple");
+        literalOnly = true;
+      }
+    }
+    if (p.name.getText() === "this") {
+      issues.add("explicit-this");
+      literalOnly = true;
+    }
+    if (!shape || shape.kind === "undefined") {
+      if (!optional || !fn.parameters.slice(i + 1).every((arg) => arg.questionToken || arg.initializer)) {
+        literalOnly = true;
+      } else issues.add("omitted-optional-parameter");
+    }
+    for (const reason of issues) problems.push({ reason, parameter: name });
+    const opaque = !shape && !["callable", "class-instance", "never", "bigint"].some((s) => issues.has(s));
     params.push({
-      name: ts.isIdentifier(p.name) ? p.name.text : "input",
-      shape,
-      optional: !!(p.questionToken || p.initializer),
+      name,
+      shape: shape ?? { kind: "undefined" },
+      optional,
       defaulted: !!p.initializer,
+      opaque,
     });
   }
+  return { params, rest, literalOnly };
+}
+
+export function domain(f: Named, checker: ts.TypeChecker, problems: Problem[] = []): Domain {
+  const { params, rest, literalOnly } = parameters(f.fn, checker, problems);
   const numbers: number[] = [],
     strings: string[] = [];
   ownNodes(f.fn, (n) => {
@@ -108,22 +198,63 @@ export function domain(f: Named, checker: ts.TypeChecker): Domain | undefined {
   const sig = checker.getSignatureFromDeclaration(f.fn);
   const returnType = sig && checker.getAwaitedType(checker.getReturnTypeOfSignature(sig));
   const output = f.fn.type && returnType ? describe(checker, returnType) : undefined;
-  const state = checker.getTypeAtLocation(f.fn.parameters[0]!);
+  const state = f.fn.parameters[0] && checker.getTypeAtLocation(f.fn.parameters[0]);
   const stateCompatible =
     !!returnType &&
     !(returnType.flags & unsupported) &&
     params.length === 2 &&
+    !!state &&
+    !problems.length &&
+    !rest &&
     (checker.isTypeAssignableTo(returnType, state) || checker.isTypeAssignableTo(state, returnType));
+  const boundaries = {
+    strings: unique(strings).slice(0, 32),
+    numbers: unique(numbers).slice(0, 36),
+  };
+  // A broad implementation signature can accept combinations absent from
+  // every public overload. Generate each declared signature independently.
+  const signatures = f.symbol.declarations?.filter(ts.isFunctionDeclaration).filter((d) => !d.body) ?? [];
+  if (signatures.length) {
+    problems.push({ reason: "overloaded" });
+    if (signatures.length > 12) problems.push({ reason: "overload-limit" });
+    const overloads = signatures.slice(0, 12).map((fn) => ({
+      ...parameters(fn, checker, problems),
+      ...boundaries,
+      partial: true,
+    }));
+    return {
+      params,
+      rest,
+      ...boundaries,
+      overloads,
+      partial: true,
+      output,
+      literalOnly: overloads.every((s) => s.literalOnly),
+    };
+  }
   return {
     params,
     output,
     stateCompatible,
-    strings: unique(strings).slice(0, 32),
-    numbers: unique(numbers).slice(0, 36),
+    partial: problems.length > 0,
+    literalOnly,
+    rest,
+    ...boundaries,
   };
 }
 export function accepts(shape: Shape, x: unknown): boolean {
   switch (shape.kind) {
+    case "json":
+      return x !== undefined;
+    case "dictionary":
+      return (
+        typeof x === "object" &&
+        x !== null &&
+        !Array.isArray(x) &&
+        Object.entries(x).every(
+          ([k, v]) => (!shape.numeric || String(Number(k)) === k) && accepts(shape.item, v),
+        )
+      );
     case "undefined":
       return x === undefined;
     case "constant":
@@ -206,6 +337,17 @@ function pick<T>(values: T[], index: number): T {
 }
 function sample(s: Shape, name: string, index: number, d: Domain): Data | undefined {
   switch (s.kind) {
+    case "json":
+      return pick<Data>([null, 1, "", false, {}, [], { value: "a" }, [1], "x", 0, true], index);
+    case "dictionary": {
+      const entries: [string, Data][] = [];
+      const keys = s.numeric ? ["0", "1", "-1"] : ["key", "other", "0"];
+      for (const [j, k] of keys.slice(0, index % 4).entries()) {
+        const value = sample(s.item, k, index + j, d);
+        if (value !== undefined) entries.push([k, value]);
+      }
+      return Object.fromEntries(entries);
+    }
     case "undefined":
       return undefined;
     case "constant":
@@ -253,6 +395,19 @@ function compact(x: Data) {
   return JSON.stringify(x).length <= 8192;
 }
 export function samples(d: Domain, budget: number, seed: number) {
+  if (d.literalOnly) return [];
+  if (d.overloads) {
+    const rows = new Map<string, Data[]>();
+    const parts = d.overloads.map((part) => samples(part, budget, seed));
+    for (let i = 0; i < budget && rows.size < budget; i++) {
+      for (const part of parts) {
+        const row = part[i];
+        if (row && rows.size < budget) rows.set(JSON.stringify(row), row);
+      }
+    }
+    return [...rows.values()];
+  }
+  if (!d.params.length) return [[]];
   const rows = new Map<string, Data[]>();
   const { params } = d;
   // A fixed prefix covers defaults and common edges. The seed permutes later interactions.
@@ -260,7 +415,10 @@ export function samples(d: Domain, budget: number, seed: number) {
     if (rows.size >= budget) return;
     const row = params.slice(0, length).map((p, i) => sample(p.shape, p.name, indices[i]!, d));
     if (!row.every((v, i) => v !== undefined && accepts(params[i]!.shape, v))) return;
-    if (compact(row as Data[])) rows.set(canonical(row), row as Data[]);
+    const args = (
+      d.rest && Array.isArray(row.at(-1)) ? [...row.slice(0, -1), ...(row.at(-1) as Data[])] : row
+    ) as Data[];
+    if (compact(args)) rows.set(JSON.stringify(args), args);
   };
   const base = params.map(() => 0);
   add(base);
@@ -282,6 +440,39 @@ export function samples(d: Domain, budget: number, seed: number) {
     );
   }
   return [...rows.values()];
+}
+export function allows(d: Domain, row: Data[], generated = false): boolean {
+  if (d.overloads)
+    return d.overloads.some((part) => (!generated || !part.literalOnly) && allows(part, row, generated));
+  if (!d.rest && row.length > d.params.length) return false;
+  return d.params.every((p, i) =>
+    d.rest && i === d.params.length - 1
+      ? (d.literalOnly && p.opaque) || accepts(p.shape, row.slice(i))
+      : i < row.length
+        ? (d.literalOnly && p.opaque) || accepts(p.shape, row[i])
+        : p.optional,
+  );
+}
+// An actual call can instantiate an otherwise abstract signature. Use only a
+// complete instantiation, and never use it as an inferred output contract.
+export function concreteParameters(checker: ts.TypeChecker, call: ts.CallExpression) {
+  const sig = checker.getResolvedSignature(call);
+  if (
+    !sig ||
+    !sig.parameters.length ||
+    sig.parameters.length > 8 ||
+    sig.parameters.length !== call.arguments.length
+  )
+    return;
+  const params: Arg[] = [];
+  for (const param of sig.parameters) {
+    const decl = param.valueDeclaration;
+    if (!decl || !ts.isParameter(decl) || decl.dotDotDotToken) return;
+    const shape = describe(checker, checker.getTypeOfSymbolAtLocation(param, call));
+    if (!shape || shape.kind === "undefined") return;
+    params.push({ name: param.name, shape, optional: false, defaulted: false });
+  }
+  return params;
 }
 export function signature(d: Domain) {
   return digest(d.params.map((p) => [p.shape, p.optional]));

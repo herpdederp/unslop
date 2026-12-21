@@ -5,6 +5,7 @@ import { git, readBlobs } from "../source.js";
 import { isSource, parseSource, resolveFrom } from "../analysis/syntax.js";
 import { revision, testAsset, testFile } from "../review/project.js";
 import type { Receipt } from "./model.js";
+import { workspace, resolver } from "./workspace.js";
 
 const ignore =
   /(?:^|\/)(?:node_modules|dist|coverage|vendor|build|\.next|\.git|\.env[^/]*|\.unslop[^/]*)(?:\/|$)|(?:\.d\.[cm]?ts|\.min\.js|\.generated\.[cm]?[jt]sx?)$/i;
@@ -39,7 +40,7 @@ function testHelpers(tree: Tree, tests: Tree) {
   return [...candidates].filter((p) => testing.has(p) && !production.has(p));
 }
 
-export function snapshot(dir: string, ref: string, scope: string[], examples = false) {
+export function snapshot(dir: string, ref: string, scope: string[], examples = false, crossScope = false) {
   const repo = git(resolve(dir), [
     "--no-lazy-fetch",
     "-c",
@@ -135,12 +136,17 @@ export function snapshot(dir: string, ref: string, scope: string[], examples = f
       assertions: 0,
       sourceHash: hash(Object.keys(tests)),
     };
-  return { tree, tests: examples ? tests : (Object.create(null) as Tree), info, head: version };
+  const suitesForInputs = examples ? tests : (Object.create(null) as Tree);
+  const index = workspace(repo, { version, entries }, tree, suitesForInputs, include, crossScope, excluded);
+  info.workspace = index.info;
+  return { tree, tests: suitesForInputs, index, info, head: version };
 }
 
-// Only checked-in source and the tool's TypeScript standard library. Do not
-// read a target tsconfig, run plugins, or resolve external node_modules.
-export function program(tree: Tree) {
+// Resolve against the sealed index only. Imported dependencies provide types
+// and code to targets without becoming scan roots in their own right.
+export function program(tree: Tree, index?: ReturnType<typeof workspace>) {
+  const find = index?.resolve ?? resolver(new Set(Object.keys(tree)), {});
+  const deps = index?.dependencies ?? (Object.create(null) as Tree);
   const options: ts.CompilerOptions = {
     target: ts.ScriptTarget.ES2024,
     module: ts.ModuleKind.ESNext,
@@ -157,7 +163,13 @@ export function program(tree: Tree) {
   const local = (n: string) => n.replaceAll("\\", "/").replace(/^\/+/, "");
   const std = (n: string) => dirname(resolve(n)) === lib && /^lib(?:\.[\w-]+)*\.d\.ts$/.test(basename(n));
   const read = (n: string) =>
-    std(n) ? ts.sys.readFile(n) : Object.hasOwn(tree, local(n)) ? tree[local(n)] : undefined;
+    std(n)
+      ? ts.sys.readFile(n)
+      : Object.hasOwn(tree, local(n))
+        ? tree[local(n)]
+        : Object.hasOwn(deps, local(n))
+          ? deps[local(n)]
+          : undefined;
   const host: ts.CompilerHost = {
     ...ts.createCompilerHost(options),
     readFile: read,
@@ -175,9 +187,7 @@ export function program(tree: Tree) {
     },
     resolveModuleNames(names, from) {
       return names.map((specifier) => {
-        const p = specifier.startsWith("@/")
-          ? resolveFrom(tree, "index.ts", "./src/" + specifier.slice(2))
-          : resolveFrom(tree, local(from), specifier);
+        const p = find(local(from), specifier);
         return p ? { resolvedFileName: p, isExternalLibraryImport: false } : undefined;
       });
     },
@@ -195,6 +205,12 @@ export function program(tree: Tree) {
   requireThat(files.every(Boolean), "unreadable-program");
   const errors = files.filter((f) => program.getSyntacticDiagnostics(f).length).map((f) => f.fileName);
   const valid = files.filter((f) => !errors.includes(f.fileName));
-  return { files: valid, errors, checker: program.getTypeChecker() };
+  const supplemental = Object.keys(deps).flatMap((p) => program.getSourceFile(p) ?? []);
+  const sources = valid.concat(
+    supplemental.filter((s) => !s.isDeclarationFile && !program.getSyntacticDiagnostics(s).length),
+  );
+  if (index)
+    index.info.errors += supplemental.filter((s) => program.getSyntacticDiagnostics(s).length).length;
+  return { files: valid, sources, errors, checker: program.getTypeChecker(), resolve: find };
 }
 export type Program = ReturnType<typeof program>;

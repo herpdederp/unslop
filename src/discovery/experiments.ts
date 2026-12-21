@@ -3,6 +3,8 @@ import { accepts } from "./domains.js";
 import { execute, returnedValue, type Observation, type Results, type Scenario } from "./execute.js";
 import { engineOf, type Plan, type Target } from "./plans.js";
 import type { Data, Finding, Recorder } from "./model.js";
+import { measure } from "./coverage.js";
+import { guide, job, type Trial } from "./guidance.js";
 
 function ok(result: Observation) {
   return result.kind === "return" || result.kind === "undefined";
@@ -47,7 +49,7 @@ function agrees(a: Observation, b: Observation) {
     : canonical(a) === canonical(b);
 }
 function example(s: Scenario, outcomes: Observation[]) {
-  return { mode: s.mode, inputs: s.calls, outcomes };
+  return { mode: s.mode, inputs: s.calls, outcomes, ...(s.guided ? { guided: true } : {}) };
 }
 function orderNeutral(value: Data): Data {
   if (Array.isArray(value)) return value.map((v) => canonical(orderNeutral(v))).sort();
@@ -98,11 +100,14 @@ function assess(p: Plan, results: Results, peer: Results | undefined, r: Recorde
         stat.checks++;
         const failure = example(s, seq);
         const witness: Data = { failure };
-        const key = canonical(s.calls[0]);
+        const key = JSON.stringify(s.calls[0]);
         const seed = t.examples.get(key);
         const assertion = seed?.expected !== undefined && !(a.kind === "return" && a.undefinedPaths);
         const matchesTest = supports(t, key, a);
-        if (seed) witness.example = seed.loc;
+        if (seed) {
+          witness.example = seed.loc;
+          witness.origin = seed.origin ?? "test";
+        }
         if (assertion && !matchesTest) {
           add({
             rule: "test-example-disagrees",
@@ -167,7 +172,7 @@ function assess(p: Plan, results: Results, peer: Results | undefined, r: Recorde
         }
         stat.checks++;
         comparisons++;
-        const key = canonical(s.calls[0]);
+        const key = JSON.stringify(s.calls[0]);
         const exact =
           t.examples.get(key)?.expected !== undefined || p.peer!.examples.get(key)?.expected !== undefined;
         if (exact ? canonical(a) === canonical(b) : agrees(a, b)) {
@@ -381,7 +386,7 @@ function assess(p: Plan, results: Results, peer: Results | undefined, r: Recorde
               baseline.length > j &&
               baseline.slice(1, j + 1).every((o) => canonical(o) === canonical(cold));
             const failed = j === 2 && coldB.kind === "throw" && seq[1]?.kind === "throw";
-            const anchor = supports(t, canonical(s.calls[j]), cold);
+            const anchor = supports(t, JSON.stringify(s.calls[j]), cold);
             const supported = stable && (failed || !!anchor);
             add({
               rule: failed ? "state-after-failure" : "prior-call-changes-result",
@@ -408,7 +413,11 @@ function assess(p: Plan, results: Results, peer: Results | undefined, r: Recorde
     }
   }
   for (const m of matches.values()) {
-    const evidence = (target: Target) => ({ hash: target.slice.hash, files: target.slice.files });
+    const evidence = (target: Target) => ({
+      hash: target.slice.hash,
+      files: target.slice.files,
+      mode: target.slice.module ? "module" : "slice",
+    });
     const witness: Data = { observations: m.witness, source: evidence(t) };
     if (p.peer) {
       witness.peer = evidence(p.peer);
@@ -428,23 +437,29 @@ function assess(p: Plan, results: Results, peer: Results | undefined, r: Recorde
   }
 }
 
-export function experiments(plans: Plan[], r: Recorder) {
+export function experiments(plans: Plan[], r: Recorder, targets: Target[]) {
   const { runtime } = r;
+  const meter = measure(r, targets);
+  if (!r.config.execute) return;
   // Limit outstanding inputs and results; each subject runs twice, in new
   // contexts. Failed harness runs never become product findings.
   for (let start = 0; start < plans.length; start += 24) {
     const batch = plans.slice(start, start + 24);
     const jobs = batch.flatMap((p) =>
-      (p.peer ? [p.target, p.peer] : [p.target]).map((t) => ({
-        source: t.slice.source,
-        scenarios: p.scenarios,
-      })),
+      (p.peer ? [p.target, p.peer] : [p.target]).map((t) => job(t, p.scenarios)),
     );
     const results = execute(jobs, r.config.timeoutMs);
     let i = 0;
+    const trials: Trial[] = [];
     for (const p of batch) {
       const left = results[i++]!,
         right = p.peer ? results[i++]! : undefined;
+      const useful = meter.observe(p.target, left);
+      if (right && p.peer) meter.observe(p.peer, right);
+      trials.push({ plan: p, left, right, useful });
+    }
+    guide(trials, meter, r);
+    for (const { plan: p, left, right } of trials) {
       const stat = r.metrics[engineOf(p.technique)];
       if ("failure" in left || (right && "failure" in right)) {
         stat.skipped += p.scenarios.length;
@@ -462,4 +477,5 @@ export function experiments(plans: Plan[], r: Recorder) {
       assess(p, left.results, right?.results, r);
     }
   }
+  meter.finish();
 }

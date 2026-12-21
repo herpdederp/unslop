@@ -1,9 +1,12 @@
 import { spawnSync } from "node:child_process";
 import { z } from "zod";
-import { canonical } from "../core.js";
 import type { Data } from "./model.js";
 
-export type Scenario = { mode: "single" | "shared" | "compose" | "reduce" | "concurrent"; calls: Data[][] };
+export type Scenario = {
+  mode: "single" | "shared" | "compose" | "reduce" | "concurrent";
+  calls: Data[][];
+  guided?: boolean;
+};
 // The JSON value omits undefined object fields. Keep their exact keys separately,
 // so no user value can collide with an in-band sentinel.
 function fieldParent(value: unknown, path: string[]) {
@@ -36,8 +39,14 @@ const observation = z.discriminatedUnion("kind", [
 ]);
 export type Observation = z.infer<typeof observation>;
 export type Results = Observation[][];
-export type Job = { source: string; scenarios: Scenario[] };
-export type Execution = { failure: string } | { results: Results };
+export type Job = {
+  source: string;
+  scenarios: Scenario[];
+  trace?: string;
+  module?: boolean;
+  guard?: string[];
+};
+export type Execution = { failure: string } | { results: Results; hits?: number[][] };
 
 // Shape checks need own-property presence. Leave the JSON-safe witness untouched.
 export function returnedValue(o: Observation): unknown {
@@ -52,7 +61,11 @@ export function returnedValue(o: Observation): unknown {
 
 // This function is serialized into a disposable realm. No values, prototypes,
 // functions or exception objects from the target cross the boundary.
-async function harness(create: () => (...args: unknown[]) => unknown, requests: Scenario[]) {
+async function harness(
+  create: () => (...args: unknown[]) => unknown,
+  requests: Scenario[],
+  traces?: Set<number>[],
+) {
   function observe(v: unknown): Observation {
     if (v === undefined) return { kind: "undefined" };
     const undefinedPaths: string[][] = [];
@@ -120,8 +133,11 @@ async function harness(create: () => (...args: unknown[]) => unknown, requests: 
   }
   const output: Results = [];
   for (const test of requests) {
+    traces?.push(new Set());
     const subject = create(),
       steps: Observation[] = [];
+    // Module initialization may itself call the target. Only measure the request.
+    traces?.at(-1)?.clear();
     if (test.mode === "concurrent") {
       output.push(
         await Promise.all(
@@ -154,55 +170,88 @@ async function harness(create: () => (...args: unknown[]) => unknown, requests: 
     }
     output.push(steps);
   }
-  return JSON.stringify(output);
+  return JSON.stringify(traces ? { results: output, hits: traces.map((set) => [...set]) } : output);
 }
 // A separate child bounds hangs, heap pressure and exit status. This mechanism
 // is for trusted logic. Node's VM is not a security boundary for hostile code.
 const child = String.raw`
 const vm=require("node:vm"),fs=require("node:fs");
 const {scripts,ms}=JSON.parse(fs.readFileSync(0,"utf8"));
-function evaluate(source){
+function evaluate({source,trace,guarded}){
  try{
+   const missing=Symbol();
    const program=new vm.Script(source);
-   const run=()=>{
+   const run=(code=program)=>{
      const scope=Object.create(null);
-     program.runInNewContext(scope,{
+     code.runInNewContext(scope,{
        timeout:ms,microtaskMode:"afterEvaluate",contextCodeGeneration:{strings:false,wasm:false}
      });
+     if(guarded && code!==program && Object.getOwnPropertyDescriptor(scope,"__unslopMissing")?.value===true)return missing;
      return Object.getOwnPropertyDescriptor(scope,"__unslopResponse")?.value;
    };
    const a=run(),b=run();
    if(a===undefined||b===undefined)return {failure:"pending-or-incomplete"};
    if(typeof a!=="string"||a.length>1_500_000)return {failure:"result-limit"};
    if(a!==b)return {failure:"unstable"};
-   return {results:JSON.parse(a)};
+   const results=JSON.parse(a);
+   if(trace) {
+     try {
+       const sample=run(new vm.Script(trace));
+       if(sample===missing)return {failure:"module-environment"};
+       if(typeof sample==="string" && sample.length<=2000000) {
+         const checked=JSON.parse(sample);
+         if(JSON.stringify(checked.results)===a) return {results,hits:checked.hits};
+       }
+     } catch {}
+   }
+   return guarded?{failure:"module-probe-incomplete"}:{results};
  }catch(e){return {failure:e&&e.code==="ERR_SCRIPT_EXECUTION_TIMEOUT"?"timeout":"initialization-or-runner"}}
 }
 process.stdout.write(JSON.stringify(scripts.map(evaluate)));
 `;
-function script(job: Job) {
+function script(job: Job, trace = false) {
+  const watch =
+    trace && job.guard?.length
+      ? "for(const k of " +
+        JSON.stringify(job.guard) +
+        "){if(!(k in globalThis))Object.defineProperty(globalThis,k,{configurable:true,get(){ globalThis.__unslopMissing=true; return undefined; }});}"
+      : "";
   // The subject is a sibling of the harness rather than a closure over it.
   return (
-    '"use strict";(' +
+    '"use strict";' +
+    watch +
+    (trace
+      ? "const __unslopTrace=[];function __unslopHit(id){__unslopTrace.at(-1)?.add(id)}function __unslopBranch(i,v,nullish){__unslopHit(-1-i-Number(nullish?v==null:!!v));return v}"
+      : "") +
+    "(" +
     harness.toString() +
     ")(()=>{\n" +
-    job.source +
+    (trace ? job.trace : job.source) +
     "\n},JSON.parse(" +
-    JSON.stringify(canonical(job.scenarios)) +
-    ")).then(v=>{globalThis.__unslopResponse=v},()=>{globalThis.__unslopResponse=null});"
+    // Preserve insertion order in the transported arguments. Canonical sorting can change behavior.
+    JSON.stringify(JSON.stringify(job.scenarios)) +
+    ")" +
+    (trace ? ",__unslopTrace" : "") +
+    ").then(v=>{globalThis.__unslopResponse=v},()=>{globalThis.__unslopResponse=null});"
   );
 }
 const reply = z.array(
   z.union([
     z.strictObject({ failure: z.string() }),
-    z.strictObject({ results: z.array(z.array(observation)) }),
+    z.strictObject({
+      results: z.array(z.array(observation)),
+      hits: z.array(z.array(z.int()).max(6000)).optional(),
+    }),
   ]),
 );
 export function execute(jobs: Job[], ms: number): Execution[] {
   if (!jobs.length) return [];
   if (
     jobs.length > 32 ||
-    (jobs.reduce((size, j) => size + j.source.length + JSON.stringify(j.scenarios).length, 0) > 3000000 &&
+    (jobs.reduce(
+      (size, j) => size + j.source.length + (j.trace?.length ?? 0) + JSON.stringify(j.scenarios).length,
+      0,
+    ) > 3000000 &&
       jobs.length > 1)
   ) {
     const mid = Math.ceil(jobs.length / 2);
@@ -213,9 +262,16 @@ export function execute(jobs: Job[], ms: number): Execution[] {
     ["--permission", "--no-addons", "--max-old-space-size=192", "--input-type=commonjs", "-e", child],
     {
       env: { TZ: "UTC", LANG: "C", SystemRoot: process.env.SystemRoot },
-      input: JSON.stringify({ ms, scripts: jobs.map(script) }),
+      input: JSON.stringify({
+        ms,
+        scripts: jobs.map((j) => ({
+          source: script(j),
+          trace: j.trace ? script(j, true) : undefined,
+          guarded: !!j.guard?.length,
+        })),
+      }),
       windowsHide: true,
-      timeout: Math.min(120000, 5000 + ms * jobs.length * 2),
+      timeout: Math.min(120000, 5000 + ms * jobs.length * 3),
       killSignal: "SIGKILL",
       encoding: "utf8",
       maxBuffer: 64 * 1024 * 1024,
@@ -233,7 +289,13 @@ export function execute(jobs: Job[], ms: number): Execution[] {
     if (records.length !== jobs.length) throw new Error("bad count");
     return records.map((rec, i) => {
       if ("failure" in rec) return rec;
+      if (
+        jobs[i]!.module &&
+        rec.results.some((row) => row.some((o) => o.kind === "throw" && o.name === "ReferenceError"))
+      )
+        return { failure: "module-environment" };
       const rows = jobs[i]!.scenarios;
+      if (rec.hits && rec.hits.length !== rows.length) delete rec.hits;
       if (
         rows.length !== rec.results.length ||
         rec.results.some((row, j) => {
