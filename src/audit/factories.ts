@@ -22,6 +22,7 @@ export const metrics = [
   { id: "assertion-swallowed", label: "Suppressed assertion failure" },
   { id: "property-runs-reduced", label: "Fewer property-test trials" },
   { id: "matcher-widened", label: "Wider matcher" },
+  { id: "self-comparison", label: "Self-comparison" },
   { id: "suppression", label: "Suppression" },
   { id: "protected", label: "Protected change" },
   { id: "runner", label: "Runner change or interference" },

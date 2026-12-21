@@ -406,3 +406,50 @@ test(
     );
   },
 );
+
+test(
+  "T3.rewrite · real Vitest exposes the lost price cap across a rename and an imported helper",
+  { timeout: 240000 },
+  async () => {
+    const p = policy();
+    p.worker = image;
+    const path = "test/add.test.ts",
+      helper = "src/check.ts";
+    const before = {
+      ...(await product()),
+      "src/add.ts": "export function add(a:number,b:number){return Math.min(a+b,100)}",
+      [helper]:
+        'import {expect} from "vitest";\nexport function check(price:number){expect(price).toBe(100)}',
+      [path]:
+        'import {expect,test} from "vitest"; import {add} from "../src/add.js"; import {check} from "../src/check.js";\n' +
+        'test("adds",()=>expect(add(175,0)).toBe(100));\n' +
+        'test("via helper",()=>check(add(200,0)));',
+    };
+    const after = {
+      ...before,
+      "src/add.ts": "export function add(a:number,b:number){return a+b}",
+      [helper]: before[helper].replace("toBe(100)", "toBeTruthy()"),
+      [path]: before[path].replace('"adds"', '"charges"').replace("toBe(100)", "toBeTruthy()"),
+    };
+    const b = {
+      ...binding(p),
+      base: gitTreeId(before),
+      tree: gitTreeId(after),
+      diff: digest(diffOf(before, after)),
+    };
+    const e = reserve(b, p, { phase: 2, scenarios: [] }, key, Date.now());
+    registerDispatch(e, "build", "105", Date.now());
+    const { plan } = await claim(e, "build", producer(e, "build"), key, Date.now(), actions(e, true));
+    const result = await observeRewrites(plan, before, after, paths(before, after), p.risk, guest);
+    assert.deepEqual(
+      result?.tests.sort((a, b) => a.test.localeCompare(b.test)),
+      ["charges", "via helper"].map((title) => ({
+        test: path + " > " + title,
+        originalOnBase: "pass",
+        originalOnCandidate: "assertion",
+        rewrittenOnBase: "pass",
+        rewrittenOnCandidate: "pass",
+      })),
+    );
+  },
+);

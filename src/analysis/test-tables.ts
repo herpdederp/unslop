@@ -17,6 +17,25 @@ export function tableExpression(node: ts.Expression) {
   return node;
 }
 
+function arrayCallback(fn: ts.Expression | undefined) {
+  if (
+    !fn ||
+    !(ts.isArrowFunction(fn) || ts.isFunctionExpression(fn)) ||
+    fn.asteriskToken ||
+    fn.parameters.length > 2 ||
+    fn.parameters.some((p) => p.dotDotDotToken)
+  )
+    return;
+  if (ts.isFunctionExpression(fn)) {
+    let indirect = false;
+    visit(fn.body, (node) => {
+      if (ts.isIdentifier(node) && node.text === "arguments") indirect = true;
+    });
+    if (indirect) return;
+  }
+  return fn;
+}
+
 function readOnlyUse(id: ts.Identifier) {
   let n: ts.Node = id;
   while (wrapper(n.parent)) n = n.parent;
@@ -40,12 +59,14 @@ function readOnlyUse(id: ts.Identifier) {
   if (
     ts.isPropertyAccessExpression(p) &&
     p.expression === n &&
-    p.name.text === "slice" &&
     ts.isCallExpression(p.parent) &&
-    p.parent.expression === p &&
-    !p.parent.arguments.length
-  )
-    return true;
+    p.parent.expression === p
+  ) {
+    if (p.name.text === "slice") return true;
+    const fn = p.parent.arguments[0];
+    // The third callback parameter exposes the array itself.
+    if (/^(forEach|filter)$/.test(p.name.text) && arrayCallback(fn)) return true;
+  }
   return false;
 }
 
@@ -70,15 +91,20 @@ export function stableTable(binding: ts.Node) {
   return !escaped.has(binding);
 }
 
-export function literalTable(source: ts.Expression) {
-  let table = tableExpression(source);
+function withoutCopy(source: ts.Expression) {
+  const table = tableExpression(source);
   if (
     ts.isCallExpression(table) &&
     ts.isPropertyAccessExpression(table.expression) &&
     table.expression.name.text === "slice" &&
     table.arguments.length === 0
   )
-    table = tableExpression(table.expression.expression);
+    return tableExpression(table.expression.expression);
+  return table;
+}
+
+export function tableInput(source: ts.Expression) {
+  let table = withoutCopy(source);
   if (ts.isIdentifier(table)) {
     const decl = lexicalBinding(table);
     if (
@@ -91,9 +117,14 @@ export function literalTable(source: ts.Expression) {
       decl.end > table.pos ||
       !stableTable(decl)
     )
-      return;
-    table = tableExpression(decl.initializer);
+      return table;
+    table = withoutCopy(decl.initializer);
   }
+  return table;
+}
+
+export function literalTable(source: ts.Expression) {
+  const table = tableInput(source);
   if (
     ts.isArrayLiteralExpression(table) &&
     !table.elements.some((row) => ts.isSpreadElement(row) || ts.isOmittedExpression(row))
@@ -112,13 +143,61 @@ export function filteredTable(source: ts.Expression) {
   );
 }
 
+export function boundedSlice(source: ts.Expression) {
+  const table = tableExpression(source);
+  return (
+    ts.isCallExpression(table) &&
+    ts.isPropertyAccessExpression(table.expression) &&
+    table.expression.name.text === "slice" &&
+    table.arguments.length > 0
+  );
+}
+
+// Handle both tests iterating over cases and a loop registering a test for
+// each row. Arbitrary nested callbacks are not evidence the check runs.
+export function checkedIteration(call: ts.Node, owner?: ts.CallExpression) {
+  if (ts.isForOfStatement(call) && owner) {
+    const loop = checkedLoop(call);
+    return loop ? { loop, source: call.expression, owner } : undefined;
+  }
+  if (!ts.isCallExpression(call)) return;
+  const method = call.expression;
+  if (
+    !ts.isPropertyAccessExpression(method) ||
+    method.name.text !== "forEach" ||
+    method.questionDotToken ||
+    call.questionDotToken
+  )
+    return;
+  const fn = arrayCallback(call.arguments[0]);
+  if (!fn?.parameters[0]) return;
+  let body: ts.Node = fn.body;
+  if (!owner) {
+    if (ts.isBlock(body)) {
+      const statement = body.statements[0];
+      if (body.statements.length !== 1 || !statement || !ts.isExpressionStatement(statement)) return;
+      body = statement.expression;
+    }
+    if (!ts.isCallExpression(body) || testName(body)?.group !== false) return;
+    owner = body;
+    const callback = body.arguments.at(-1);
+    if (!callback || !(ts.isArrowFunction(callback) || ts.isFunctionExpression(callback))) return;
+    body = callback.body;
+  }
+  const loop = checkedRows(fn.parameters[0], body, "forEach:" + syntaxKey(fn.parameters[0]));
+  return loop ? { loop, source: method.expression, owner } : undefined;
+}
+
 // Tie the assertion to this loop's binding. A check that does not use a
 // row, or one inside a nested callback, is not proof of parameter coverage.
-export function checkedLoop(loop: ts.ForOfStatement) {
+function checkedLoop(loop: ts.ForOfStatement) {
   const list = loop.initializer;
   if (!ts.isVariableDeclarationList(list) || !(list.flags & ts.NodeFlags.Const)) return;
   if (list.declarations.length !== 1) return;
   const decl = list.declarations[0]!;
+  return checkedRows(decl, loop.statement, syntaxKey(loop.initializer));
+}
+function checkedRows(decl: ts.VariableDeclaration | ts.ParameterDeclaration, body: ts.Node, axis: string) {
   const derived = new Map<ts.VariableDeclaration, boolean>();
   function used(n: ts.Node): boolean {
     if (ts.isFunctionLike(n)) return false;
@@ -131,7 +210,7 @@ export function checkedLoop(loop: ts.ForOfStatement) {
         ts.isVariableDeclaration(binding) &&
         binding.initializer &&
         ts.isIdentifier(binding.name) &&
-        binding.pos >= loop.statement.pos &&
+        binding.pos >= body.pos &&
         binding.end <= n.pos &&
         ts.isVariableDeclarationList(binding.parent) &&
         binding.parent.flags & ts.NodeFlags.Const
@@ -159,12 +238,12 @@ export function checkedLoop(loop: ts.ForOfStatement) {
         for (let p: ts.Node = n; p && !ts.isFunctionLike(p); p = p.parent)
           if (ts.isIterationStatement(p, false))
             axes.push(ts.isForOfStatement(p) ? syntaxKey(p.initializer) : p.kind);
-        return JSON.stringify([syntaxKey(loop.initializer), axes]);
+        return JSON.stringify([axis, axes]);
       }
     }
     return ts.forEachChild(n, checked);
   }
-  return checked(loop.statement);
+  return checked(body);
 }
 
 // Show positions rather than copying fixture values into reports. Consume

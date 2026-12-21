@@ -7,6 +7,7 @@ import {
   literalSubject,
   matcherDirection,
   preservesMatcher,
+  selfComparison,
   trialChange,
   type Assertion,
 } from "./assertions.js";
@@ -25,7 +26,14 @@ import {
 import { HookSources, moveSyntax } from "./hook-setup.js";
 import { swallowedFailure } from "./failure-handling.js";
 import { testReturn } from "./test-branches.js";
-import { checkedLoop, filteredTable, literalTable, missingRows } from "./test-tables.js";
+import {
+  boundedSlice,
+  checkedIteration,
+  tableInput,
+  filteredTable,
+  literalTable,
+  missingRows,
+} from "./test-tables.js";
 import { testSupport, type TestLookup, type TestSupport } from "./test-support.js";
 import { changesState, testExtension, type Extension } from "./renames.js";
 import { parameterTable, runtimeSkip, rstestUtility } from "./rstest.js";
@@ -125,6 +133,7 @@ type Fact = {
   imported?: boolean;
   rows?: ts.ArrayLiteralExpression;
   filtered?: boolean;
+  sliced?: boolean;
   loop?: string;
   indirect?: boolean;
   test?: ts.CallExpression;
@@ -194,12 +203,14 @@ function rowEdit(path: string, output: string, was: Fact, next: Fact, callers?: 
         confidence: reduced ? "direct" : "contextual",
         reason: next.filtered
           ? "A filter now selects test inputs. The remaining row count depends on its predicate."
-          : "Parameter rows changed from " +
-            was.value +
-            " to " +
-            next.value +
-            "." +
-            (was.rows && next.rows ? missingRows(was.rows, next.rows) : ""),
+          : next.sliced
+            ? "A slice now selects test inputs. Check the range of cases that still run."
+            : "Parameter rows changed from " +
+              was.value +
+              " to " +
+              next.value +
+              "." +
+              (was.rows && next.rows ? missingRows(was.rows, next.rows) : ""),
         beforeLine: was.line,
         afterLine: next.line,
       },
@@ -285,17 +296,21 @@ function collect(file: ts.SourceFile, moved: Set<ts.CallExpression>, support?: T
     )
       add("cast");
     if (ts.isCatchClause(node) && discardsError(node)) add("silent-catch");
-    if (owner && ts.isForOfStatement(node)) {
-      const rows = literalTable(node.expression);
-      const filtered = filteredTable(node.expression);
-      const loop = (rows || filtered) && checkedLoop(node);
-      if (loop)
-        push("loop-rows", testScope(owner), {
-          key: JSON.stringify([loop, syntaxKey(rows ?? node.expression)]),
+    const each = inTest || owner ? checkedIteration(node, owner) : undefined;
+    if (each) {
+      const source = tableInput(each.source);
+      const rows = literalTable(each.source);
+      const filtered = filteredTable(source);
+      const sliced = boundedSlice(source);
+      const { loop } = each;
+      if (rows || filtered || sliced || (ts.isCallExpression(node) && ts.isIdentifier(source)))
+        push("loop-rows", testScope(each.owner), {
+          key: JSON.stringify([loop, syntaxKey(rows ?? source)]),
           value: rows ? String(rows.elements.length) : "dynamic",
-          line: lineOf(rows ?? node.expression),
+          line: lineOf(rows ?? source),
           loop,
           filtered,
+          sliced,
           rows,
         });
     }
@@ -365,6 +380,17 @@ function collect(file: ts.SourceFile, moved: Set<ts.CallExpression>, support?: T
           const scope = testScope(testOwner ?? node) || external || "<file>";
           const key = syntaxKey(node);
           const failure = swallowedFailure(node);
+          if (selfComparison(check))
+            push("self-comparison", scope, {
+              key,
+              value: node.getText(file),
+              line: lineOf(node),
+              detail: {
+                confidence: "direct",
+                subject: check.subjectLabel,
+                reason: "Both sides of this equality check read the same local binding.",
+              },
+            });
           // Outside test paths only the outer matcher is in the helper
           // index. Its inner expect() still has to validate the subject.
           if (external && !owner && !inTest && check.literal)
@@ -1338,6 +1364,7 @@ export function evidenceBatch(changes: Change[], map: Rules, lookup?: TestLookup
       const entry = {
         ...evidence(pair.path, pair.before, pair.after, map, pair, inputs),
         affected: inputs?.affected,
+        support: inputs,
       };
       return [pair.path, entry] as const;
     }),

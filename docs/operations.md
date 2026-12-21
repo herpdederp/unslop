@@ -122,7 +122,11 @@ A signed response records feedback. For a required merge approval the assigned h
 
 ### Verify rewritten tests
 
-When source and tests change together, the protected build worker replays ambiguous assertion rewrites after the ordinary suite passes. It pairs the same test file and full test title on both revisions. The worker runs both versions of the tests against both implementations, twice in fresh guests with the pinned tools and base TypeScript configuration. Targets in a file share those eight runs. Conventional test directories and test files travel with the tests. A helper outside those paths stays with its implementation. A local evidence scan or history audit never runs the replay.
+When source and tests change together, the protected build worker replays ambiguous assertion rewrites after the ordinary suite passes. It prefers the same file and full title. For a rename or move it can pair one missing registration with one new registration if the actions, checked expressions, positions and test options match. A pair adds a replay without clearing static loss findings. The result names the candidate test and, for a move or rename, its `original` identity.
+
+When a directly imported assertion helper changes, the worker runs the consuming test even if its file has no edits. The corresponding helper travels with the tests. Changes mixed with unrelated implementation edits in an external helper can leave the comparison unverified. A failure in the helper needs an assertion frame and a matching caller inside the test. A hook failure cannot establish a lost check.
+
+The worker runs both test versions against both implementations, twice in fresh guests with pinned tools and the base TypeScript configuration. Tests in the same file share runs on each revision. Conventional test directories travel with the tests. Local scans and history audits never execute replay.
 
 Inspect `rewrites` in the decision status or review packet. Each row includes the four outcomes when a matching observation is available.
 

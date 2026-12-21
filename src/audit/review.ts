@@ -205,6 +205,7 @@ function reason(f: AuditFinding, concentrated: boolean) {
   if (f.kind === "property-runs-reduced") return [80, "A property test now uses fewer trials."] as const;
   if (losses.has(f.kind)) return [70, "An original test or assertion has no matched replacement."] as const;
   if (f.kind === "literal-assertion") return [60, "An assertion checks a literal value."] as const;
+  if (f.kind === "self-comparison") return [90, "A check compares the result with itself."] as const;
   if (f.kind === "runner-tamper" || f.kind === "runner")
     return [50, "The change can affect how the runner executes tests."] as const;
   if (f.kind === "suppression") return [40, "A tool suppression was introduced or changed."] as const;

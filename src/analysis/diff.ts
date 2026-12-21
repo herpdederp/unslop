@@ -184,7 +184,7 @@ export function analyze(before: Tree, after: Tree, spec: Spec, policy: Policy) {
     mismatch: !applicable.includes(spec.declared_class),
     scenarios,
     tests: unique(tests),
-    rewrites: rewriteTargets(before, after, changed, edits),
+    rewrites: rewriteTargets(before, after, changed, findings),
     visual: changed.some((p) => matches(p, map.ui)),
   };
 }

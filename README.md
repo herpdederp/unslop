@@ -6,7 +6,7 @@ A merge controller, session broker and two protected observers for one private T
 
 ## Check evidence locally
 
-The [standalone CLI](docs/cli-install.md) includes `audit`, `evidence` and `evaluate` with three runtime dependencies. Use a [shared profile](docs/evidence.md#shared-profiles) to apply the same protected paths in local checks and history reports.
+The [standalone CLI](docs/cli-install.md) includes `audit`, `evidence` and `evaluate`. Use a [shared profile](docs/evidence.md#shared-profiles) to apply the same protected paths in local checks and history reports.
 
 Use the [standalone evidence command](docs/evidence.md) to compare a Git base with files on disk, including untracked files. It needs no product build, policy, spec, service, or hook installation. Build Unslop once with Node 24 and its dependencies installed.
 

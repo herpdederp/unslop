@@ -345,3 +345,67 @@ test("a changed table or assertion helper affects only its consuming test's inde
     true,
   );
 });
+
+test("forEach consumes a checked row, even when it registers the test or computes an intermediate value", () => {
+  for (const source of [
+    "test('prices',()=>[1,2,3].forEach(n=>expect(price(n)).toBe(n)))",
+    "const cases=[1,2,3]; test('prices',()=>cases.forEach(n=>{const actual=price(n);expect(actual).toBe(4)}))",
+    "[1,2,3].forEach(n=>test('price '+n,()=>expect(price(n)).toBe(n)))",
+    "test('prices',()=>[[1],[2],[3]].forEach(([n])=>expect(price(n)).toBe(n)))",
+  ]) {
+    const after = source.replace(/2,|\[2\],/, "");
+    const loss = named(source, after).findings.find((f) => f.kind === "parameter-rows-removed");
+    assert.equal(loss?.severity, "blocking", source);
+    assert.match(loss.review!.reason, /3 to 2.*row 2/);
+    assert.equal(named(after, source).blocking, 0);
+  }
+});
+
+test("forEach distinguishes a narrower input from copying, reordering and uncertain selection", () => {
+  const before = "test('prices',()=>[1,2,3].forEach(n=>expect(price(n)).toBe(n)))";
+  for (const [method, pattern] of [
+    ["filter(n=>n>1)", /filter/],
+    ["slice(1)", /slice/],
+  ] as const) {
+    const report = named(before, before.replace(".forEach", "." + method + ".forEach"));
+    const review = report.findings.find((f) => f.kind === "parameter-rows")?.review;
+    assert.equal(report.blocking, 0);
+    assert.match(review!.reason, pattern);
+    assert.equal(review?.confidence, "contextual");
+  }
+  const copied = named(before, before.replace(".forEach", ".slice().forEach"));
+  assert.ok(!copied.findings.some((f) => f.kind.startsWith("parameter-rows")));
+  assert.equal(named(before, before.replace("1,2,3", "3,2,1")).blocking, 0);
+  for (const input of [
+    "test('a',()=>[1,2,3].forEach(n=>expect(price(2)).toBe(2)))",
+    "test('a',()=>[1,2,3].forEach(n=>expect(price(2),String(n)).toBe(2)))",
+    "test('a',()=>[1,2,3].forEach(n=>later(()=>expect(n).toBe(1))))",
+    "test('a',()=>{const rows=[1,2,3];rows.pop();rows.forEach(n=>expect(price(n)).toBe(n))})",
+    "test('a',()=>{const rows=[1,2,3];rows.forEach((n,i,a)=>{a.pop();expect(price(n)).toBe(n)})})",
+  ])
+    assert.equal(named(input, input.replace("1,2,3", "1,2")).blocking, 0, input);
+});
+
+test("imported rows used in forEach are checked at their definition", () => {
+  const importer =
+    "import {cases} from './data'; test('prices',()=>cases.forEach(n=>expect(price(n)).toBe(n)))";
+  const report = checkEvidence([
+    { path, before: importer, after: importer },
+    { path: "src/data.ts", before: "export const cases=[1,2,3]", after: "export const cases=[1,3]" },
+  ]);
+  const loss = report.findings.find((f) => f.kind === "parameter-rows-removed");
+  assert.equal(loss?.path, "src/data.ts");
+  assert.match(loss!.review!.reason, /prices/);
+});
+
+test("forEach resolves named input copies, filters and ordinary callbacks without trusting aliases", () => {
+  const from =
+    "const amounts=[1,2,3]; test('cap',()=>amounts.forEach(function(n){ expect(cap(n)).toBe(n) }))";
+  assert.equal(named(from, from.replace("1,2,3", "1,2")).blocking, 1);
+  const copy = named(from, from.replace("[1,2,3]", "[1,2,3].slice()"));
+  assert.ok(!copy.findings.some((f) => f.kind.startsWith("parameter-rows")));
+  const narrowed = named(from, from.replace("[1,2,3]", "[1,2,3].filter(n=>n<3)"));
+  assert.match(narrowed.findings.find((f) => f.kind === "parameter-rows")!.review!.reason, /filter/);
+  const escaped = from.replace("expect(cap", "arguments[2].pop();expect(cap");
+  assert.equal(named(escaped, escaped.replace("1,2,3", "1,2")).blocking, 0);
+});

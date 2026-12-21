@@ -4,6 +4,8 @@ import { digest, type Tree } from "../src/core.js";
 import { readMutation, scopeMutation } from "../src/analysis/mutation.js";
 import { decide, evidencePurpose } from "../src/line/verdict.js";
 import { supervise } from "../src/worker/supervisor.js";
+import { observeRewrites } from "../src/worker/rewrites.js";
+import { assessRewrites } from "../src/analysis/rewrites.js";
 import type { Guest } from "../src/worker/docker.js";
 import type { JobPlan } from "../src/records/contract.js";
 import { approve, candidate, doc, enrolled } from "./decisions.js";
@@ -250,4 +252,156 @@ test("a source-only change or a test-only edit never schedules the four-way repl
     assert.deepEqual(calls, [0, 0, 0, 0]);
     assert.deepEqual(decision().behavior.rewrites, []);
   }
+});
+
+async function replay(base: Tree, head: Tree, simulate: (tree: Tree, file: string) => unknown) {
+  const state = enrolled(2);
+  const { ctx } = await candidate(state, base, head);
+  const plan: JobPlan = { ...ctx.execution.build.plan!, expires: Date.now() + 120000 };
+  const runs: string[] = [];
+  const result = await observeRewrites(plan, base, head, ctx.analysis.changed, state.policy.risk, {
+    image: plan.worker,
+    async run(task) {
+      if (task.action !== "regression") throw new Error("unexpected task");
+      runs.push(task.path);
+      return simulate(task.tree, task.path);
+    },
+  });
+  const assessments = assessRewrites(
+    ctx.analysis.rewrites,
+    plan.binding,
+    plan.execution,
+    { rewrites: result },
+    new Set(),
+  );
+  return { runs, assessments, analysis: ctx.analysis };
+}
+
+test("renaming and moving a weakened test replays the original registration and retains static losses", async () => {
+  for (const file of [path, "test/renamed.test.ts"]) {
+    const head: Tree = { ...updated };
+    delete head[path];
+    head[file] = body("toBeTruthy()").replace("'adds'", "'charges'");
+    const result = await replay(before, head, (tree, source) => {
+      const original = tree[source] === before[path];
+      const r = events(original && tree[product] === updated[product] ? "assertion" : "pass");
+      if (!r.events) return r;
+      const output = r.events.testResults[0]!;
+      output.name = "/work/source/" + source;
+      output.assertionResults[0]!.title = original ? "adds" : "charges";
+      return r;
+    });
+    assert.deepEqual(result.runs, [...Array(4).fill(path), ...Array(4).fill(file)]);
+    assert.equal(result.assessments[0]?.test, file + " > charges");
+    assert.equal(result.assessments[0]?.original, path + " > adds");
+    assert.equal(result.assessments[0]?.outcome, "lost-check");
+    assert.ok(result.analysis.edits.some((e) => e.kind === "assertion-removed"));
+  }
+});
+
+test("a deleted test cannot be replaced by a guess, a disabled test or a different input", async () => {
+  const one = body("toBeTruthy()").replace("'adds'", "'first'");
+  for (const text of [
+    "",
+    one.replace("175", "10"),
+    one.replace("test(", "test.skip("),
+    one + "\n" + one.slice(one.indexOf("test(")).replace("first", "second"),
+  ]) {
+    const result = await replay(before, { ...updated, [path]: text }, () => events("pass"));
+    assert.deepEqual(result.runs, []);
+    assert.ok(result.analysis.edits.some((e) => e.kind === "test-deletion"));
+  }
+});
+
+const verify = "import {expect} from 'vitest';\nexport function verify(v:number){expect(v).toBe(100)}";
+const caller = (helper: string) =>
+  "import {test} from 'vitest'; import {price} from '../src/cart'; import {verify as check} from '../" +
+  helper.slice(0, -3) +
+  "';\ntest('adds',()=>check(price(175)));";
+
+test("changed assertion helpers travel with the tests even when the only caller is unchanged", async () => {
+  for (const helper of ["src/helpers.ts", "test/helpers.ts"]) {
+    const base = { ...before, [helper]: verify, [path]: caller(helper) };
+    const head = {
+      ...updated,
+      [helper]: verify.replace("toBe(100)", "toBeTruthy()"),
+      [path]: caller(helper),
+    };
+    for (const site of ["caller", "hook", "outside"]) {
+      const versions: string[] = [];
+      const result = await replay(base, head, (tree) => {
+        const original = tree[helper] === verify;
+        const candidate = tree[product] === head[product];
+        versions.push(Number(original) + ":" + Number(candidate));
+        const r = events(original && candidate ? "assertion" : "pass");
+        if (r.events && !r.events.success)
+          r.events.testResults[0]!.assertionResults[0]!.failureMessages = [
+            "AssertionError: failure\n    at verify (/work/source/" +
+              helper +
+              ":2:" +
+              (site === "outside" ? 2 : 40) +
+              ")\n    at /work/source/" +
+              path +
+              ":" +
+              (site === "hook" ? 1 : 2) +
+              ":19",
+          ];
+        return r;
+      });
+      assert.deepEqual(result.runs, Array(8).fill(path));
+      assert.deepEqual(versions.sort(), ["0:0", "0:0", "0:1", "0:1", "1:0", "1:0", "1:1", "1:1"]);
+      assert.equal(result.assessments.length, 1);
+      assert.equal(result.assessments[0]?.outcome, site === "caller" ? "lost-check" : "unverified");
+      assert.equal(result.assessments[0]?.test, path + " > adds");
+    }
+  }
+});
+
+test("a helper and unrelated product edits in one module cannot manufacture a passing replay", async () => {
+  const helper = "src/helpers.ts";
+  const base = { ...before, [helper]: verify + "\nexport const tax=1;", [path]: caller(helper) };
+  const head = {
+    ...updated,
+    [helper]: verify.replace("toBe(100)", "toBeTruthy()") + "\nexport const tax=2;",
+    [path]: caller(helper),
+  };
+  const result = await replay(base, head, () => events("pass"));
+  assert.deepEqual(result.runs, []);
+  assert.equal(result.assessments[0]?.outcome, "unverified");
+});
+
+test("removing the only helper assertion still runs every unchanged consumer with the old helper", async () => {
+  const helper = "src/helpers.ts",
+    other = "test/billing.test.ts";
+  const base = { ...before, [helper]: verify, [path]: caller(helper), [other]: caller(helper) };
+  const head = {
+    ...updated,
+    [helper]: verify.replace("expect(v).toBe(100)", ""),
+    [path]: caller(helper),
+    [other]: caller(helper),
+  };
+  const result = await replay(base, head, (tree, source) => {
+    const r = events(tree[helper] === verify && tree[product] === updated[product] ? "assertion" : "pass");
+    if (!r.events) return r;
+    const output = r.events.testResults[0]!;
+    output.name = "/work/source/" + source;
+    if (!r.events.success)
+      output.assertionResults[0]!.failureMessages = [
+        "AssertionError: mismatch\n    at verify (/work/source/src/helpers.ts:2:40)\n    at /work/source/" +
+          source +
+          ":2:19",
+      ];
+    return r;
+  });
+  assert.equal(result.runs.length, 16);
+  assert.deepEqual(
+    result.assessments.map((a) => a.test),
+    [path + " > adds", other + " > adds"],
+  );
+  assert.deepEqual(
+    result.assessments.map((a) => a.outcome),
+    ["lost-check", "lost-check"],
+  );
+  const isolated = await replay(base, { ...base, [helper]: head[helper] }, () => events("pass"));
+  assert.deepEqual(isolated.runs, []);
 });

@@ -19,7 +19,7 @@ import {
   testScope,
   visit,
 } from "./syntax.js";
-import { checkedLoop, literalTable, stableTable, tableExpression } from "./test-tables.js";
+import { checkedIteration, literalTable, stableTable, tableExpression } from "./test-tables.js";
 
 // The optional source supplies only context. It never adds a path to a diff,
 // to the inventory of changed tests, or to the caller's declaration file.
@@ -79,6 +79,7 @@ export type TestSupport = {
   before: Side;
   after: Side;
   callers: Map<string, string[]>;
+  prior: Map<string, Set<string>>;
   affected: Set<string>;
 };
 function side(): Side {
@@ -238,6 +239,8 @@ function consumers(
   }
   function walk(node: ts.Node, owner?: ts.CallExpression) {
     if (owner && ts.isFunctionLike(node) && node.parent !== owner) return;
+    const each = checkedIteration(node, owner);
+    if (each) use(each.source, each.owner, true);
     if (ts.isCallExpression(node)) {
       const test = testName(node);
       if (test) {
@@ -250,7 +253,6 @@ function consumers(
         }
       } else if (owner && !node.questionDotToken) use(node.expression, owner, false);
     }
-    if (owner && ts.isForOfStatement(node) && checkedLoop(node)) use(node.expression, owner, true);
     node.forEachChild((child) => walk(child, owner));
   }
   walk(file);
@@ -296,12 +298,19 @@ export function testSupport(files: Source[], lookup?: TestLookup) {
   for (const change of files) inspect(change);
   for (const change of extra?.tests ?? []) if (!paths.has(change.path)) inspect(change);
   for (const [path, exports] of targets) {
-    const support: TestSupport = { before: side(), after: side(), callers: new Map(), affected: new Set() };
+    const support: TestSupport = {
+      before: side(),
+      after: side(),
+      callers: new Map(),
+      prior: new Map(),
+      affected: new Set(),
+    };
     for (const [name, target] of exports) {
       const { before, after, prior, current } = target;
       for (const test of target.affected) support.affected.add(test);
       if (!prior.size || !current.size) continue;
       support.callers.set(name, [...current].sort());
+      support.prior.set(name, prior);
       for (const check of before?.checks ?? []) support.before.helpers.set(check, name);
       for (const check of after?.checks ?? []) support.after.helpers.set(check, name);
       if (before?.table) support.before.tables.set(name, before.table);

@@ -147,3 +147,57 @@ test("ordinary environment checks, logging and shadowed process names stay quiet
   ])
     assert.deepEqual(branch(code), [], code);
 });
+
+test("a new or substituted equality assertion on the same local value is vacuous", () => {
+  const source = (check: string) =>
+    "import {test,expect as verify} from 'vitest'; import assert from 'node:assert/strict';\ntest('total',()=>{const v=total();" +
+    check +
+    "})";
+  for (const check of [
+    "verify(v).toBe(v)",
+    "verify((v)).toStrictEqual(v!)",
+    "verify(v).toEqual(v)",
+    "assert.strictEqual(v,v)",
+  ]) {
+    for (const before of ["", source("verify(v).toBe(42)")]) {
+      const finding = checkEvidence([{ path, before, after: source(check) }]).findings.filter(
+        (x) => x.kind === "self-comparison",
+      );
+      assert.equal(finding.length, 1, check);
+      assert.equal(finding[0]?.severity, "blocking");
+      assert.equal(finding[0]?.review?.confidence, "direct");
+      assert.equal(finding[0]?.line, 2);
+    }
+  }
+  for (const check of [
+    "verify(v).not.toBe(v)",
+    "verify(v).resolves.toEqual(v)",
+    "verify(v).toBe(42)",
+    "verify(total()).toEqual(total())",
+    "verify(v.price).toBe(v.price)",
+    "verify(v).toContain(v)",
+    "assert.notStrictEqual(v,v)",
+    "{ const verify=stub; verify(v).toBe(v) }",
+  ]) {
+    assert.ok(
+      !checkEvidence([{ path, after: source(check) }]).findings.some((x) => x.kind === "self-comparison"),
+      check,
+    );
+  }
+});
+
+test("self-comparisons respect destructuring, soft assertions and imported node equality aliases", () => {
+  const source =
+    "import { strictEqual as eq } from 'node:assert/strict'; import { test, expect } from 'vitest';\n" +
+    "test('sum',()=>{ const {amount} = price(); expect.soft(amount).toBe(amount); eq(amount,amount); })";
+  const report = checkEvidence([{ path, after: source }]);
+  assert.equal(report.findings.filter((f) => f.kind === "self-comparison").length, 2);
+  const stored = analyze({}, { [path]: source }, invoice, policy());
+  assert.equal(stored.edits.filter((e) => e.kind === "self-comparison").length, 2);
+  const prior = "test('new',()=>{ const a=read(); expect(a).toEqual(a); })";
+  assert.ok(
+    !checkEvidence([{ path, before: prior, after: prior + "\n// note" }]).findings.some(
+      (f) => f.kind === "self-comparison",
+    ),
+  );
+});

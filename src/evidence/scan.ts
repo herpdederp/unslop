@@ -7,6 +7,7 @@ import { logFindings } from "./log.js";
 import { workingChanges } from "./worktree.js";
 import { relatedChanges } from "./context.js";
 import { gitTests } from "./test-context.js";
+import { patchCoverage } from "./patch-coverage.js";
 
 export function scan(options: {
   repo: string;
@@ -18,6 +19,8 @@ export function scan(options: {
   declarations?: string;
   log?: string;
   task?: string;
+  coverage?: string;
+  coverageRevision?: string;
 }) {
   const { protect, unprotect, profileDigest } = loadProfile(
     options.repo,
@@ -53,5 +56,13 @@ export function scan(options: {
       report = checkEvidence(changes, declarations, true, protect, { related, unprotect, lookup });
   }
   const log = options.log ? logFindings(options.log, root, base, report, options.task) : undefined;
-  return { root, changes, report: { base, profileDigest, ...report, log } };
+  const coverage =
+    options.coverage !== undefined
+      ? patchCoverage(root, base, changes, options.coverage, options.coverageRevision, options.repo)
+      : undefined;
+  return {
+    root,
+    changes,
+    report: { base, profileDigest, ...report, log, ...(coverage && { patchCoverage: coverage }) },
+  };
 }

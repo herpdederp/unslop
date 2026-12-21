@@ -87,6 +87,7 @@ const blocking = {
   "assertion-swallowed": "Let the assertion fail the test. Rethrow the error or move cleanup into finally.",
   "matcher-widened": "Check the precise result again or justify the wider matcher.",
   "literal-assertion": "Assert on the result of the code under test instead of a literal.",
+  "self-comparison": "Compare the result with an independently expected value.",
   suppression: "Fix the underlying diagnostic or justify this specific suppression.",
   runner: "Restore the original runner settings or explain the change.",
   "runner-tamper": "Remove the interference with the test process or explain why it is necessary.",

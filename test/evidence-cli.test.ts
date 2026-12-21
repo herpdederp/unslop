@@ -7,6 +7,7 @@ import {
   renameSync,
   symlinkSync,
   truncateSync,
+  utimesSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -624,4 +625,138 @@ test("the hook process prints one JSON reply, or a Copilot warning on stderr wit
   const malformed = hook({ hook_event_name: "PostToolUse", cwd: repo, tool_name: " " });
   assert.equal(malformed.status, 2);
   assert.match(malformed.stderr, /Invalid hook input/);
+});
+
+test("LCOV intersects only changed source lines, unions runs and never changes the gate", (t) => {
+  const { repo, base, put, log } = fixture(t);
+  put("lib.ts", "const prior = 1;\nconst fee = 2;\nconst total = fee + prior;\n");
+  put("new.ts", "const flag = false;\n");
+  put(subject, source.replace("it(", "it.skip("));
+  writeFileSync(
+    log,
+    [
+      "TN:unit",
+      "SF:./lib.ts",
+      "DA:1,22",
+      "DA:2,0",
+      "DA:3,0",
+      "end_of_record",
+      "SF:" + join(repo, "lib.ts"),
+      "DA:2,1,checksum",
+      "end_of_record",
+      "SF:new.ts",
+      "DA:1,0",
+      "end_of_record",
+      "SF:" + subject,
+      "DA:1,1000",
+      "end_of_record",
+    ].join("\r\n"),
+  );
+  const args = ["--repo", repo, "--base", base, "--coverage", log];
+  const { data, message } = cli(args, 1, true);
+  const { patchCoverage: result, ...unchanged } = data;
+  assert.equal(result.status, "measured");
+  assert.equal(result.format, "lcov");
+  assert.equal(result.covered, 1);
+  assert.equal(result.executable, 3);
+  assert.equal(result.percent, 33.33);
+  assert.deepEqual(
+    result.files.map((f: { path: string; uncovered: number[] }) => [f.path, f.uncovered]),
+    [
+      ["lib.ts", [3]],
+      ["new.ts", [1]],
+    ],
+  );
+  assert.match(message, /lib\.ts.*uncovered lines 3/);
+  const baseline = cli(["--repo", repo, "--base", base, "--json"], 1).data;
+  assert.deepEqual(unchanged, baseline);
+  const scoped = cli([...args, "--file", "lib.ts", "--json"], 0);
+  assert.equal(scoped.message, "");
+  assert.equal(scoped.data.patchCoverage.percent, 50);
+  assert.equal(scoped.data.blocking, 0);
+  assert.ok(!("patchCoverage" in scan({ repo, base }).report));
+});
+
+test("Cobertura reads class lines under the declared source root and ignores aggregate and method hits", (t) => {
+  const { repo, base, put, log } = fixture(t);
+  mkdirSync(join(repo, "src"));
+  put("src/tax&fee.ts", "export const fee=5;\nexport const tax=2;\n");
+  const xml =
+    '<?xml version="1.0"?>\n<!DOCTYPE coverage SYSTEM "http://example.invalid/coverage.dtd">\n' +
+    '<coverage line-rate="0.99"><sources><source>src</source></sources><packages><package><classes>' +
+    '<class filename="tax&amp;fee.ts"><methods><method><lines><line hits="999" number="1"/></lines></method></methods>' +
+    '<lines><line hits="0" number="1"/><line number="2" hits="0"/></lines></class>' +
+    "</classes></package></packages></coverage>";
+  writeFileSync(log, xml);
+  const result = cli(["--repo", repo, "--base", base, "--coverage", log], 0);
+  assert.equal(result.data.patchCoverage.format, "cobertura");
+  assert.equal(result.data.patchCoverage.percent, 0);
+  assert.deepEqual(result.data.patchCoverage.files[0].uncovered, [1, 2]);
+  assert.match(result.message, /0\/2/);
+  for (const invalid of [
+    xml.slice(0, -20),
+    xml.replace('hits="0"', 'hits="NaN"'),
+    xml.replace("<source>src</source>", "<source>src</source><source>other</source>"),
+    xml.replace(
+      'SYSTEM "http://example.invalid/coverage.dtd"',
+      '[<!ENTITY private SYSTEM "file:///private">]',
+    ),
+  ]) {
+    writeFileSync(log, invalid);
+    const coverage = scan({ repo, base, coverage: log }).report.patchCoverage!;
+    assert.equal(coverage.status, "unknown");
+    assert.equal(coverage.percent, null);
+  }
+});
+
+test("missing, stale, malformed and partial reports cannot imply zero or complete patch coverage", (t) => {
+  const { repo, base, put, log } = fixture(t);
+  put("lib.ts", "const prior = 2;\n");
+  const opts = { repo, base, coverage: log };
+  const measure = () => scan(opts).report.patchCoverage!;
+  const valid = "SF:lib.ts\nDA:1,10\nend_of_record\n";
+  assert.equal(measure().status, "unknown");
+  for (const invalid of [
+    "{}",
+    valid.replace("lib.ts", "../lib.ts"),
+    valid.replace("lib.ts", "other/lib.ts"),
+    valid.replace("1,10", "2,10"),
+    valid.replace("1,10", "1,-1"),
+    valid.replace("end_of_record", ""),
+  ]) {
+    writeFileSync(log, invalid);
+    assert.equal(measure().percent, null, invalid);
+  }
+  writeFileSync(log, valid);
+  utimesSync(log, 1, 1);
+  assert.match(measure().reason!, /predates/);
+  put("missing.ts", "export const extra = 1;");
+  writeFileSync(log, valid);
+  const partial = measure();
+  assert.equal(partial.status, "partial");
+  assert.equal(partial.percent, null);
+  assert.equal(partial.files[1]?.path, "missing.ts");
+  assert.match(partial.files[1]!.reason!, /No line records/);
+});
+
+test("pinned coverage requires the current revision and unchanged sources including tests", (t) => {
+  const { repo, base, put, log } = fixture(t);
+  put("lib.ts", "const prior = 2;\n");
+  git(repo, ["add", "--all"]);
+  git(repo, ["-c", "user.email=test@example.invalid", "-c", "user.name=Test", "commit", "-qm", "change"]);
+  const head = git(repo, ["rev-parse", "HEAD"]).toString().trim();
+  writeFileSync(log, "SF:lib.ts\nDA:1,1\nend_of_record");
+  const args = ["--repo", repo, "--base", base, "--coverage", log, "--coverage-revision"];
+  assert.equal(cli([...args, head], 0).data.patchCoverage.percent, 100);
+  assert.equal(cli([...args, base], 0).data.patchCoverage.status, "unknown");
+  put("new.test.ts", "test('new',()=>expect(sum()).toBe(1))");
+  assert.equal(
+    scan({ repo, base, coverage: log, coverageRevision: head, file: ["lib.ts"] }).report.patchCoverage
+      ?.status,
+    "unknown",
+  );
+  assert.match(
+    cli(["--repo", repo, "--base", base, "--coverage-revision", head], 2).message,
+    /revision-needs-coverage/,
+  );
 });

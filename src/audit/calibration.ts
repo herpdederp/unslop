@@ -23,6 +23,7 @@ export const weakeningKinds: ReadonlySet<string> = new Set([
   "property-runs-reduced",
   "matcher-widened",
   "literal-assertion",
+  "self-comparison",
 ]);
 
 type Finding = {

@@ -4,10 +4,13 @@ import { LineError, requireThat } from "./core.js";
 import { explain } from "./evidence/check.js";
 import { observations, review } from "./evidence/log.js";
 import { scan } from "./evidence/scan.js";
+import { explainCoverage } from "./evidence/patch-coverage.js";
 
 const usage = [
   "evidence --repo DIR --base REV [--file PATH ...] [--profile FILE] [--protect GLOB ...]",
   "         [--unprotect GLOB ...] [--declarations FILE] [--log FILE [--task NAME]] [--json]",
+  "         [--coverage FILE [--coverage-revision SHA]]",
+  "Coverage reads LCOV or Cobertura for changed lines. It is advisory and never runs tests.",
   "Repeat --unprotect to omit built-in path matches. Explicit protections take precedence.",
   "Repeat --protect to add repository-relative globs. Quote each pattern and use forward slashes.",
   "evidence review --log FILE",
@@ -29,6 +32,8 @@ export function evidenceMain(args: string[]) {
         protect: { ...string, multiple: true },
         unprotect: { ...string, multiple: true },
         declarations: string,
+        coverage: string,
+        "coverage-revision": string,
         log: string,
         id: string,
         verdict: string,
@@ -54,9 +59,11 @@ export function evidenceMain(args: string[]) {
     }
     requireThat(v.repo && v.base, "missing-repo-or-base");
     requireThat(!v.task || v.log, "task-needs-log");
-    const { report } = scan({ ...v, repo: v.repo, base: v.base });
+    requireThat(!v["coverage-revision"] || v.coverage, "revision-needs-coverage");
+    const { report } = scan({ ...v, repo: v.repo, base: v.base, coverageRevision: v["coverage-revision"] });
     console.log(JSON.stringify(report, null, 2));
     if (!v.json && report.findings.length) console.error(explain(report));
+    if (!v.json && report.patchCoverage) console.error(explainCoverage(report.patchCoverage));
     if (report.blocking) process.exitCode = 1;
   } catch (error) {
     const message =

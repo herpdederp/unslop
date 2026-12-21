@@ -119,6 +119,64 @@ function subjectName(node: ts.Expression): string | undefined {
 }
 
 export type Assertion = NonNullable<ReturnType<typeof assertion>>;
+
+// Match reads of one local binding. Repeated calls, getters and even two
+// identical-looking indexed expressions can legitimately yield different values.
+export function selfComparison({ call, matcher, expression, negated }: Assertion) {
+  if (!expression || negated || call.questionDotToken) return false;
+  const callee = call.expression;
+  let expected: ts.Expression | undefined;
+  if (
+    ts.isPropertyAccessExpression(callee) &&
+    ts.isCallExpression(callee.expression) &&
+    /^to(?:Be|Equal|StrictEqual)$/.test(matcher) &&
+    call.arguments.length === 1
+  ) {
+    const root = callee.expression.expression;
+    const expect =
+      ts.isPropertyAccessExpression(root) && root.name.text === "soft" ? root.expression : root;
+    if (
+      !(ts.isIdentifier(expect) && frameworkName(expect) === "expect") &&
+      !(
+        ts.isPropertyAccessExpression(expect) &&
+        expect.name.text === "expect" &&
+        ts.isIdentifier(expect.expression) &&
+        contextOwner(expect.expression)
+      )
+    )
+      return false;
+    expected = call.arguments[0];
+  } else if (
+    ts.isPropertyAccessExpression(callee) &&
+    ts.isIdentifier(callee.expression) &&
+    frameworkName(callee.expression) === "assert" &&
+    /^(strictEqual|deepStrictEqual|equal|deepEqual)$/.test(matcher)
+  ) {
+    expected = call.arguments[1];
+  } else if (ts.isIdentifier(callee) && frameworkName(callee) === "assert") {
+    const method = lexicalBinding(callee);
+    if (
+      method &&
+      ts.isImportSpecifier(method) &&
+      /^(strictEqual|deepStrictEqual|equal|deepEqual)$/.test((method.propertyName ?? method.name).text)
+    )
+      expected = call.arguments[1];
+  }
+  if (!expected) return false;
+  const a = unwrap(expression),
+    b = unwrap(expected);
+  if (!ts.isIdentifier(a) || !ts.isIdentifier(b) || a.text !== b.text) return false;
+  let binding = lexicalBinding(a);
+  if (!binding || binding !== lexicalBinding(b)) return false;
+  while (ts.isBindingElement(binding)) binding = binding.parent.parent;
+  return (
+    ts.isParameter(binding) ||
+    (ts.isVariableDeclaration(binding) &&
+      ts.isVariableDeclarationList(binding.parent) &&
+      !!(binding.parent.flags & ts.NodeFlags.Const))
+  );
+}
+
 function numericBound(value: ts.Expression | undefined) {
   if (!value) return;
   const n = unwrap(value);

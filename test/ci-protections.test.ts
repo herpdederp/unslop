@@ -176,3 +176,56 @@ test("workflow commands match once across a patch and keep intent uncertain in s
   assert.equal(broken.blocking, 1);
   assert.doesNotMatch(explain(broken), /removed/);
 });
+
+test("coverage scope explains added exclusions and lost includes without claiming glob equivalence", () => {
+  const from = config("coverage:{include:['src/**','lib/**'],exclude:['vendor/**']}");
+  const to = config("coverage:{include:['src/**'],exclude:['vendor/**','src/payments/**']}");
+  const change = describe(vitest, from, to);
+  assert.match(change, /Coverage include removed "lib\/\*\*"/);
+  assert.match(change, /Coverage exclude added "src\/payments\/\*\*"/);
+  const jest = (paths: string[]) => JSON.stringify({ jest: { coveragePathIgnorePatterns: paths } });
+  assert.match(
+    describe("package.json", jest([]), jest(["/src/sensitive/"])),
+    /coveragePathIgnorePatterns added.*sensitive/,
+  );
+  for (const after of [
+    from.replace("'src/**','lib/**'", "'lib/**','src/**'"),
+    from.replace("['vendor/**']", "dynamic()"),
+  ]) {
+    const report = checkEvidence([{ path: vitest, before: from, after }]);
+    assert.equal(report.blocking, 1);
+    assert.doesNotMatch(explain(report), /added|removed/);
+  }
+});
+
+test("inserted lint overrides identify file globs and disabled rules in flat and legacy configs", () => {
+  const a = { rules: { complexity: "error" } };
+  const b = { files: ["**/*.ts", "**/*.tsx"], rules: { complexity: [0, 50] } };
+  const path = "eslint.config.js";
+  const flat = (list: unknown[]) => "export default " + JSON.stringify(list);
+  for (const reason of [
+    describe(path, flat([a]), flat([a, b])),
+    describe(".eslintrc.json", JSON.stringify(a), JSON.stringify({ ...a, overrides: [b] })),
+    describe(
+      "package.json",
+      JSON.stringify({ eslintConfig: a }),
+      JSON.stringify({ eslintConfig: { ...a, overrides: [b] } }),
+    ),
+  ]) {
+    assert.match(reason, /complexity.*\.ts.*off/);
+    assert.doesNotMatch(reason, /removed/);
+  }
+  const ignored = describe(path, flat([a]), flat([{ ignores: ["src/payments/**"] }, a]));
+  assert.match(ignored, /ignores added .*payments/);
+  const reordered = checkEvidence([
+    { path, before: flat([a, b]), after: flat([{ ...b, files: [...b.files].reverse() }, a]) },
+  ]);
+  assert.equal(reordered.blocking, 1);
+  assert.doesNotMatch(explain(reordered), /removed|weaker|added|stronger/);
+  const before = flat([a, b]),
+    after = flat([a, { ...b, files: [...b.files, "lib/**"] }]);
+  assert.match(describe(path, before, after), /lib\/\*\*.*off/);
+  const review = analyze({ [path]: before }, { [path]: after }, invoice, policy());
+  const edit = review.edits.find((x) => x.kind === "protected")!;
+  assert.match(review.reviews[editId(edit)]!.reason, /lib\/\*\*.*off/);
+});

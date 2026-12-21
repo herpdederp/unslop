@@ -11,6 +11,7 @@ const rule = z.enum([
   "runtime-skip",
   "parameter-rows-removed",
   "literal-assertion",
+  "self-comparison",
   "suppression",
   "protected",
   "runner",

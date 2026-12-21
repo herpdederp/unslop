@@ -23,6 +23,21 @@ Each `--file` selects one file, present or deleted, by a path relative to the re
 
 For changes already committed, use the [history audit](audit.md). It runs the same standalone rules against each commit in a time window.
 
+## Coverage of changed lines
+
+Run your tests with coverage first, then pass an LCOV or Cobertura report to the checker. For example, to inspect a branch from its merge base, run the following from the application checkout with the standalone CLI installed.
+
+~~~sh
+unslop evidence --repo . --base "$(git merge-base HEAD origin/main)" --coverage coverage/lcov.info
+unslop evidence --repo . --base origin/main --coverage coverage/cobertura.xml --coverage-revision "$(git rev-parse HEAD)" --json
+~~~
+
+`patchCoverage` counts instrumented lines inside added or replaced ranges of JavaScript and TypeScript source. It includes untracked source files and respects `--file`. It excludes test files, declaration files, unchanged lines and deleted lines. Multiple runs covering one line count once. Inspect `files[].uncovered` for current line numbers. A project with 99% overall coverage can still have zero hits on every line in this patch.
+
+The optional `--coverage-revision` takes the full commit SHA recorded by your test job. Supply it only for a committed run. Unslop checks it against HEAD and checks the working tree for source or test edits. For uncommitted work omit the flag. The checker rejects reports older than a selected changed source or test file. Timestamps alone cannot prove the origin of a report. Generate fresh coverage after any test, dependency or configuration change.
+
+Use repository-relative filenames or absolute paths inside this checkout. Cobertura source roots must resolve unambiguously. Report paths are interpreted relative to the invocation directory. Keep reports ignored by Git or outside the repository. Reports over 64 MiB, invalid reports and stale reports give `unknown`. When only some files have usable line data, the result is `partial`. Both states have a null percentage. An uninstrumented line has no measured hit count. This advisory comparison never changes exit status, grants independent evidence or runs the target.
+
 ## Shared profiles
 
 Keep a JSON profile in a trusted location outside the repository. Both `evidence` and [`audit`](audit.md) accept the same file. For example, save this as `/private/project.json`.
@@ -121,6 +136,8 @@ For protected CI and runner files, read `review.reason` for the actual setting t
 
 The GitHub Actions check matches simple commands across all changed workflows before reporting a removal. It distinguishes `continue-on-error`, `if: false` and an explicit success fallback such as `|| true`. A move or reorder can leave the same checks in place. Scoped and incomplete comparisons withhold removal claims. Complex shell, dynamic configuration and inherited settings may require manual inspection. Existing path protection still applies even when no weaker setting can be identified. No configuration or workflow runs during this analysis.
 
+Literal Vitest coverage inclusions and exclusions, Jest coverage patterns, and lint ignores are compared as sets. For ESLint flat configuration and JSON overrides, the review names the affected file patterns and any rules added at `off` or `warn`. Check inherited settings and execution order before deciding what a pattern covers.
+
 ### Imported checks and test data
 
 When a helper or table changes, Unslop checks for tests that import it directly through a relative path. A finding names the export, points at its definition and lists the consuming test scopes. An unchanged test stays out of the changed-file totals. Several callers of the same helper do not multiply its assertion count.
@@ -131,6 +148,8 @@ When a helper or table changes, Unslop checks for tests that import it directly 
 | `test.each(cases)` keeps its title and the named array shrinks from three rows to two | `parameter-rows-removed` with the old and new counts and unmatched original positions |
 | A test loops over an imported table with `for (const price of cases)` and checks each price | Removing a known row from the table can trigger the same finding even when the caller did not change |
 | A filter replaces a known loop input | An informational `parameter-rows` finding describes the filter. The scanner does not evaluate the predicate. |
+| A checked `.forEach()` input shrinks from three rows to two | Known losses identify the removed positions. A range selected by `.slice(1)` receives contextual review. An empty-argument `.slice()` keeps all rows. |
+| A test adds `const v = total(); expect(v).toBe(v)` | A blocking `self-comparison` finding asks for an independent expected value. Repeated calls and getter reads can differ and are excluded. |
 
 The comparison follows direct named and default imports, including aliases, and simple local helper delegation. It checks lexical bindings, skips ambiguous module paths and does not execute imports. Dynamic imports, package aliases, chains of re-exports and arbitrary callbacks are outside this analysis. A same-size replacement can still lose a boundary case. Check the input values and intent. Unslop reports row positions without printing fixture values.
 

@@ -104,6 +104,27 @@ function thresholds(a: unknown, b: unknown, describe: Describe, scope = "") {
       if (!metrics.includes(name)) thresholds(old[name], next[name], describe, label(name) + " ");
     }
 }
+function patterns(value: unknown): string[] | undefined {
+  if (value === undefined) return [];
+  if (typeof value === "string") return [value];
+  if (Array.isArray(value) && value.every((x): x is string => typeof x === "string"))
+    return [...new Set(value)].sort();
+  return;
+}
+function patternChanges(a: Fields, b: Fields, names: string[], prefix: string, describe: Describe) {
+  for (const name of names) {
+    const old = patterns(a[name]),
+      next = patterns(b[name]);
+    if (!old || !next) continue;
+    const from = new Set(old),
+      to = new Set(next);
+    for (const value of from)
+      if (!to.has(value)) describe(prefix + " " + name + " removed " + label(value) + ".");
+    for (const value of to)
+      if (!from.has(value)) describe(prefix + " " + name + " added " + label(value) + ".");
+  }
+}
+
 function runner(before: unknown, after: unknown, describe: Describe) {
   const a = fields(before),
     b = fields(after);
@@ -111,6 +132,7 @@ function runner(before: unknown, after: unknown, describe: Describe) {
   const left = fields(a.coverage),
     right = fields(b.coverage);
   if (left && right) {
+    patternChanges(left, right, ["include", "exclude"], "Coverage", describe);
     thresholds(left.thresholds, right.thresholds, describe);
     if (left.enabled !== right.enabled) {
       if (right.enabled === false) describe("Coverage was explicitly disabled.");
@@ -118,59 +140,110 @@ function runner(before: unknown, after: unknown, describe: Describe) {
     }
   }
   thresholds(a.coverageThreshold, b.coverageThreshold, describe);
+  patternChanges(
+    a,
+    b,
+    ["collectCoverageFrom", "coveragePathIgnorePatterns", "forceCoverageMatch"],
+    "Coverage",
+    describe,
+  );
   if (a.passWithNoTests !== b.passWithNoTests && typeof b.passWithNoTests === "boolean")
     describe(
       b.passWithNoTests ? "passWithNoTests now allows zero tests." : "passWithNoTests is now disabled.",
     );
-  for (const name of ["include", "exclude", "testMatch", "testPathIgnorePatterns"]) {
-    const list = (v: unknown) =>
-      v === undefined ? [] : Array.isArray(v) && v.every((x) => typeof x === "string") ? v : undefined;
-    const old = list(a[name]),
-      next = list(b[name]);
-    if (!old || !next) continue;
-    const from = new Set(old),
-      to = new Set(next);
-    for (const value of from)
-      if (!to.has(value)) describe("Test discovery " + name + " removed " + label(value) + ".");
-    for (const value of to)
-      if (!from.has(value)) describe("Test discovery " + name + " added " + label(value) + ".");
-  }
+  patternChanges(
+    a,
+    b,
+    ["include", "exclude", "testMatch", "testPathIgnorePatterns"],
+    "Test discovery",
+    describe,
+  );
 }
-function lint(a: unknown, b: unknown, describe: Describe) {
-  const left = Array.isArray(a) ? a : [a],
-    right = Array.isArray(b) ? b : [b];
-  const levels = ["off", "warn", "error"];
-  function severity(v: unknown) {
-    const level = Array.isArray(v) ? v[0] : v;
-    return typeof level === "number"
-      ? levels[level]
-      : typeof level === "string" && levels.includes(level)
-        ? level
-        : undefined;
+
+const levels = ["off", "warn", "error"];
+function severity(v: unknown) {
+  const level = Array.isArray(v) ? v[0] : v;
+  return typeof level === "number"
+    ? levels[level]
+    : typeof level === "string" && levels.includes(level)
+      ? level
+      : undefined;
+}
+
+// Align configurations by literal file scope instead of array index. No
+// rule priority or effective glob expansion can be inferred from order alone.
+function lintScopes(root: unknown) {
+  const scopes = new Map<string, Fields[]>();
+  const entries = Array.isArray(root) ? root : [root];
+  for (const item of entries) {
+    const config = fields(item);
+    if (!config) continue;
+    const overrides = Array.isArray(config.overrides) ? config.overrides : [];
+    for (const entry of [config, ...overrides]) {
+      const data = fields(entry);
+      if (!data) continue;
+      const files = patterns(data.files);
+      if (!files) continue;
+      const key = JSON.stringify(files);
+      const list = scopes.get(key) ?? [];
+      list.push(data);
+      scopes.set(key, list);
+    }
   }
-  if (left.length !== right.length) return;
-  for (const [i, value] of left.entries()) {
-    const prior = fields(value),
-      next = fields(right[i]);
-    if (!prior || !next) continue;
-    const a = fields(prior.rules),
-      b = fields(next.rules);
-    if (
-      !a ||
-      !b ||
-      prior.files === dynamic ||
-      next.files === dynamic ||
-      JSON.stringify(prior.files) !== JSON.stringify(next.files)
-    )
-      continue;
-    for (const name of Object.keys(a)) {
-      const x = severity(a[name]),
-        y = severity(b[name]);
-      if (!x || x === y) continue;
-      if (y)
+  return scopes;
+}
+
+function lint(a: unknown, b: unknown, describe: Describe) {
+  if (a === dynamic || b === dynamic) return;
+  const left = lintScopes(a),
+    right = lintScopes(b);
+  for (const key of new Set([...left.keys(), ...right.keys()])) {
+    const old = left.get(key) ?? [],
+      next = right.get(key) ?? [];
+    const files = JSON.parse(key) as string[];
+    const scope = files.length ? " for " + label(files.join(", ")) : "";
+    const ignores = ["ignores", "ignorePatterns", "excludedFiles"];
+    const collected = (list: Fields[]) =>
+      Object.fromEntries(
+        ignores.map((name) => {
+          const sets = list.map((x) => patterns(x[name]));
+          return [name, sets.includes(undefined) ? dynamic : sets.flat()];
+        }),
+      );
+    patternChanges(collected(old), collected(next), ignores, "Lint" + scope, describe);
+    // Keep multiple blocks for the same glob independent. Cancel unchanged
+    // declarations first so inserting an override does not shift every rule.
+    function rules(list: Fields[]) {
+      const result = new Map<string, string[]>();
+      for (const item of list) {
+        const block = fields(item.rules);
+        if (!block) return;
+        for (const [name, value] of Object.entries(block)) {
+          const declarations = result.get(name) ?? [];
+          declarations.push(severity(value) ?? "dynamic");
+          result.set(name, declarations);
+        }
+      }
+      return result;
+    }
+    const prior = rules(old),
+      current = rules(next);
+    if (!prior || !current) continue;
+    for (const name of new Set([...prior.keys(), ...current.keys()])) {
+      const from = prior.get(name) ?? [],
+        to = current.get(name) ?? [];
+      if (from.includes("dynamic") || to.includes("dynamic")) continue;
+      const delta = levels.map(
+        (level) => to.filter((v) => v === level).length - from.filter((v) => v === level).length,
+      );
+      const removed = levels.filter((_, i) => delta[i]! < 0),
+        added = levels.filter((_, i) => delta[i]! > 0);
+      const prefix = "Lint rule " + label(name) + scope;
+      if (removed.length === 1 && added.length === 1 && delta.every((d) => Math.abs(d) <= 1)) {
+        const x = removed[0]!,
+          y = added[0]!;
         describe(
-          "Lint rule " +
-            label(name) +
+          prefix +
             " changed from " +
             x +
             " to " +
@@ -179,8 +252,12 @@ function lint(a: unknown, b: unknown, describe: Describe) {
             (levels.indexOf(y) < levels.indexOf(x) ? "weaker" : "stronger") +
             ").",
         );
-      else if (!Object.hasOwn(b, name))
-        describe("Lint rule " + label(name) + " at " + x + " was removed. Check inherited rules.");
+      } else {
+        for (const x of removed) describe(prefix + " at " + x + " was removed. Check inherited rules.");
+        for (const y of added)
+          if (y === "off" || y === "warn")
+            describe(prefix + " added at " + y + ". Check inherited settings and override order.");
+      }
     }
   }
 }
