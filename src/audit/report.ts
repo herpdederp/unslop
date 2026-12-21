@@ -16,6 +16,7 @@ import { digest } from "../core.js";
 import { changeSizes } from "./size.js";
 import { flowCollector } from "./flow.js";
 import { testClaim, checkTestClaim, summarizeClaims, type ClaimResult } from "./pr-claims.js";
+import { lossCandidates, openLossGroups, type LossGroup } from "./grouping.js";
 
 export type AuditFinding = Pick<
   Report["findings"][number],
@@ -107,7 +108,9 @@ function revisit(
 function totals() {
   return { introduced: 0, outstanding: 0, resolved: 0, event: 0, unknown: 0 };
 }
-function summarize(commits: { paths: number; skipped: unknown[]; findings: AuditFinding[] }[]) {
+function summarize(
+  commits: { paths: number; skipped: unknown[]; findings: AuditFinding[]; lossGroups?: LossGroup[] }[],
+) {
   const all = totals(),
     blocking = totals(),
     info = totals();
@@ -115,6 +118,8 @@ function summarize(commits: { paths: number; skipped: unknown[]; findings: Audit
   const ratchets = { tightened: 0, loosened: 0, unchanged: 0, added: 0 };
   let blocked = 0,
     informationalOnly = 0,
+    groupedDeletions = 0,
+    groupedAssertions = 0,
     paths = 0,
     skipped = 0;
   for (const c of commits) {
@@ -122,6 +127,10 @@ function summarize(commits: { paths: number; skipped: unknown[]; findings: Audit
     skipped += c.skipped.length;
     if (c.findings.some((f) => f.severity === "blocking")) blocked++;
     else if (c.findings.length) informationalOnly++;
+    for (const group of c.lossGroups ?? []) {
+      groupedDeletions++;
+      groupedAssertions += group.assertions.length;
+    }
     for (const f of c.findings) {
       if (f.ratchet) ratchets[f.ratchet.direction]++;
       const bucket = kinds.get(f.kind) ?? totals();
@@ -141,6 +150,13 @@ function summarize(commits: { paths: number; skipped: unknown[]; findings: Audit
     noFindings: commits.length - blocked - informationalOnly,
     all,
     blocking,
+    ...(groupedDeletions && {
+      grouping: {
+        openItems: blocking.outstanding - groupedAssertions,
+        groupedDeletions,
+        groupedAssertions,
+      },
+    }),
     info,
     ratchets,
     byKind: Object.fromEntries([...kinds].sort(([a], [b]) => a.localeCompare(b))),
@@ -271,7 +287,7 @@ export function audit(
   }
   // Only retain the original text for open signals on paths touched again.
   const pending = new Map<string, Baseline[]>();
-  const commits = [];
+  const analyzed = [];
   const calibration = ruleCollector();
   const followed = (path: string) => protectedEntry(path, protect, true, unprotect);
   const tests = gitTests(repo);
@@ -468,7 +484,7 @@ export function audit(
       : cleanupSubject(row.subject, policyCleanup.subjects)
         ? "subject"
         : undefined;
-    commits.push({
+    analyzed.push({
       ...row,
       ...(sizes && { size: sizes.get(commit) }),
       productionAreas: productionAreas(changes),
@@ -476,11 +492,16 @@ export function audit(
       ...(row.factory && { factoryConfidence: confidence(row.factory) }),
       counts: checked.counts,
       findings,
+      candidates: lossCandidates(changes, findings),
       ...(work && { work, calibration: calibrate(changes, findings) }),
     });
-    options.progress?.("evidence", commits.length, rows.length, cached);
+    options.progress?.("evidence", analyzed.length, rows.length, cached);
   }
-  options.progress?.("summary", commits.length, rows.length, cached);
+  options.progress?.("summary", analyzed.length, rows.length, cached);
+  const commits = analyzed.map(({ candidates, ...commit }) => ({
+    ...commit,
+    ...openLossGroups(candidates),
+  }));
   const summary = summarize(commits);
   const boundaries = endpoints(repo, rows, commits, tests);
   if (flow) options.progress?.("flow", commits.length, rows.length, cached);

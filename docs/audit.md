@@ -60,7 +60,7 @@ The package binary `unslop audit` and `npm run --silent line -- audit` take the 
 | `--follow-up-days N` | Set the observation period per landing for either outcome option. Defaults to 30 days. |
 | `--attribution-only` | Check attribution coverage without scanning file contents. Text or JSON only. Incompatible with review, outcomes, `--cache`, `--fail-on-open`, `--protect`, `--profile` and `--html`. A successful run says nothing about the safety of the changes. |
 | `--compare-from DATE` | Start the recent period here instead of at the midpoint. Enables `--factories`. The drift scan still uses the whole audit window. |
-| `--all` | Full text including informational and resolved findings. The default shows totals and up to ten recent outstanding blockers. |
+| `--all` | Full text including individual assertions, informational and resolved findings. The default shows totals and up to ten recent open review items. |
 | `--json` | One JSON object with the resolved head, UTC bounds, summary, and commits in first-parent order, oldest first. |
 | `--summary` | Compact JSON with totals, endpoint counts and any requested review trends, factory coverage, outcome baselines or weekly flow. Works alone or with `--json`. Omits commit history and individual findings. Head IDs, dates and factory names can remain. |
 | `--flow` | Add [weekly metrics by factory](flow.md), including net debt, line survival and test changes. Enables factory attribution. Reads the initial source tree and additional local history. |
@@ -92,6 +92,14 @@ For time windows, Git committer time selects commits, with both bounds inclusive
 The report counts changed paths per commit, so a path edited three times contributes three to the total. Each commit is counted once in one of three groups. A commit can have at least one blocking finding, have only informational findings, or have no findings on the paths inspected. **A blocking finding means the local evidence rule would ask for a fix or explanation.** It does not establish a defect, an author's intent, or a failed CI check.
 
 Each finding records the introducing commit, author, rule, severity, path and available line reference. A deletion points to the commit's first parent. The recommended action describes what to review. Commit counts and finding counts use different units. Several findings can come from one commit or describe parts of the same edit.
+
+### Grouped test deletions
+
+Deleting a test with three assertions can produce four open blockers. The audit presents them as **one open review item**. Expand the assertion count under the test in the HTML commit history to inspect each check. Filtering by `assertion-removed` shows the matching assertions individually. Use `--all` for every finding in text.
+
+Grouping requires an outstanding test deletion and assertion removals from a unique, enabled, static registration in the same file and commit. Duplicate titles, dynamic names, table-driven registrations and uncertain matches stay separate. If a later change restores just the test, any remaining lost assertions appear individually.
+
+In JSON, `commits[].lossGroups` links the `deletion` finding ID to an array of `assertions` IDs. `summary.grouping.openItems` equals `summary.blocking.outstanding` minus `summary.grouping.groupedAssertions`. The summary also records `groupedDeletions`. The grouping fields are omitted when nothing groups. In that case the open blocker count is the review item count. Weekly comparisons show both counts for the selected scope. Grouping preserves the original finding IDs, rule totals and `--fail-on-open` behavior.
 
 The [test evidence checks](evidence.md#imported-checks-and-test-data) can find a weaker assertion or a smaller table in a module imported by an unchanged test. When a changed export needs context, the audit indexes relative imports from local test blobs and checks the caller in the relevant revisions. It reuses import information by blob ID across the audit.
 

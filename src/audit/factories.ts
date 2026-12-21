@@ -80,6 +80,7 @@ export function ruleset(protect: string[], unprotect: string[] = [], reporters: 
     "./calibration",
     "./coverage",
     "./adjustment",
+    "./grouping",
     "./report",
     "./review",
     "./review-declarations",

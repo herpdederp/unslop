@@ -67,6 +67,9 @@ summary b{font-weight:600}
 .hot{background:#fbe6de;color:#9c341b}.done{background:#d6f0e6;color:#0d5b4a}
 article{padding:12px 18px 14px 34px;border-top:1px solid #e6e9e6}
 article p{margin:4px 0}
+.loss{border-left:3px solid #97b6a9}
+.loss summary{padding:9px 12px;color:#175848;font-weight:600}
+.loss article{padding:10px 12px}
 #notice,#shallow{border-left:3px solid #b46b31;padding:5px 11px;background:#fff4df}
 #footer{margin-top:22px}
 a{color:#076352;text-underline-offset:3px}
@@ -94,6 +97,7 @@ ${report.flow ? flowView.styles : ""}
 <header><strong>UNSLOP / HISTORY</strong><code id="head"></code></header>
 <h1>${weekly ? "Weekly evidence review" : "Evidence audit"}</h1>
 <p id="range"></p><p class="muted" id="volume"></p>
+<p id="grouping" hidden></p>
 <details id="identity"><summary>Revisions and settings</summary></details>
 <details id="test-claims" hidden><summary>Test addition claims</summary></details>
 ${report.flow ? flowView.panel : ""}
@@ -192,6 +196,12 @@ if(report.testClaims){
 for(const [label,value] of [['Exclusive base',report.after],['Head',report.head],['Profile',report.profileDigest],['Rules',report.ruleset]])if(value)add(el('identity'),'code',label+' · '+value).style.display='block';
 const stillOpen=commits.filter(c=>c.findings.some(f=>f.severity==='blocking'&&f.status==='outstanding')).length;
 el('volume').textContent=num(s.paths)+' changed paths · '+num(s.blocked)+' commits with blockers ('+num(stillOpen)+' still flagged) · '+num(s.informationalOnly)+' with information only · '+num(s.noFindings)+' without findings';
+if(s.grouping){
+ const g=s.grouping, note=el('grouping');
+ note.hidden=false;
+ add(note,'b',num(g.openItems)+(g.openItems===1?' open review item':' open review items')+' in the full audit');
+ add(note,'span',' from '+num(s.blocking.outstanding)+' open blockers. Grouped '+num(g.groupedAssertions)+' assertion removal'+(g.groupedAssertions===1?'':'s')+' under '+num(g.groupedDeletions)+' deleted test'+(g.groupedDeletions===1?'':'s')+'.');
+}
 el('summary').textContent=num(s.all.introduced)+' findings overall · '+num(s.all.outstanding)+' outstanding · '+num(s.all.resolved)+' resolved · '+num(s.all.event)+' events · '+num(s.all.unknown)+' unknown';
 if(s.byKind.ratchet)add(el('summary'),'span',' · Baselines · '+num(s.ratchets.tightened)+' tightened · '+num(s.ratchets.loosened)+' loosened · '+num(s.ratchets.unchanged)+' unchanged · '+num(s.ratchets.added)+' added');
 if(s.skipped){el('notice').hidden=false;el('notice').textContent='Partial coverage. '+num(s.skipped)+' paths were skipped. Select Skipped path to inspect them.';}
@@ -298,6 +308,20 @@ const buttons=[
  return {b,level,state};
 });
 const comparison=${comparison?.script ?? "null"};
+// A filtered-out deletion must never hide an assertion that matched the filter.
+function visibleLosses(c,items){
+ const groups=new Map(),nested=new Set();
+ if(c.lossGroups?.length){
+  const visible=new Map(items.map(f=>[f.id,f]));
+  for(const g of c.lossGroups){
+   if(!visible.has(g.deletion))continue;
+   const children=g.assertions.map(id=>visible.get(id)).filter(Boolean);
+   if(children.length)groups.set(g.deletion,children);
+   for(const child of children)nested.add(child.id);
+  }
+ }
+ return {groups,nested};
+}
 function reset(){for(const name of filter)el(name).value='';comparison?.versions();page=0;selected=-1;}
 ${weekly?.script ?? ""}
 function render(){
@@ -337,12 +361,15 @@ function render(){
   const observation=outcomeRecords?.get(c.commit);
   if(observation)add(m,'span',observation.status+' · '+num(observation.events.length)+' linked','tag');
   const open=items.filter(f=>f.status==='outstanding'&&f.severity==='blocking').length;
+  const losses=visibleLosses(c,items);
   add(m,'span',num(items.length)+(items.length===1?' finding':' findings'),'tag');if(open)add(m,'span',num(open)+(open===1?' open blocker':' open blockers'),'tag hot');
+  const count=open-losses.nested.size;
+  if(losses.nested.size)add(m,'span',num(count)+(count===1?' open review item':' open review items'),'tag');
   if(omitted.length)add(m,'span',num(omitted.length)+' skipped','tag hot');
-  onExpand(d,()=>showCommit(d,c,items,omitted,observation));
+  onExpand(d,()=>showCommit(d,c,items,omitted,observation,losses));
  }
 }
-function showCommit(d,c,items,omitted,observation){
+function showCommit(d,c,items,omitted,observation,losses){
   const details=add(d,'article','','muted');
   link(details,'Commit '+c.commit,'commit/'+c.commit);
   add(details,'span',' · '+c.paths+(c.paths===1?' changed path':' changed paths'));
@@ -355,6 +382,16 @@ function showCommit(d,c,items,omitted,observation){
   }
   for(const x of omitted)add(d,'article',x.path+' · '+x.reason,'muted');
   for(const f of items){
+   if(losses.nested.has(f.id))continue;
+   const entry=showFinding(d,c,f),children=losses.groups.get(f.id);
+   if(children){
+    const nested=add(entry,'details','','loss');
+    add(nested,'summary',num(children.length)+' open assertion removal'+(children.length===1?'':'s')+' in this test');
+    onExpand(nested,()=>children.forEach(child=>showFinding(nested,c,child)));
+   }
+  }
+}
+function showFinding(d,c,f){
    const a=add(d,'article',''),h=add(a,'div','','row');
    add(h,'b',f.kind);
    add(h,'span',f.severity+' · '+f.status,'tag '+(f.status==='resolved'?'done':f.severity==='blocking'?'hot':''));
@@ -368,7 +405,7 @@ function showCommit(d,c,items,omitted,observation){
    if(f.currentPath)add(a,'p','Moved to '+f.currentPath,'muted');
    if(f.resolvedBy)link(add(a,'p','','muted'),'Resolved in '+f.resolvedBy,'commit/'+f.resolvedBy);
    else add(a,'p',f.instruction,'muted');
-  }
+   return a;
 }
 for(const name of filter)el(name).oninput=()=>{page=0;render();};
 el('reset').onclick=()=>{reset();render();};

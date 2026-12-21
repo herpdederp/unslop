@@ -295,18 +295,21 @@ function asymmetric(expr: ts.Expression) {
 
 // Only compare statically named, unique fields. A spread or computed key
 // can change the value of a field that appears identical on the two sides.
-function fields(expr: ts.Expression) {
+function fields(expr: ts.Expression, shorthand = false) {
   if (!ts.isObjectLiteralExpression(expr)) return;
   const result = new Map<string, ts.Expression>();
   for (const prop of expr.properties) {
     if (
-      !ts.isPropertyAssignment(prop) ||
+      !(
+        ts.isPropertyAssignment(prop) ||
+        (shorthand && ts.isShorthandPropertyAssignment(prop) && !prop.objectAssignmentInitializer)
+      ) ||
       !(ts.isIdentifier(prop.name) || ts.isStringLiteralLike(prop.name)) ||
       prop.name.text === "__proto__" ||
       result.has(prop.name.text)
     )
       return;
-    result.set(prop.name.text, prop.initializer);
+    result.set(prop.name.text, ts.isShorthandPropertyAssignment(prop) ? prop.name : prop.initializer);
   }
   return result;
 }
@@ -365,6 +368,79 @@ function receiver(call: ts.CallExpression) {
   )
     return syntaxKey(target);
   return;
+}
+
+// True only when every change is an added asymmetric field. Exact
+// equality changes the expected shape, so retain an informational review.
+function additiveFields(a: ts.Expression, b: ts.Expression): boolean {
+  if (ts.isArrayLiteralExpression(a) && ts.isArrayLiteralExpression(b)) {
+    return (
+      a.elements.length === b.elements.length &&
+      a.elements.every(
+        (item, i) =>
+          !ts.isSpreadElement(item) && !ts.isOmittedExpression(item) && retained(item, b.elements[i]!),
+      )
+    );
+  }
+  if (ts.isConditionalExpression(a) && ts.isConditionalExpression(b))
+    return (
+      syntaxKey(a.condition) === syntaxKey(b.condition) &&
+      retained(a.whenTrue, b.whenTrue) &&
+      retained(a.whenFalse, b.whenFalse)
+    );
+  const old = fields(a, true),
+    next = fields(b, true);
+  if (!old || !next || !old.size) return false;
+  for (const [name, value] of old) {
+    const replacement = next.get(name);
+    if (!replacement || !retained(value, replacement)) return false;
+  }
+  for (const [name, value] of next)
+    if (!old.has(name) && !partial.test(asymmetric(value)?.name ?? "")) return false;
+  return true;
+}
+function retained(a: ts.Expression, b: ts.Expression): boolean {
+  return syntaxKey(a) === syntaxKey(b) || additiveFields(a, b);
+}
+
+export function addedExpectationFields(a: Assertion, b: Assertion) {
+  if (
+    !a.subject ||
+    a.subject !== b.subject ||
+    a.negated ||
+    b.negated ||
+    a.matcher !== b.matcher ||
+    !/^(toEqual|toStrictEqual)$/.test(a.matcher) ||
+    a.call.arguments.length !== 1 ||
+    b.call.arguments.length !== 1 ||
+    b.wildcards.length <= a.wildcards.length
+  )
+    return false;
+  const member = a.call.expression,
+    other = b.call.expression;
+  if (
+    !ts.isPropertyAccessExpression(member) ||
+    !ts.isPropertyAccessExpression(other) ||
+    syntaxKey(member) !== syntaxKey(other) ||
+    member.questionDotToken ||
+    a.call.questionDotToken ||
+    b.call.questionDotToken
+  )
+    return false;
+  const target = member.expression;
+  const base =
+    ts.isPropertyAccessExpression(target) &&
+    !target.questionDotToken &&
+    /^(resolves|rejects)$/.test(target.name.text)
+      ? target.expression
+      : target;
+  return (
+    ts.isCallExpression(base) &&
+    !base.questionDotToken &&
+    ts.isIdentifier(base.expression) &&
+    frameworkName(base.expression) === "expect" &&
+    additiveFields(a.argument!, b.argument!)
+  );
 }
 
 // A new argument changes the expected arity. Only discount a wildcard if
@@ -699,6 +775,7 @@ export function matcherDirection(a: Assertion, b: Assertion) {
     if (forward && reverse) return "preserved";
     return forward ? "loosened" : reverse ? "tightened" : "uncertain";
   }
+  if (addedExpectationFields(a, b)) return "uncertain";
   if (direct && tighterPredicate(a, b)) return "tightened";
   if (
     direct &&

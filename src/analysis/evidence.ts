@@ -8,6 +8,7 @@ import {
   checksDeferredValue,
   helperReplacement,
   literalSubject,
+  addedExpectationFields,
   matcherDirection,
   partialFields,
   preservesMatcher,
@@ -54,6 +55,7 @@ import { argumentFixture, testDataWrite } from "./test-data.js";
 import {
   isSource,
   isTest,
+  lexicalBinding,
   parseSource,
   playwrightSkip,
   snapshotFile,
@@ -159,7 +161,8 @@ type Fact = {
   viaHelper?: boolean;
   testData?: boolean;
   fixture?: string;
-  annotation?: "timeout" | "conditional";
+  annotation?: "timeout" | "conditional" | "delay";
+  sharedRunnerLine?: boolean;
 };
 type Parts = Map<string, Fact[]>;
 type Rules = Pick<RiskMap, "protected" | "snapshots"> & {
@@ -261,6 +264,49 @@ function positiveTimeout(arg: ts.Expression, key?: string) {
   return Number.isSafeInteger(duration) && duration > 0 && duration <= 2147483647;
 }
 
+// Only the Promise resolver may run when the timer fires. An arbitrary
+// callback can reject, mutate state or terminate a process.
+function promiseDelay(call: ts.CallExpression) {
+  const timer = call.expression;
+  if (
+    !ts.isIdentifier(timer) ||
+    timer.text !== "setTimeout" ||
+    call.questionDotToken ||
+    lexicalBinding(timer)
+  )
+    return false;
+  const executor = call.parent;
+  if (
+    !ts.isArrowFunction(executor) ||
+    executor.body !== call ||
+    executor.modifiers?.length ||
+    executor.parameters.length !== 1
+  )
+    return false;
+  const promise = executor.parent;
+  if (
+    !ts.isNewExpression(promise) ||
+    !ts.isIdentifier(promise.expression) ||
+    promise.expression.text !== "Promise" ||
+    lexicalBinding(promise.expression) ||
+    promise.arguments?.length !== 1 ||
+    promise.arguments[0] !== executor
+  )
+    return false;
+  const resolve = executor.parameters[0]!;
+  const [callback, delay] = call.arguments;
+  return (
+    ts.isIdentifier(resolve.name) &&
+    !resolve.initializer &&
+    !resolve.dotDotDotToken &&
+    !!callback &&
+    ts.isIdentifier(callback) &&
+    lexicalBinding(callback) === resolve &&
+    call.arguments.length <= 2 &&
+    (!delay || (ts.isNumericLiteral(delay) && (Number(delay.text) === 0 || positiveTimeout(delay))))
+  );
+}
+
 function collect(
   file: ts.SourceFile,
   moved: Set<ts.CallExpression>,
@@ -287,7 +333,14 @@ function collect(
       }
     }
   }
+  const runnerLines = new Map<number, Fact>();
   function push(kind: string, output: string, fact: Fact) {
+    if (kind === "runner") {
+      // A line shared with another runner edit cannot identify a wait alone.
+      const prior = runnerLines.get(fact.line);
+      if (!prior) runnerLines.set(fact.line, fact);
+      else prior.sharedRunnerLine = fact.sharedRunnerLine = true;
+    }
     const key = JSON.stringify([kind, output]);
     const group = parts.get(key);
     if (group) group.push(fact);
@@ -525,8 +578,11 @@ function collect(
             ts.isIdentifier(node.expression.expression) &&
             testFramework(node) === "@playwright/test" &&
             testFramework(owner) === "@playwright/test";
-          add("runner", node, undefined, scopedTimeout ? "timeout" : undefined);
-          if (arg && ts.isIdentifier(arg) && settings.has(arg.text)) add("runner", settings.get(arg.text));
+          const delay = promiseDelay(node);
+          add("runner", node, undefined, scopedTimeout ? "timeout" : delay ? "delay" : undefined);
+          // A resolver shadows any file-level setting with the same name.
+          if (!delay && arg && ts.isIdentifier(arg) && settings.has(arg.text))
+            add("runner", settings.get(arg.text));
         }
         if (
           /^(?:process\.(?:exit|abort|kill|reallyExit|chdir)|.*\.(?:writeFileSync|writeFile|appendFileSync|truncateSync|renameSync|unlinkSync))$/.test(
@@ -559,9 +615,16 @@ function collect(
 }
 
 function unmatched(a: Fact[], b: Fact[]) {
+  // Two identical timer calls can refer to different callbacks. Match a
+  // verified wait only to another wait, without changing the raw edit ID.
+  const matchKey = (f: Fact) => (f.annotation === "delay" ? "delay:" + f.key : f.key);
   const counts = new Map<string, number>();
-  for (const f of b) counts.set(f.key, (counts.get(f.key) ?? 0) + 1);
-  return a.filter(({ key }) => {
+  for (const f of b) {
+    const key = matchKey(f);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return a.filter((f) => {
+    const key = matchKey(f);
     const count = counts.get(key) ?? 0;
     if (!count) return true;
     counts.set(key, count - 1);
@@ -922,7 +985,9 @@ function matchAssertions(
           ? "A recognized matcher became stricter on the same subject."
           : wider
             ? "A recognized matcher became less restrictive on the same subject."
-            : "The expectation changed. Check the intended result."),
+            : addedExpectationFields(check, next.check!)
+              ? "The original expected fields remain and new fields are checked. Verify the changed result shape."
+              : "The expectation changed. Check the intended result."),
     });
   }
   return shifted;
@@ -1002,6 +1067,18 @@ function compare(
         (!after || after.annotation === "timeout")
       )
         notes.set(edit, "The test has a change to its positive timeout. Check its expected runtime.");
+      if (
+        tag === "runner" &&
+        !file.incomplete &&
+        !before?.sharedRunnerLine &&
+        !after?.sharedRunnerLine &&
+        (!before || before.annotation === "delay") &&
+        (!after || after.annotation === "delay")
+      )
+        notes.set(
+          edit,
+          "A timer resolves a Promise. Check whether this wait can hide a race or cause flaky tests.",
+        );
       if (tag === "runtime-skip" && after?.annotation === "conditional")
         notes.set(
           edit,

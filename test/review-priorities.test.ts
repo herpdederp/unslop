@@ -5,6 +5,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { htmlReport } from "../src/audit/html.js";
+import { summaryReport } from "../src/audit/summary.js";
 import { reviewText, shortlist, weeklyReview, reviewScope } from "../src/audit/review.js";
 import { reviewHistory, reviewRepository } from "./review-priorities.js";
 import type { AuditReport } from "../src/audit/report.js";
@@ -457,4 +458,23 @@ test("invalid and out-of-context exclusions are rejected", () => {
     assert.equal(result.status, 2, result.stderr);
     if (!args.includes("--review")) assert.equal(JSON.parse(result.stderr).error, "exclusions-need-review");
   }
+});
+
+test("mixed entries score only test evidence while safeguard-only entries have their own list", (t) => {
+  const { repo, base } = reviewRepository(t, [
+    ["start", { "a.test.ts": "it('a',()=>expect(value).toBe(1))" }],
+    ["mixed", { "a.test.ts": "it('a',()=>expect(value).toBeDefined())", "a.ts": "// @ts-ignore\nrun()" }],
+    ["policy", { "b.ts": "// @ts-ignore\nrun()" }],
+  ]);
+  const report = reviewCli(repo, "--after", base, "--top", "1");
+  const { review } = report;
+  assert.equal(summaryReport(report).review?.safeguards, 1);
+  assert.deepEqual(
+    review.safeguards.map((e) => e.subject),
+    ["policy"],
+  );
+  assert.equal(review.ranked[0]?.score, 90);
+  assert.equal(review.ranked[0]?.evidence.length, 2);
+  assert.equal(review.ranked[0]?.evidence[0]?.kind, "matcher-widened");
+  assert.equal(review.eligible.length, 2);
 });

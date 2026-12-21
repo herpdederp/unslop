@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { runInNewContext } from "node:vm";
+import { render } from "./audit-dom.js";
 import { parseAttribution } from "../src/audit/attribution.js";
 import { compareFactories, workCategory } from "../src/audit/factories.js";
 import { iso } from "../src/audit/history.js";
@@ -220,50 +220,6 @@ test("CLI maps squashed landings, reports both periods in text, JSON and HTML an
   assert.equal(invalid.status, 2);
   assert.doesNotMatch(invalid.stderr, /private@example|bad tag/);
 });
-
-// The DOM members that the report's script uses, so it can run without a browser.
-class Stub {
-  textContent = "";
-  children: Stub[] = [];
-  style = {};
-  selectedIndex = 0;
-  open = false;
-  ontoggle?: () => void;
-  onchange?: () => void;
-  oninput?: () => void;
-  constructor(
-    readonly id = "",
-    public value = "",
-  ) {}
-  get selectedOptions() {
-    return this.children;
-  }
-  append(...nodes: Stub[]) {
-    this.children.push(...nodes);
-  }
-  prepend(...nodes: Stub[]) {
-    this.children.unshift(...nodes);
-  }
-  replaceChildren(...nodes: Stub[]) {
-    this.children = nodes;
-  }
-  setAttribute() {}
-  addEventListener() {}
-}
-
-// Run the report's script and return the elements it looked up, by ID.
-function render(html: string) {
-  const [, data, script] = /id="report">(.*?)<\/script>\s*<script>(.*)<\/script>/s.exec(html) ?? [];
-  // A browser preselects the first signal. The other filters start on an empty value.
-  const nodes = new Map([["factoryMetric", new Stub("factoryMetric", "blocked")]]);
-  const document = {
-    getElementById: (id: string) => nodes.get(id) ?? nodes.set(id, new Stub(id)).get(id),
-    createElement: () => new Stub(),
-  };
-  document.getElementById("report")!.textContent = data!;
-  runInNewContext(script!, { document });
-  return nodes;
-}
 
 // Choose an option value in the report's Group filter and count the commits it lists.
 function groupFilter(html: string) {

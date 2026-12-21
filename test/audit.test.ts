@@ -231,11 +231,9 @@ test("weekly priorities count distinct commits, group lost checks, preserve cont
   assert.equal(current.disabled, 2);
   assert.equal(current.widened, 1);
   assert.equal(current.tests, 0);
-  assert.equal(shortlist(report, 10).ranked.length, 5);
+  assert.equal(shortlist(report, 10).ranked.length, 3);
   assert.deepEqual(
-    shortlist(report, 10)
-      .ranked.slice(-2)
-      .map((r) => r.commit),
+    shortlist(report, 10).safeguards.map((r) => r.commit),
     eligible.slice(0, 2),
   );
   const hypothetical = structuredClone(report);
@@ -245,6 +243,7 @@ test("weekly priorities count distinct commits, group lost checks, preserve cont
   assert.equal(text.status, 0, text.stderr);
   for (const [i, e] of ranked.entries()) assert.ok(text.stdout.includes(String(i + 1) + ". " + e.commit));
   assert.ok(text.stdout.includes(loss.link!));
+  assert.match(text.stdout, /Safeguard changes · 2/);
   const page = run(...options, "--html");
   assert.equal(page.status, 0, page.stderr);
   const embedded = JSON.parse(page.stdout.match(/<script[^>]*id="report"[^>]*>(.*?)<\/script>/s)![1]!);

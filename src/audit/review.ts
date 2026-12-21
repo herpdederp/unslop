@@ -164,6 +164,7 @@ function period(report: Period, selected?: Commit[]) {
   // A direct endpoint diff would reintroduce an excluded bulk import.
   const net = filtered ? { tests: 0, assertions: 0, disabled: 0 } : e.net;
   let open = 0,
+    groupedAssertions = 0,
     outstanding = 0,
     unknown = 0,
     widened = 0,
@@ -176,6 +177,12 @@ function period(report: Period, selected?: Commit[]) {
     contextual = 0;
   for (const c of commits) {
     skipped += c.skipped.length;
+    // Path exclusions remove the entire group, since a group never spans files.
+    if (c.lossGroups?.length) {
+      const visible = new Set(c.findings.map((f) => f.id));
+      for (const group of c.lossGroups)
+        if (visible.has(group.deletion)) groupedAssertions += group.assertions.length;
+    }
     if (filtered) {
       net.tests += c.counts.net.tests;
       net.assertions += c.counts.net.assertions;
@@ -226,6 +233,7 @@ function period(report: Period, selected?: Commit[]) {
     protected: protectedEdits,
     suppressions: Object.fromEntries([...byTool].sort()),
     open,
+    openItems: open - groupedAssertions,
     outstanding,
     unknown,
     skipped,
@@ -365,7 +373,11 @@ function entry(
   if (!direct.length)
     notes.push("Only ambiguous replacements, new guards or possible migrations were found.");
   const contextual = notes.length > 0;
-  const relevant = contextual ? evidence : direct;
+  // Score mixed commits on the checks at risk. A configuration edit must
+  // neither displace the lead nor give it extra points.
+  const checks = direct.filter((e) => weakeningKinds.has(e.kind));
+  const safeguard = !contextual && !checks.length;
+  const relevant = contextual ? evidence : safeguard ? direct : checks;
   relevant.sort((a, b) => b.points - a.points);
   const lead = relevant[0]!;
   const extra = Math.min(9, relevant.length - 1);
@@ -396,6 +408,7 @@ function entry(
     ].join(" "),
     notes,
     contextual,
+    safeguard,
     areas: [...new Set(evidence.map((f) => f.area))].sort(),
     before: c.counts.before,
     after: c.counts.after,
@@ -440,8 +453,8 @@ export function shortlist(
   const eligible = entries.map((e) => e.commit);
   // Stable sort preserves reverse first-parent order for exact ties.
   // Contextual groups cannot add weight to a direct matcher count.
-  const ranked = entries
-    .filter((e) => !e.contextual && (!netLossOnly || e.net.tests < 0))
+  const ordered = entries
+    .filter((e) => !e.contextual)
     .sort(
       (a, b) =>
         Number(!!a.policyCleanup) - Number(!!b.policyCleanup) ||
@@ -449,8 +462,9 @@ export function shortlist(
         b.score - a.score ||
         b.assertionLoss - a.assertionLoss ||
         b.widened - a.widened,
-    )
-    .slice(0, top);
+    );
+  const safeguards = ordered.filter((e) => e.safeguard);
+  const ranked = ordered.filter((e) => !e.safeguard && (!netLossOnly || e.net.tests < 0)).slice(0, top);
   const contextual = entries
     .filter((e) => e.contextual)
     .sort((a, b) => Number(!!a.policyCleanup) - Number(!!b.policyCleanup));
@@ -459,6 +473,7 @@ export function shortlist(
     eligible,
     ...(context && { threadCoverage: context.coverage(eligible) }),
     ranked,
+    safeguards,
     contextual,
     ...(matches && { declarations: matches.details }),
     ...(netLossOnly && {
@@ -597,6 +612,7 @@ const measures = {
   widened: "Weaker matchers",
   protected: "Protected edits",
   open: "Open blockers",
+  openItems: "Open review items",
   outstanding: "Outstanding findings",
   unknown: "Unknown status",
   skipped: "Skipped paths",
@@ -606,12 +622,13 @@ const measures = {
 } as const;
 
 export function trendRows({ previous, current }: WeeklyReview) {
-  const rows: { label: string; prior: number | null; current: number }[] = Object.entries(measures).map(
-    ([key, label]) => {
+  const rows: { label: string; prior: number | null; current: number }[] = Object.entries(measures)
+    // A saved review from an earlier version has no grouped count.
+    .filter(([key]) => key !== "openItems" || current.openItems !== undefined)
+    .map(([key, label]) => {
       const k = key as keyof typeof measures;
       return { label, prior: previous?.[k] ?? null, current: current[k] };
-    },
-  );
+    });
   rows.push({
     label: "Files with parse errors",
     prior: previous?.parseErrors.length ?? null,
@@ -634,7 +651,7 @@ export function reviewText(review: WeeklyReview, all = false) {
     "",
     "Review priorities · " +
       review.ranked.length +
-      " selected from " +
+      " potential test weakenings selected from " +
       review.eligible.length +
       (review.declarations ? " commits with undeclared open blockers" : " commits with open blockers"),
   ];
@@ -678,7 +695,8 @@ export function reviewText(review: WeeklyReview, all = false) {
         );
   }
   for (const [heading, entries] of [
-    ["Ranked commits", review.ranked],
+    ["Potential test weakening", review.ranked],
+    ["Safeguard changes", review.safeguards ?? []],
     ["Contextual review", review.contextual],
   ] as const) {
     const shown = entries.slice(0, review.top);

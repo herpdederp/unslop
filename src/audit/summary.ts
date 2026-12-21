@@ -37,6 +37,7 @@ export function summaryReport(report: AuditReport) {
       threadCoverage: review.threadCoverage,
       top: review.top,
       eligible: review.eligible.length,
+      safeguards: review.safeguards.length,
       contextual: review.contextual.length,
       ranked: review.ranked.map(({ commit, score, assertionLoss, widened, net }) => ({
         commit,
