@@ -37,6 +37,7 @@ function compileBaseline(temp) {
       baseline,
       "--",
       "package.json",
+      "packaging/cli.mjs",
       "tsconfig.json",
       "src",
     ],
@@ -55,11 +56,11 @@ function compileBaseline(temp) {
     ],
     { cwd: tree, stdio: "inherit" },
   );
-  return join(tree, "dist");
+  return tree;
 }
 
 // Only the runtime parts of the reviewed standalone dependency graph.
-// Preserve notices, module metadata and the TypeScript parser itself.
+// Discovery also needs the standard library declarations for its type checker.
 function dependencies(files, lock) {
   const installed = load(join(root, "node_modules/.package-lock.json")).packages;
   for (const [key, pkg] of Object.entries(lock.packages)) {
@@ -71,7 +72,7 @@ function dependencies(files, lock) {
     assert.equal(load(join(folder, "package.json")).version, pkg.version, key);
     const runtime =
       {
-        typescript: /^lib\/typescript\.js$/,
+        typescript: /^lib\/(?:typescript\.js|lib(?:\.[\w-]+)*\.d\.ts)$/,
         zod: /^(index\.js|v4\/(classic|core|locales)\/[\w.-]+\.js)$/,
         yaml: /^dist\/(?:[\w.-]+\/)*[\w.-]+\.js$/,
         saxes: /^saxes\.js$/,
@@ -135,12 +136,13 @@ export function packFeedback(output = join(root, "reports/feedback-kit.zip")) {
   try {
     const files = new Map();
     const builds = {};
-    for (const [name, dist] of [
-      ["current", join(root, "dist")],
+    for (const [name, source] of [
+      ["current", root],
       ["baseline", compileBaseline(temp.path)],
     ]) {
       const folder = join(temp.path, name);
-      const packed = pack(folder, dist);
+      // Each launcher must reference only commands present at its own revision.
+      const packed = pack(folder, join(source, "dist"), join(source, "packaging/cli.mjs"));
       execFileSync("tar", ["-xf", packed.archive, "-C", folder, "--strip-components=1"]);
       const dir = name === "current" ? "dist" : "baseline";
       builds[name] = { sha256: packed.sha256, ...(name === "baseline" && { commit: baseline }) };
