@@ -18,7 +18,7 @@ import { blind, scoreTrial } from "./study/score.js";
 const shared = [
   "  [--repo DIR] [--base REV] [--head REV] [--file TEST ...] [--target SOURCE ...]",
   "  [--faults FILE] [--limit 0..32] [--fault-id SHA256] [--json] [--out FILE]",
-  "  [--execute [--deps DIR] [--scratch DIR] [--timeout-ms 20000]]",
+  "  [--execute [--deps DIR] [--scratch DIR] [--timeout-ms 20000] [--time-budget-ms N]]",
   "The default compares HEAD with the working tree and only plans tests.",
   "--execute runs trusted code locally with installed Vitest 4. It is not a sandbox.",
   "Repeated --file limits execution to the named test files. Paths are repository relative.",
@@ -66,6 +66,7 @@ const options = {
   deps: string,
   scratch: string,
   "timeout-ms": string,
+  "time-budget-ms": string,
   contracts: string,
   case: many,
   "write-tests": string,
@@ -116,6 +117,35 @@ function runText(r: Result) {
         r.selection.unscanned.length +
         " test files unscanned.",
     );
+  if (r.kind === "unslop-behavior-v1") {
+    if (r.mixedSupport?.length)
+      lines.push(
+        "Cannot separate test data or assertions from production code in " +
+          r.mixedSupport.map(clean).join(", ") +
+          ".",
+      );
+    const findings = r.evidence.findings.filter(
+      (f) => f.severity === "blocking" || f.kind === "setup-exits-zero" || f.kind === "snapshot",
+    );
+    if (findings.length) lines.push("Static evidence");
+    for (const f of findings.slice(0, 10))
+      lines.push(
+        "  " +
+          clean(f.kind) +
+          " · " +
+          clean(f.path) +
+          (f.line ? ":" + f.line : "") +
+          " · " +
+          clean(f.review?.reason ?? f.instruction),
+      );
+    if (findings.length > 10) lines.push("  " + (findings.length - 10) + " more signals in --json.");
+    if (r.evidence.counts.partialImportTargets?.length)
+      lines.push(
+        "  Test dependencies could not be resolved completely. Check the affected files manually.",
+      );
+    if (!r.selection.selected.length && r.evidence.findings.some((f) => f.kind === "snapshot"))
+      lines.push("No owning test selected. Snapshot replay is unavailable.");
+  }
   if (r.kind === "unslop-gaps-v1") {
     const questions = new Set<string>();
     const distinct = r.hints.filter((h) => {
@@ -127,6 +157,25 @@ function runText(r: Result) {
     for (const h of distinct.slice(0, 5))
       lines.push(clean(h.path) + ":" + h.line + "  " + clean(h.question));
   }
+  const m = r.completion;
+  lines.push(
+    "Mutation analysis  " +
+      m.status +
+      " · " +
+      m.eligible +
+      " eligible · " +
+      m.selected +
+      " selected · " +
+      m.omitted +
+      " omitted · " +
+      m.attempted +
+      " attempted · " +
+      m.conclusive +
+      " conclusive · " +
+      m.pending +
+      " pending",
+  );
+  if (m.reasons.length) lines.push("  " + m.reasons.join(", "));
   if (r.state === "plan") {
     lines.push("Plan only. Use --execute for trusted local code.");
     for (const f of r.faults)
@@ -204,6 +253,7 @@ function reviewText(q: ReturnType<typeof queue>) {
       "   " + clean(item.action),
     );
     if (item.evidence) lines.push("   " + clean(item.evidence));
+    if (item.category === "coverage" && item.kinds.length) lines.push("   " + clean(item.kinds.join(", ")));
     if (item.assertion)
       lines.push(
         "   " + clean(item.assertion.path) + ":" + item.assertion.line + "  " + clean(item.assertion.text),
@@ -249,7 +299,7 @@ export function reviewMain(command: string, args: string[]) {
     }
     if (command === "behavior" || command === "gaps" || (command === "review" && v.execute)) {
       allow(
-        "repo base head file target faults limit fault-id execute deps scratch timeout-ms" +
+        "repo base head file target faults limit fault-id execute deps scratch timeout-ms time-budget-ms" +
           (command === "gaps"
             ? " contracts case write-tests"
             : command === "review"
@@ -267,8 +317,18 @@ export function reviewMain(command: string, args: string[]) {
       if (v.execute) {
         const rt = runtime(resolve(v.deps ?? p.repo)),
           timeout = integer(v["timeout-ms"]) ?? 20_000;
-        opts.execution = { identity: rt.identity, run: vitestRunner(rt, timeout, v.scratch), timeout };
-      } else requireThat(!v.deps && !v.scratch && !v["timeout-ms"], "execution-options-require-execute");
+        const budget = integer(v["time-budget-ms"]);
+        opts.execution = {
+          identity: rt.identity,
+          run: vitestRunner(rt, timeout, v.scratch),
+          timeout,
+          deadline: budget === undefined ? undefined : performance.now() + budget,
+        };
+      } else
+        requireThat(
+          !v.deps && !v.scratch && !v["timeout-ms"] && v["time-budget-ms"] === undefined,
+          "execution-options-require-execute",
+        );
       if (command === "review") {
         const requirements = v.contracts ? contracts.parse(read(v.contracts)) : undefined;
         const top = integer(v.top);

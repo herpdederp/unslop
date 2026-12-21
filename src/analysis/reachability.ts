@@ -1,5 +1,6 @@
 import ts from "typescript";
-import { lexicalBinding, visit } from "./syntax.js";
+import { lexicalBinding, syntaxKey, visit } from "./syntax.js";
+import type { Assertion } from "./assertions.js";
 import { literalTable, tableExpression } from "./test-tables.js";
 
 // Only fold primitive literals. Evaluating arbitrary JS, coercing objects or
@@ -80,6 +81,37 @@ function unusedLocal(node: ts.SignatureDeclaration, owner: ts.CallExpression) {
     used.set(file, (references = bindings));
   }
   return !references.has(def);
+}
+
+// Only compare a bare early return directly before a positive boolean
+// assertion in the test body. Re-evaluating a call or a computed access
+// need not read the same value. A throw or a returned promise can fail.
+export function bypass(check: Assertion, owner?: ts.CallExpression) {
+  const { call, expression, negated, matcher, argument } = check;
+  if (!owner || !expression || negated || !ts.isExpressionStatement(call.parent)) return;
+  const stmt = call.parent,
+    block = stmt.parent;
+  if (!ts.isBlock(block) || !ts.isFunctionLike(block.parent) || block.parent.parent !== owner) return;
+  const guard = block.statements[block.statements.indexOf(stmt) - 1];
+  if (!guard || !ts.isIfStatement(guard) || guard.elseStatement) return;
+  let exit = guard.thenStatement;
+  if (ts.isBlock(exit) && exit.statements.length === 1) exit = exit.statements[0]!;
+  if (!ts.isReturnStatement(exit) || exit.expression) return;
+  const positive = matcher === "toBeTruthy" && !call.arguments.length;
+  const negative = matcher === "toBeFalsy" && !call.arguments.length;
+  const boolean = /^(?:toBe|toEqual|toStrictEqual)$/.test(matcher) && call.arguments.length === 1;
+  const truthy = positive || (boolean && argument?.kind === ts.SyntaxKind.TrueKeyword);
+  if (!truthy && !negative && !(boolean && argument?.kind === ts.SyntaxKind.FalseKeyword)) return;
+  let tested = tableExpression(guard.expression);
+  if (truthy) {
+    if (!ts.isPrefixUnaryExpression(tested) || tested.operator !== ts.SyntaxKind.ExclamationToken) return;
+    tested = tableExpression(tested.operand);
+  }
+  if (syntaxKey(tested) !== syntaxKey(tableExpression(expression))) return;
+  let base = tested;
+  while (ts.isPropertyAccessExpression(base) && !base.questionDotToken) base = base.expression;
+  if (!ts.isIdentifier(base) || !lexicalBinding(base)) return;
+  return guard;
 }
 
 // Stop at a function boundary. A declaration below a return can be hoisted

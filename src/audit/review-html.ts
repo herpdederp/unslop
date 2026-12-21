@@ -20,6 +20,8 @@ export const reviewView = {
   script: `
 {
  const w=report.review;
+ const coverage=w.threadCoverage;
+ if(coverage)add(el('shortlist'),'p','Unresolved discussions at '+coverage.capturedAt+' · '+coverage.complete+'/'+coverage.eligible+' eligible commits fully checked · '+coverage.partial+' partial · '+coverage.unavailable+' unavailable · '+coverage.unmatched+' unmatched · '+coverage.observed+' threads inspected. Links match the merge commit and file. Thread state can change after merge.','muted');
  el('selectedCount').textContent=w.ranked.length+' selected from '+num(w.eligible.length)+' commits with '+(w.declarations?'undeclared ':'')+'open blockers. Same-package weakening comes first and policy cleanups come last. Score ties favor net assertion loss, then widened matcher groups, then the later landing.';
  if(w.exclusions)add(el('shortlist'),'p',w.exclusions.notice,'side');
  if(w.filterNotice)add(el('shortlist'),'p',w.filterNotice,'side');
@@ -76,7 +78,9 @@ export const reviewView = {
     else path.textContent=label;
     if(e.ref&&e.ref!==r.commit)add(path,'span',' · parent '+short(e.ref),'muted');
     add(line,'p',e.confidence+' · '+(e.subject?e.subject+' · ':'')+e.reason,'muted');
+    for(const a of e.assertions||[])add(line,'p','assertion-removed · '+a.confidence+(a.subject?' · '+a.subject:'')+(a.line?' · line '+a.line:'')+' · '+a.reason,'muted');
     if(e.findings.length>1)add(line,'small',e.findings.length+' grouped findings');
+    for(const t of e.discussions||[])link(add(line,'p',''),'Unresolved discussion on PR #'+t.pr+(t.outdated?' (outdated)':''),'pull/'+t.pr+'#discussion_r'+t.comment);
   }
   if(summary)summary.textContent=num(losses-3)+' more loss groups';
   add(add(d,'article',''),'button','Inspect all findings').onclick=()=>{

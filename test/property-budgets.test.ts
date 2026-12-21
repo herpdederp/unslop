@@ -21,6 +21,19 @@ function square(limit: string) {
 }
 const compare = (before: string, after: string) => checkEvidence([{ path, before, after }]);
 
+test("per-rule denominators distinguish ordinary assertions, comparable budgets and unknown trial counts", (t) => {
+  const { repo, base } = reviewRepository(t, [
+    ["base", { [path]: square("100") }],
+    ["lower", { [path]: square("50") }],
+    ["restore", { [path]: square("100") }],
+    ["ordinary", { "src/other.test.ts": "it('fee',()=>expect(fee()).toBe(5))" }],
+    ["computed", { [path]: square("budget") }],
+  ]);
+  const report = audit(repo, "HEAD", revisionWindow(repo, "HEAD", base).window);
+  const row = report.ruleCalibration.find((r) => r.rule === "property-runs-reduced")!;
+  assert.deepEqual([row.affected, row.eligible, row.unknown, row.rate], [1, 2, 1, 0.5]);
+});
+
 // Original pair 17. Raising the budget used to look like deleting an assertion.
 test("a fast-check trial reduction blocks, an increase keeps the property check", () => {
   const before = square("1000"),

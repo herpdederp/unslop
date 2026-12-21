@@ -1,25 +1,40 @@
+import ts from "typescript";
 import type { Change } from "../analysis/evidence.js";
+import { hookModuleIndex } from "../analysis/hook-setup.js";
 import { isSource, isTest } from "../analysis/syntax.js";
-import { possibleImporter, relativeSpecifiers, type TestLookup } from "../analysis/test-support.js";
+import { aliasConfig, moduleResolver, runnerConfig, mayForward } from "../analysis/support-modules.js";
+import type { TestLookup } from "../analysis/test-support.js";
 import { filePath, gitSha, LineError } from "../core.js";
 import { git, readBlobs } from "../source.js";
 import { workingChanges } from "./worktree.js";
 
 const offline = ["--no-lazy-fetch", "-c", "core.fsmonitor=false"];
-type Blob = { size: number; imports?: string[] };
+type Blob = { size: number; imports?: string[]; forwards?: string[] };
 
-// Keep only relative specifiers by blob across a history window. Paths
-// (including ambiguous module names) come from the exact parent tree.
-// This prefilter can admit comments and strings. Only the AST pass can
-// establish a dependency, and no worktree module is loaded or executed.
+// Static named imports and re-exports have a "from" clause. Shortlist plain
+// specifiers without tokenizing every test in the project. Unusual quoting,
+// escapes and comments between tokens go through the compiler scanner.
+// Only the parser proves a binding. Cache specifiers by immutable blob.
+function references(text: string) {
+  const names = new Set<string>();
+  // Do not consume the quoted string. A quote inside a comment can appear
+  // before a real import on the same line.
+  for (const match of text.matchAll(/\bfrom\s*(?="([^"\\\r\n]*)"|'([^'\\\r\n]*)'|(["'/]))/g)) {
+    if (match[3])
+      return [...new Set(ts.preProcessFile(text, true, false).importedFiles.map((f) => f.fileName))];
+    names.add((match[1] ?? match[2])!);
+  }
+  return [...names];
+}
+
 export function gitTests(repo: string) {
   const index = new Map<string, Blob | null>();
   return (base: string | null, scoped = false): TestLookup =>
-    (targets) => {
+    (targets, purpose) => {
       const tests: Change[] = [];
-      const paths = new Set<string>();
+      const paths = new Set<string>(targets);
       if (!base) return { tests, paths };
-      const names = new Map<string, string[]>();
+      const entries = new Map<string, string>();
       let incomplete = false;
       const records = git(repo, [...offline, "ls-tree", "-r", "-z", "--full-tree", gitSha.parse(base)])
         .toString()
@@ -28,72 +43,130 @@ export function gitTests(repo: string) {
         const i = record.indexOf("\t");
         if (i < 0) continue;
         const path = record.slice(i + 1);
+        if (!isSource(path) && !aliasConfig(path) && !runnerConfig(path)) continue;
         if (isSource(path)) paths.add(path);
-        if (!isTest(path) || !filePath.safeParse(path).success) continue;
         const [mode, kind, id] = record.slice(0, i).split(" ");
-        if ((mode !== "100644" && mode !== "100755") || kind !== "blob" || !id) continue;
-        const entries = names.get(id) ?? [];
-        entries.push(path);
-        names.set(id, entries);
-      }
-      // A partial clone can have every changed blob but lack some unchanged
-      // tests. Never fetch them implicitly or silently claim complete context.
-      const fresh = [...names.keys()].filter((id) => !index.has(id));
-      if (fresh.length) {
-        const sizes = git(
-          repo,
-          [...offline, "cat-file", "--batch-check"],
-          Buffer.from(fresh.join("\n") + "\n"),
+        if (
+          (mode !== "100644" && mode !== "100755") ||
+          kind !== "blob" ||
+          !id ||
+          !filePath.safeParse(path).success
         )
-          .toString()
-          .split("\n");
-        for (const [i, id] of fresh.entries()) {
-          const [object, type, length] = sizes[i]?.split(" ") ?? [];
-          const size = Number(length);
-          index.set(
-            id,
-            object === id &&
-              type === "blob" &&
-              Number.isSafeInteger(size) &&
-              size >= 0 &&
-              size <= 16 * 1024 * 1024
-              ? { size }
-              : null,
-          );
-        }
+          continue;
+        entries.set(path, id);
       }
-      const matches = possibleImporter(targets);
-      let batch: string[] = [],
-        bytes = 0;
-      function flush() {
-        for (const [id, text] of readBlobs(repo, batch, true)) {
-          if (text.startsWith("\u241fbase64:")) {
-            index.set(id, null);
+      function read(selected: Iterable<string>, visit: (path: string, text: string, info: Blob) => void) {
+        const names = new Map<string, string[]>();
+        for (const path of selected) {
+          const id = entries.get(path);
+          if (!id) continue;
+          const list = names.get(id) ?? [];
+          list.push(path);
+          names.set(id, list);
+        }
+        const fresh = [...names.keys()].filter((id) => !index.has(id));
+        if (fresh.length) {
+          const sizes = git(
+            repo,
+            [...offline, "cat-file", "--batch-check"],
+            Buffer.from(fresh.join("\n") + "\n"),
+          )
+            .toString()
+            .split("\n");
+          for (const [i, id] of fresh.entries()) {
+            const [object, type, length] = sizes[i]?.split(" ") ?? [];
+            const size = Number(length);
+            index.set(
+              id,
+              object === id &&
+                type === "blob" &&
+                Number.isSafeInteger(size) &&
+                size >= 0 &&
+                size <= 16 * 1024 * 1024
+                ? { size }
+                : null,
+            );
+          }
+        }
+        let batch: string[] = [],
+          bytes = 0;
+        function flush() {
+          if (!batch.length) return;
+          for (const [id, text] of readBlobs(repo, batch, true)) {
+            if (text.startsWith("\u241fbase64:")) {
+              index.set(id, null);
+              incomplete = true;
+              continue;
+            }
+            const info = index.get(id)!;
+            for (const path of names.get(id)!) visit(path, text, info);
+          }
+          batch = [];
+          bytes = 0;
+        }
+        for (const id of names.keys()) {
+          const info = index.get(id);
+          if (!info) {
             incomplete = true;
             continue;
           }
-          const info = index.get(id)!;
-          info.imports ??= relativeSpecifiers(text);
-          for (const path of names.get(id)!) {
-            if (matches(path, info.imports)) tests.push({ path, before: text, after: text });
+          if (bytes + info.size > 24 * 1024 * 1024) flush();
+          batch.push(id);
+          bytes += info.size;
+        }
+        flush();
+      }
+      const include = (path: string, text: string) => tests.push({ path, before: text, after: text });
+      const all = [...entries.keys()];
+      if (purpose === "setup") read(all.filter(runnerConfig), include);
+      if (purpose === "files") read(targets, include);
+      else if (purpose !== "setup") {
+        read(all.filter(aliasConfig), include);
+        const resolve = moduleResolver(paths, tests, "before", hookModuleIndex(paths));
+        const links = new Map<string, Set<string>>();
+        const callers = all.filter(isTest);
+        const imports = (path: string, kind: "imports" | "forwards") =>
+          index.get(entries.get(path)!)?.[kind];
+        function edges(files: string[], kind: "imports" | "forwards") {
+          read(
+            files.filter((p) => !imports(p, kind)),
+            (_p, body, info) => {
+              info[kind] ??= kind === "forwards" && !mayForward(body) ? [] : references(body);
+            },
+          );
+          const next = new Set<string>();
+          for (const path of files) {
+            const refs = imports(path, kind);
+            if (!refs) {
+              incomplete = true;
+              continue;
+            }
+            for (const spec of refs) {
+              for (const target of resolve(path, spec)) {
+                if (!entries.has(target) && !targets.has(target)) continue;
+                const list = links.get(target) ?? new Set<string>();
+                list.add(path);
+                links.set(target, list);
+                if (!targets.has(target) && entries.has(target)) next.add(target);
+              }
+            }
           }
+          return next;
         }
-        batch = [];
-        bytes = 0;
-      }
-      for (const [id, files] of names) {
-        const info = index.get(id);
-        if (!info) {
-          incomplete = true;
-          continue;
+        let pending = edges(callers, "imports");
+        const visited = new Set<string>();
+        for (let i = 0; i < 4 && pending.size; i++) {
+          const batch = [...pending].filter((p) => !visited.has(p));
+          for (const p of batch) visited.add(p);
+          pending = edges(batch, "forwards");
         }
-        const imports = info.imports;
-        if (imports && !files.some((path) => matches(path, imports))) continue;
-        if (bytes + info.size > 24 * 1024 * 1024) flush();
-        batch.push(id);
-        bytes += info.size;
+        const wanted = new Set(targets);
+        for (const path of wanted) for (const parent of links.get(path) ?? []) wanted.add(parent);
+        read(
+          [...wanted].filter((path) => !targets.has(path)),
+          include,
+        );
       }
-      flush();
       // A named-file scan can omit a simultaneously edited consumer. Use
       // the guarded diff reader for these paths only, even for deleted files.
       if (scoped) {

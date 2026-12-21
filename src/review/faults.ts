@@ -129,9 +129,14 @@ function autoFaults(path: string, text: string, focus: ReturnType<typeof focusOf
   ).slice(0, 512);
   const changed = [...focus.changedValues].slice(0, 512);
   const variants: { fault: Fault; score: number }[] = [];
+  let capped = false;
   function offer(node: ts.Node, to: string, operator: string, priority: number) {
     const start = node.getStart(file);
-    if (node.end - start > 600 || !to || to === node.getText(file) || variants.length >= 2000) return;
+    if (node.end - start > 600 || !to || to === node.getText(file)) return;
+    if (variants.length >= 2000) {
+      capped = true;
+      return;
+    }
     const owner = ownerOf(node);
     const context = file.text.slice(Math.max(0, start - 100), node.end + 100);
     const relevance = Number(stems.some((stem) => context.includes(stem)));
@@ -202,10 +207,10 @@ function autoFaults(path: string, text: string, focus: ReturnType<typeof focusOf
     else n.forEachChild(walk);
   }
   walk(file);
-  return variants;
+  return { variants, capped };
 }
 
-export function chooseFaults(
+export function planFaults(
   files: Tree,
   targets: string[],
   direct: string[],
@@ -240,32 +245,118 @@ export function chooseFaults(
     return make(file, sha256(text), start, start + f.from.length, f.to, "specified", owner);
   });
   requireThat(unique(requested.map((f) => f.id)).length === requested.length, "duplicate-fault");
-  const selected = requested.find((f) => f.id === only);
-  if (selected) return [selected];
-  if (!only && requested.length === limit) return requested;
+  let selected = requested.find((f) => f.id === only);
+  let eligible = requested.length,
+    capped = false;
   // Keep a bounded shortlist across the import graph. Otherwise a small
   // --limit could still retain thousands of variants per imported module.
-  let shortlist: ReturnType<typeof autoFaults> = [];
-  for (const path of targets) {
+  let shortlist: ReturnType<typeof autoFaults>["variants"] = [];
+  for (const path of unique(targets)) {
     const batch = autoFaults(path, files[path]!, focus, direct.includes(path));
-    if (only) {
-      const match = batch.find((entry) => entry.fault.id === only);
-      if (match) return [match.fault];
-      continue;
-    }
+    capped ||= batch.capped;
+    // Fault IDs include the path. Deduplicate within each module, keeping
+    // only the best candidates across modules even for a controls-only run.
     const seen = new Set(requested.map((f) => f.id));
-    shortlist = [...shortlist, ...batch]
-      .sort(
-        (a, b) =>
-          b.score - a.score || a.fault.path.localeCompare(b.fault.path) || a.fault.offset - b.fault.offset,
-      )
+    const candidates = batch.variants
+      .sort((a, b) => b.score - a.score)
       .filter(({ fault }) => {
         if (seen.has(fault.id)) return false;
         seen.add(fault.id);
         return true;
-      })
+      });
+    eligible += candidates.length;
+    if (only) {
+      selected ??= candidates.find((entry) => entry.fault.id === only)?.fault;
+      continue;
+    }
+    if (limit === requested.length) continue;
+    shortlist = [...shortlist, ...candidates]
+      .sort(
+        (a, b) =>
+          b.score - a.score || a.fault.path.localeCompare(b.fault.path) || a.fault.offset - b.fault.offset,
+      )
       .slice(0, limit - requested.length);
   }
-  requireThat(!only, "unknown-fault-id");
-  return [...requested, ...shortlist.map((entry) => entry.fault)];
+  requireThat(!only || selected, "unknown-fault-id");
+  const faults = selected ? [selected] : [...requested, ...shortlist.map((entry) => entry.fault)];
+  return { faults, eligible, capped, single: !!only };
+}
+export function chooseFaults(...args: Parameters<typeof planFaults>) {
+  return planFaults(...args).faults;
+}
+
+const count = z.int().nonnegative();
+export const completionSchema = z.strictObject({
+  status: z.enum(["plan", "partial", "complete"]),
+  eligible: count,
+  selected: count,
+  omitted: count,
+  attempted: count,
+  conclusive: count,
+  pending: count,
+  reasons: z.array(z.string().min(1)),
+});
+type Trial = {
+  outcome: string;
+  old?: { reason?: string };
+  next?: { reason?: string };
+  mutated?: { reason?: string };
+  challenged?: { reason?: string };
+};
+function progress(trials: Trial[], reasons: Set<string>) {
+  let attempted = 0,
+    conclusive = 0;
+  for (const t of trials) {
+    const first = t.old ?? t.mutated,
+      second = t.next ?? t.challenged;
+    if (
+      !["time-budget", "failed-or-missing-controls", "existing-suite-unavailable"].includes(
+        first?.reason ?? "",
+      )
+    )
+      attempted++;
+    if (t.outcome !== "inconclusive") conclusive++;
+    else reasons.add(first?.reason ?? second?.reason ?? "incomparable-tests");
+  }
+  return { attempted, conclusive };
+}
+export function completion(plan: ReturnType<typeof planFaults>, incomplete: boolean, trials?: Trial[]) {
+  const reasons = new Set<string>();
+  const { eligible, capped, faults, single } = plan,
+    selected = faults.length;
+  if (capped) reasons.add("candidate-cap");
+  if (incomplete) reasons.add("incomplete-scope");
+  if (!eligible) reasons.add("no-candidates");
+  if (eligible > selected) reasons.add(single ? "single-fault" : "fault-limit");
+  const { attempted, conclusive } = progress(trials ?? [], reasons);
+  return completionSchema.parse({
+    status: !trials ? "plan" : reasons.size ? "partial" : "complete",
+    eligible,
+    selected,
+    omitted: eligible - selected,
+    attempted,
+    conclusive,
+    pending: eligible - attempted,
+    reasons: [...reasons],
+  });
+}
+// Older reports do not say how many faults were excluded. Preserve that
+// distinction when reading a saved receipt.
+export function validateCompletion(c: z.infer<typeof completionSchema> | undefined, trials: Trial[]) {
+  if (!c) return;
+  const reasons = new Set<string>();
+  const { attempted, conclusive } = progress(trials, reasons);
+  requireThat(
+    c.status !== "plan" &&
+      c.selected === trials.length &&
+      c.eligible === c.selected + c.omitted &&
+      c.attempted === attempted &&
+      c.conclusive === conclusive &&
+      c.pending === c.eligible - attempted &&
+      [...reasons].every((r) => c.reasons.includes(r)) &&
+      (c.status === "complete"
+        ? !c.reasons.length && !!c.eligible && conclusive === c.eligible
+        : c.reasons.length > 0),
+    "invalid-mutation-completion",
+  );
 }

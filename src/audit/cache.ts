@@ -16,15 +16,18 @@ import { requireExternal } from "../evidence/profile.js";
 
 type Checks = Pick<Report, "counts" | "findings">;
 type Signal = { kind: string; signal: string };
-type Entry<T> = { value: T; imported: boolean };
+type Request = { paths: string[]; purpose?: Parameters<TestLookup>[1] };
+type Entry<T> = { value: T; requests: Request[] };
 type Stored = { checks: Entry<Checks>; revisits: Record<string, Entry<Signal[]>> };
 const limit = 32 * 1024 * 1024;
 
 // Unchanged callers come from an immutable parent, but a partial clone
-// may gain or lose their blobs. An empty target set checks availability
-// without returning consumer source. Never cache partial caller evidence.
+// may gain or lose their blobs. Recheck the original requests, including
+// exact setup and snapshot paths. Never cache partial caller evidence.
 function reusable<T>(entry: Entry<T> | undefined, lookup: TestLookup) {
-  return entry && (!entry.imported || !lookup(new Set()).incomplete) ? entry.value : undefined;
+  return entry?.requests?.every((r) => !lookup(new Set(r.paths), r.purpose).incomplete)
+    ? entry.value
+    : undefined;
 }
 
 function capture<T>(
@@ -32,15 +35,15 @@ function capture<T>(
   compute: (lookup: TestLookup) => T,
   save: (entry: Entry<T>) => void,
 ) {
-  let imported = false,
-    partial = false;
-  const value = compute((targets) => {
-    imported = true;
-    const result = lookup(targets);
+  const requests: Request[] = [];
+  let partial = false;
+  const value = compute((targets, purpose) => {
+    requests.push({ paths: [...targets], purpose });
+    const result = lookup(targets, purpose);
     partial ||= !!result.incomplete;
     return result;
   });
-  if (!partial) save({ value, imported });
+  if (!partial) save({ value, requests });
   return value;
 }
 
@@ -116,8 +119,8 @@ export function auditCache(repo: string, directory: string) {
           return { checks: hit, cached: true };
         }
         stats.misses++;
-        const value = capture(lookup, compute, ({ value, imported }) => {
-          checks = { value: { counts: value.counts, findings: value.findings }, imported };
+        const value = capture(lookup, compute, ({ value, requests }) => {
+          checks = { value: { counts: value.counts, findings: value.findings }, requests };
           dirty = true;
         });
         return { checks: value, cached: false };

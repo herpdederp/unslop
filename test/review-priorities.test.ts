@@ -23,6 +23,32 @@ function reviewCli(repo: string, ...options: string[]) {
   return { ...report, review: report.review };
 }
 
+test("a duplicate ID check cannot hide the lost payment assertion in an ambiguous replacement", (t) => {
+  const file = "src/cart.test.ts";
+  const tests = (last: string) =>
+    "import {test,expect} from 'vitest';\nimport {cart} from './cart';\ntest('checks id', () => expect(cart().id).toBe(7));\n" +
+    last +
+    "\n";
+  const { repo, base } = reviewRepository(t, [
+    ["start", { [file]: tests("test('checks payment', () => expect(cart().paid).toBe(true));") }],
+    ["replace", { [file]: tests("test('also checks id', () => expect(cart().id).toBe(7));") }],
+  ]);
+  const report = reviewCli(repo, "--after", base);
+  const row = report.review.contextual[0]!;
+  assert.equal(row.evidence.length, 1);
+  const group = row.evidence[0]!;
+  assert.equal(group.confidence, "contextual");
+  assert.equal(group.findings.length, 2);
+  assert.deepEqual(
+    group.assertions?.map((a) => [a.subject, a.confidence, a.line]),
+    [["paid", "direct", 4]],
+  );
+  assert.equal(row.score, group.points);
+  assert.equal(row.assertionLoss, 0);
+  assert.match(reviewText(report.review).join("\n"), /assertion-removed · direct · paid/);
+  assert.match(htmlReport(report), /e\.assertions/);
+});
+
 test("a pinned duration ends at the chosen commit and explicit time bounds win", (t) => {
   const { repo } = reviewRepository(t);
   const head = git(repo, ["rev-parse", "HEAD~1"]).toString().trim();

@@ -66,7 +66,7 @@ In HTML, expand a priority or history row to load its evidence. Search and filte
 | Strongest direct signal | Points |
 | --- | ---: |
 | Execution guard, focus, expected failure or runtime skip on an existing registration | 100 |
-| Weaker matcher, swallowed assertion failure or self-comparison | 90 |
+| Weaker matcher, swallowed failure, unreachable or bypassed assertion, mock of a changed module or self-comparison | 90 |
 | Unmatched deletion with at least half of two or more tests lost in one file | 85 |
 | Fewer literal parameter rows or property-test trials | 80 |
 | Lost test or assertion | 70 |
@@ -78,6 +78,10 @@ In HTML, expand a priority or history row to load its evidence. Search and filte
 An extra direct group adds one point, up to nine. A test deletion and its missing assertions share a group by file and scope. Repeated findings in the same group retain their IDs. Ties favor the larger net assertion loss, capped by direct outstanding assertion removals. Next comes the number of direct widened matcher groups, then the later first-parent landing. Widenings of the same subject within one test count once. Text labels removed lines with `(parent)`. The first three loss groups are shown together with stronger evidence. HTML lets you expand the rest. JSON keeps all groups and `--all` includes the full finding history. Commit size, author and agent labels have no weight. Points are priorities for inspection, with no calibrated probability attached.
 
 Incomplete commits and subjects suggesting cleanup or migration go to contextual review. Ambiguous rewrites, new guards and possible migrations between files cannot raise a direct score. If a commit also has independent direct evidence, the underlying contextual evidence remains visible there. These distinctions leave the original blockers and `--fail-on-open` behavior intact.
+
+When a deleted test contains a lost assertion, the group keeps both the registration explanation and its underlying `assertions` with subject, confidence, location and reason where known. A directly observed missing payment check can belong to a contextual group when the replacement registration is ambiguous. This adds no extra score.
+
+Use [optional GitHub review discussions](github-export.md#optional-review-discussions) to look for rationale on the same file. Coverage and capture time describe what was observable. Neither a discussion nor an approval dismisses evidence.
 
 ## Interpret changes over time
 

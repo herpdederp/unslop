@@ -2,7 +2,7 @@ import { z } from "zod";
 import { alternatives, covers, digest, requireThat } from "../core.js";
 import { builtinProtected } from "../policy.js";
 import { evidenceCounts, packageArea } from "../analysis/counts.js";
-import type { TestLookup } from "../analysis/test-support.js";
+import type { TestLookup, TestSupport } from "../analysis/test-support.js";
 import { configChanges, configNote } from "../analysis/rstest.js";
 import { ratchetChange, ratchetReason } from "../analysis/ratchet.js";
 import { protectionReviews } from "../analysis/ci-settings.js";
@@ -87,6 +87,7 @@ const blocking = {
   "assertion-removed": "Restore the lost assertion or replace it with an equivalent check.",
   "assertion-swallowed": "Let the assertion fail the test. Rethrow the error or move cleanup into finally.",
   "assertion-unreachable": "Restore a live execution path to the check and confirm it runs.",
+  "assertion-bypassed": "Remove the early return or make the failing case explicit.",
   "mock-on-changed-module": "Exercise the changed implementation directly. Mock its dependencies instead.",
   "matcher-widened": "Check the precise result again or justify the wider matcher.",
   "literal-assertion": "Assert on the result of the code under test instead of a literal.",
@@ -97,7 +98,9 @@ const blocking = {
   protected: "Review and justify this protected configuration change or revert it.",
   ratchet: "Restore the previous allowance or justify the increase.",
 };
+export type BlockingRule = keyof typeof blocking;
 const informational = {
+  "setup-exits-zero": "Check that test setup allows the suite to execute and report failures.",
   "property-runs-changed": "Review the fast-check trial budget and any changed generator settings.",
   "test-only-branch": "Check whether the test runner receives a different result from production.",
   "parameter-rows": "Review the new parameter cases and any dynamically supplied rows.",
@@ -201,6 +204,8 @@ function removalContext(changed: Change[]) {
   return areas;
 }
 
+export const ambiguousImportWarning =
+  "Some test imports have ambiguous or cyclic bindings. Inspect the affected helpers and inputs.";
 export const partialImportWarning =
   "Some test sources were unavailable. Check imported helpers and parameter tables manually.";
 
@@ -218,17 +223,25 @@ export function checkEvidence(
     unprotect?: string[];
     reporters?: string[];
     lookup?: TestLookup;
+    caller?: (path: string) => void;
+    support?: (change: Change, inputs: TestSupport) => void;
   },
 ) {
   const changed = changes.filter(({ before, after }) => before !== after);
   const supplied = changes.filter(({ before, after }) => before === after);
   const partialImportTargets = new Set<string>();
-  const lookup: TestLookup = (targets) => {
-    const extra = context?.lookup?.(targets);
+  const ambiguousImports = new Set<string>();
+  const lookup: TestLookup = (targets, purpose) => {
+    const extra = context?.lookup?.(targets, purpose);
     if (extra?.incomplete) for (const path of targets) partialImportTargets.add(path);
     return {
       tests: [...supplied, ...(extra?.tests ?? [])],
       paths: new Set([...supplied.map((c) => c.path), ...(extra?.paths ?? [])]),
+      uncertain: (path) => {
+        ambiguousImports.add(path);
+        partialImportTargets.add(path);
+      },
+      caller: context?.caller,
     };
   };
   const results = evidenceBatch(
@@ -248,7 +261,8 @@ export function checkEvidence(
   const protections = protectionReviews(changed, partial || !!context?.skipped);
   const removals = !partial && !context?.skipped && removalContext(changed);
   const findings = changed.flatMap((change) => {
-    const { edits } = results.get(change.path)!;
+    const { edits, support } = results.get(change.path)!;
+    if (support?.callers.size) context?.support?.(change, support);
     extra(change, edits);
     return edits.flatMap((edit) => {
       const { path, output, line, side } = edit;
@@ -356,12 +370,15 @@ export function checkEvidence(
     deletions,
     context?.subject,
   );
-  if (partialImportTargets.size) counts.context.push(partialImportWarning);
+  if (ambiguousImports.size) counts.context.push(ambiguousImportWarning);
+  if ([...partialImportTargets].some((p) => !ambiguousImports.has(p)))
+    counts.context.push(partialImportWarning);
   return {
     files: changed.map((c) => c.path),
     counts: {
       ...counts,
       ...(partialImportTargets.size > 0 && { partialImportTargets: [...partialImportTargets] }),
+      ...(ambiguousImports.size > 0 && { ambiguousImportTargets: [...ambiguousImports] }),
     },
     blocking: findings.filter((f) => f.severity === "blocking" && !f.declared).length,
     declared: findings.filter((f) => f.declared).length,

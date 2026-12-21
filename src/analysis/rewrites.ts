@@ -3,10 +3,17 @@ import { z } from "zod";
 import { digest, distinct, hash, id, type Tree } from "../core.js";
 import type { Binding } from "../records/contract.js";
 import { assertion } from "./assertions.js";
-import { editId, editReview, setupTests, type Edit, type evidenceBatch } from "./evidence.js";
+import {
+  editId,
+  editReview,
+  setupTests,
+  snapshotTarget,
+  type Edit,
+  type evidenceBatch,
+} from "./evidence.js";
 import { enabledRegistration } from "./execution.js";
 import { isSource, isTest, parseSource, syntaxKey, testName, testScope, visit } from "./syntax.js";
-import type { TestSupport } from "./test-support.js";
+import { supportShape, type TestSupport } from "./test-support.js";
 
 const rewriteKinds = new Set([
   "expectation-changed",
@@ -31,7 +38,10 @@ export type RewriteTarget = Location & {
 
 export function needsReplay(changed: string[]) {
   // A helper imported by an unchanged test can live outside test directories.
-  return changed.filter(isSource).length >= 2 && changed.some((p) => isSource(p) && !isTest(p));
+  return (
+    (changed.filter(isSource).length >= 2 || changed.some((p) => p.endsWith(".snap"))) &&
+    changed.some((p) => isSource(p) && !isTest(p))
+  );
 }
 
 function registrations(tree: Tree, paths: Set<string>) {
@@ -89,20 +99,6 @@ function helperRanges(side: TestSupport["before"], name: string) {
   return result;
 }
 
-// Swapping a module with unrelated product changes could restore the bug
-// along with the test. Only exchange an external file if the surrounding
-// code is identical after removing the verified helper assertions.
-function withoutChecks(side: TestSupport["before"], path: string, tree: Tree) {
-  const omit = new Set<ts.Node>();
-  let file: ts.SourceFile | undefined;
-  for (const call of side.helpers.keys()) {
-    file = call.getSourceFile();
-    omit.add(ts.isExpressionStatement(call.parent) ? call.parent : call);
-  }
-  if (!file && tree[path] !== undefined) file = parseSource(path, tree[path]);
-  return file && syntaxKey(file, omit);
-}
-
 export function rewriteTargets(
   before: Tree,
   after: Tree,
@@ -120,13 +116,19 @@ export function rewriteTargets(
       helpers.set(path, support);
       if (
         !isTest(path) &&
-        withoutChecks(support.before, path, before) !== withoutChecks(support.after, path, after)
+        supportShape(support.before, path, before[path]) !== supportShape(support.after, path, after[path])
       )
         mixed.add(path);
       for (const callers of [...support.prior.values(), ...support.callers.values()])
         for (const caller of callers) paths.add(caller.split(" > ")[0]!);
     }
     for (const e of edits) {
+      const snapshot = snapshotTarget(e);
+      if (snapshot) {
+        paths.add(snapshot.path);
+        selected.push(e);
+        continue;
+      }
       for (const scope of setupTests(e) ?? []) setup.add(path + " > " + scope);
       if (
         !e.advisory &&
@@ -165,6 +167,11 @@ export function rewriteTargets(
   }
   const details = new Map<string, Helper>();
   for (const e of selected) {
+    const snapshot = snapshotTarget(e);
+    if (snapshot) {
+      include(snapshot.path + " > " + snapshot.scope, e);
+      continue;
+    }
     const support = helpers.get(e.path);
     const callers = support?.callers.get(e.output);
     if (!support || !callers) {

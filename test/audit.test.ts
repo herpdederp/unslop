@@ -95,6 +95,54 @@ function repository(t: TestContext, sequence?: Files[]) {
   writeFileSync(join(repo, "dirty.test.ts"), "it.only('dirty',()=>expect(true).toBe(true))");
   return repo;
 }
+test("rule calibration counts each landing once, includes later restorations and separates unavailable comparisons", (t) => {
+  const other = "src/other.test.ts";
+  const repo = repository(t, [
+    { [path]: original, [other]: original },
+    { [path]: lost, [other]: lost },
+    { [path]: original, [other]: original },
+    { "guide.md": "no test changes", "image.bin": "\0" },
+    { "broken.test.ts": "\0" },
+    { "src/code.ts": "run();" },
+  ]);
+  const report = audit(repo, "HEAD", { from: start + 1, to: start + 5 });
+  const row = (rule: string) => report.ruleCalibration.find((r) => r.rule === rule)!;
+  assert.equal(report.summary.byKind["assertion-removed"]?.resolved, 2);
+  assert.equal(row("assertion-removed").affected, 1);
+  assert.equal(row("assertion-removed").eligible, 2);
+  assert.equal(row("assertion-removed").unknown, 1);
+  assert.equal(row("assertion-removed").rate, 0.5);
+  assert.equal(row("suppression").eligible, 3);
+  assert.equal(row("suppression").rate, 0);
+  assert.equal(row("protected").eligible, 5);
+  assert.equal(row("parameter-rows-removed").rate, null);
+  assert.equal(row("parameter-rows-removed").unknown, 1);
+  assert.equal(row("ratchet").unknown, 0);
+  assert.ok(
+    report.ruleCalibration.every(
+      (r) => r.affected <= r.eligible && r.eligible + r.unknown <= report.commits.length,
+    ),
+  );
+  assert.match(htmlReport(report), /Eligible commits by rule/);
+});
+
+test("partial landings retain known blockers while dynamic tables and malformed tests are not clean negatives", (t) => {
+  const repo = repository(t, [
+    { [path]: original, "test/table.ts": "it.each(rows)('case',n=>expect(n).toBe(1))" },
+    { [path]: lost, "other.test.ts": "\0" },
+    { "test/table.ts": "it.each(others)('case',n=>expect(n).toBe(1))" },
+    { "bad.test.ts": "test('broken', () => {" },
+  ]);
+  const report = audit(repo, "HEAD", { from: start + 1, to: start + 3 });
+  const row = (rule: string) => report.ruleCalibration.find((r) => r.rule === rule)!;
+  assert.equal(row("assertion-removed").affected, 1);
+  assert.equal(row("assertion-removed").eligible, 2);
+  assert.equal(row("assertion-removed").unknown, 1);
+  assert.equal(row("parameter-rows-removed").unknown, 3);
+  assert.equal(row("parameter-rows-removed").rate, null);
+  assert.equal(report.summary.blocked, 1);
+});
+
 test("SHA ranges are exclusive, first-parent only and independent of timestamps", (t) => {
   const repo = repository(t);
   const rev = (name: string) => git(repo, ["rev-parse", name]).toString().trim();

@@ -18,12 +18,35 @@ type Installer = { source: ts.SourceFile; keys: string[] };
 const indices = new WeakMap<ts.SourceFile, HookSources>();
 const names = /^(before|after)(Each|All)?$/;
 const extensions = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"];
+const importStem = (base: string) => base.replace(/\.[cm]?jsx?$/, "");
 
 // Scoped scans must consider every changed candidate, including a second
 // file that would make an otherwise unique import ambiguous.
 export function hookModulePaths(base: string) {
-  const stem = base.replace(/\.[cm]?jsx?$/, "");
+  const stem = importStem(base);
   return new Set([base, ...extensions.flatMap((ext) => [stem + ext, stem + "/index" + ext])]);
+}
+
+// A history scan resolves every static import across a revision. Index the
+// same alternatives once instead of allocating 17 paths per specifier.
+export function hookModuleIndex(paths: ReadonlySet<string>) {
+  const byStem = new Map<string, string[]>();
+  function add(key: string, path: string) {
+    const matches = byStem.get(key);
+    if (matches) matches.push(path);
+    else byStem.set(key, [path]);
+  }
+  for (const path of paths) {
+    const dot = path.lastIndexOf(".");
+    if (dot === -1 || !extensions.includes(path.slice(dot))) continue;
+    const stem = path.slice(0, dot);
+    add(stem, path);
+    if (stem.endsWith("/index")) add(stem.slice(0, -6), path);
+  }
+  return (base: string) => {
+    const matches = byStem.get(importStem(base)) ?? [];
+    return paths.has(base) && !matches.includes(base) ? [base, ...matches] : matches;
+  };
 }
 
 function relative(path: string) {

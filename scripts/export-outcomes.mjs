@@ -4,9 +4,10 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { validHostname } from "../src/audit/github-host.ts";
+import { threadSnapshot } from "./review-threads.mjs";
 
 const usage =
-  "node scripts/export-outcomes.mjs --repo OWNER/REPO --branch NAME --from YYYY-MM-DD --through UTC_TIMESTAMP --out NEW_DIR [--hostname HOST] [--include-private | --allow-private] [--progress]";
+  "node scripts/export-outcomes.mjs --repo OWNER/REPO --branch NAME --from YYYY-MM-DD --through UTC_TIMESTAMP --out NEW_DIR [--hostname HOST] [--include-private | --allow-private] [--progress] [--review-threads]";
 
 function requireThat(ok, message) {
   if (!ok) throw new Error(message);
@@ -97,6 +98,7 @@ export function snapshot(
     "include-private": includePrivate,
     "allow-private": allowPrivate,
     progress,
+    "review-threads": threads = false,
   },
   request = github,
 ) {
@@ -219,7 +221,13 @@ export function snapshot(
     pullRequests: pullRequests.sort(byNumber),
     issues: issues.sort(byNumber),
   };
-  return { outcomes, attribution: attribution.sort(byNumber) };
+  return {
+    outcomes,
+    attribution: attribution.sort(byNumber),
+    ...(threads === true && {
+      reviewThreads: threadSnapshot(outcomes, request, includePrivate === true || allowPrivate === true),
+    }),
+  };
 }
 
 if (import.meta.main) {
@@ -236,18 +244,26 @@ if (import.meta.main) {
         "allow-private": { type: "boolean" },
         "include-private": { type: "boolean" },
         progress: { type: "boolean" },
+        "review-threads": { type: "boolean" },
       },
     });
     requireThat(values.repo && values.branch && values.from && values.through && values.out, usage);
     requireThat(!existsSync(values.out), "Choose a new output directory");
-    const { outcomes, attribution } = snapshot(values);
+    const { outcomes, attribution, reviewThreads } = snapshot(values);
     mkdirSync(values.out, { mode: 0o700 });
     for (const [file, data] of [
       ["github-outcomes.json", outcomes],
       ["github-prs.json", attribution],
+      ...(reviewThreads ? [["github-review-threads.json", reviewThreads]] : []),
     ])
       writeFileSync(join(values.out, file), JSON.stringify(data) + "\n", { flag: "wx", mode: 0o600 });
     console.log(`Exported ${attribution.length} merged PRs and ${outcomes.issues.length} issues.`);
+    if (reviewThreads) {
+      const complete = reviewThreads.pullRequests.filter((pr) => pr.status === "complete").length;
+      console.log(
+        `Review threads at ${reviewThreads.capturedAt} · ${complete}/${attribution.length} PRs complete.`,
+      );
+    }
   } catch (error) {
     console.error(error.message);
     process.exitCode = 2;

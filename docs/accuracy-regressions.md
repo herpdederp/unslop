@@ -40,6 +40,25 @@ All examples use synthetic source and disposable Git repositories. [The split fi
 | [Later test repairs](../test/same-test-fixes.test.ts) | Trace the same test across changes while keeping unconfirmed leads out of outcome rates. | Exercise duplicate and dynamic titles, runner changes, restorations, follow-up windows, intervening edits and dismissals. |
 | [Public studies](../test/followup.test.ts) and [retrospective](../test/retrospective-size.test.ts) | Bind blind packets to a fixed sample and keep comparisons reproducible. | Reject incomplete or rewritten windows, unsafe benchmark output, inconsistent cache results, duplicate data and overlap across training and evaluation. |
 
+### Additional reference examples
+
+These fixtures run in the same two suites. Each checks a concrete change alongside a control or a case where the evidence is incomplete.
+
+| Area | Expected result | Control or limit |
+| --- | --- | --- |
+| [Imported test data and helpers](../test/support-history.test.ts) | Removing the zero-price row reaches the unchanged caller in evidence, weekly audit, direct review and behavior planning. | Reordering rows preserves the checks. A cycle or multiple matching modules leaves the result uncertain. |
+| [Completion claims](../test/completion-claims.test.ts) | A matching, trusted run needs passing tests to support a pass claim. | An empty Node run can exit successfully. Entirely skipped and uncounted runs also leave the claim unverified. |
+| [Runner setup](../test/support-history.test.ts) | An explicit Vitest or Jest setup path exposes a new success exit. | Unrelated scripts, shadowed names and nonzero exits do not establish this finding. |
+| [Grouped losses](../test/review-priorities.test.ts) | The lost payment assertion stays visible alongside the ambiguous replacement test. | Score the group once and preserve the registration uncertainty. |
+| [Assertion strength](../test/assertion-execution.test.ts) | Dropping a literal field or returning early on the exact failed condition weakens the check. | Reordered fields and unrelated guards do not establish a loss. |
+| [Test selection](../test/ci-protections.test.ts) | Identify new project and test-name filters in scripts and workflow steps. | A reporter option carries no selection warning. Never infer a count of lost tests from a filter alone. |
+| [Mutation budgets](../test/behavior.test.ts) | Count eligible, selected, attempted, conclusive and pending trials, including truncated runs. | Distinguish zero budget, failed controls and timeouts from completed checks. |
+| [External snapshots](../test/snapshot-replay.test.ts) | A matched snapshot follows its suite across both implementations. | A missing or ambiguous owner leaves the replay unresolved. |
+| [Rule calibration](../test/audit.test.ts) | Count each affected commit once per rule. | Keep unknown comparisons separate. An empty eligible population has no rate. |
+| [Review discussions](../test/review-threads.test.ts) | Match unresolved discussions by merge commit and file, then show coverage for eligible commits. | Exclude unrelated threads and comment text. Declarations can change the shortlist while the audit retains the full evidence. |
+
+The separate [Docker worker tests](../test/worker.integration.ts) also run a real Vitest suite with an unchanged greeting test and two versions of its external snapshot. The four combinations show whether the earlier check still detects the behavior change.
+
 ## 1. Restore move detection without hiding changed setup
 
 The original comparison matched unique test bodies across files. P0 added local execution context to the key in [evidence.ts](../src/analysis/evidence.ts). This catches a real loss of setup. It also rejects an unchanged test when its hooks move into a shared module. The original file then appears to lose the test and each of its assertions. The [earlier replay](../test/rename-corpus.test.ts) examines one file per case and cannot exercise this combination.

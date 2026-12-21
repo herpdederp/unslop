@@ -28,15 +28,64 @@ test("the public CLI only plans by default and rejects execution options on stat
   const result = cli("behavior", "--repo", f.repo, "--json");
   assert.equal(result.status, 0, result.stderr);
   assert.equal(JSON.parse(result.stdout).state, "plan");
+  assert.equal(JSON.parse(result.stdout).completion.status, "plan");
   assert.equal(existsSync(sentinel), false);
   for (const args of [
     ["review", "--repo", f.repo, "--input", spec, "--execute"],
     ["gaps", "--repo", f.repo, "--deps", "."],
+    ["behavior", "--repo", f.repo, "--time-budget-ms", "0"],
     ["evidence", "--execute"],
   ]) {
     assert.equal(cli(...args).status, 2);
     assert.equal(existsSync(sentinel), false);
   }
+});
+
+test("plain review and behavior output identify an unchanged caller and its lost row", (t) => {
+  const file = "src/prices.ts";
+  const f = fixture(t, {
+    [file]: "export const prices=[0,5] as const;",
+    [spec]:
+      "import {prices} from './prices';it.each(prices)('price %d',p=>expect(p).toBeGreaterThanOrEqual(0))",
+  });
+  f.write(file, "export const prices=[5] as const;");
+  for (const command of ["review", "behavior"]) {
+    const r = cli(command, "--repo", f.repo);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /parameter-rows-removed/);
+    assert.ok(r.stdout.includes(spec), r.stdout);
+  }
+});
+
+test("a plan keeps ambiguous imports visible when neither forwarding module can be selected", (t) => {
+  const file = "src/prices.ts";
+  const f = fixture(t, {
+    [file]: "export const prices=[0,5] as const;",
+    "src/first.ts": "export {prices} from './prices';",
+    "src/second.ts": "export const prices=[0,1];",
+    "tsconfig.json": JSON.stringify({
+      compilerOptions: { paths: { "@cases": ["src/first.ts", "src/second.ts"] } },
+    }),
+    [spec]:
+      "import {prices} from '@cases';it.each(prices)('price %d',p=>expect(p).toBeGreaterThanOrEqual(0))",
+  });
+  f.write(file, "export const prices=[5] as const;");
+  for (const command of ["behavior", "review"]) {
+    const result = cli(command, "--repo", f.repo);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /could not be resolved|unresolved/);
+    assert.doesNotMatch(result.stdout, /Snapshot replay|parameter-rows-removed/);
+  }
+});
+
+test("a plan explains an unresolved snapshot owner even with no runnable tests", (t) => {
+  const path = "test/__snapshots__/greeting.test.ts.snap";
+  const f = fixture(t, { [path]: 'exports["greeting 1"]="Hello, Ada";' });
+  f.write(path, 'exports["greeting 1"]="Hello";');
+  const r = cli("behavior", "--repo", f.repo);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /Unresolved snapshot owner/);
+  assert.match(r.stdout, /Snapshot replay is unavailable/);
 });
 
 test("an untested change still produces a static review with an explicit warning", (t) => {

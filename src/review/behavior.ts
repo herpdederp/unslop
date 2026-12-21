@@ -1,8 +1,25 @@
 import { z } from "zod";
 import { digest, distinct, filePath, hash, requireThat, unique } from "../core.js";
-import { checkEvidence } from "../evidence/check.js";
-import { applyFault, chooseFaults, faultInput, faultSpec, focusOf } from "./faults.js";
-import { graph, reachable, selectTests, type Graph, type Project } from "./project.js";
+import {
+  applyFault,
+  planFaults,
+  completion,
+  completionSchema,
+  validateCompletion,
+  faultInput,
+  faultSpec,
+  focusOf,
+} from "./faults.js";
+import {
+  graph,
+  graphHash,
+  mixedSupport,
+  projectEvidence,
+  reachable,
+  selectTests,
+  type Graph,
+  type Project,
+} from "./project.js";
 import {
   observation,
   reproducible,
@@ -22,6 +39,7 @@ export type RunOptions = {
     run: Runner;
     identity: ReturnType<typeof runtime>["identity"];
     timeout: number;
+    deadline?: number;
     cache?: Map<string, Observation>;
   };
 };
@@ -71,25 +89,37 @@ function outcome(m: Matrix, old: Observation, next: Observation) {
 }
 function describe(g: Graph) {
   return {
-    hash: digest(g.files),
+    hash: graphHash(g),
     tests: g.tests,
     dynamic: g.dynamic,
     unresolved: g.unresolved,
+    ...(g.support?.length && { support: g.support }),
     mapping: g.tests.map((test) => ({ test, targets: reachable(g, [test]) })),
   };
 }
 
 export function behavior(p: Project, options: RunOptions = {}) {
   const started = performance.now();
-  const selection = selectTests(p, options.file, options.target);
+  const { evidence, callers, support, mixed } = projectEvidence(p);
+  const selection = selectTests(p, options.file, options.target, 12, callers);
   const { selected } = selection;
-  requireThat(selected.length, "no-tests-found-use-file");
+  // A static plan can explain why no owner or caller could be selected.
+  // Execution still requires a real test selection.
+  const unresolvedSnapshot = evidence.findings.some(
+    (f) => f.kind === "snapshot" && f.review?.confidence === "contextual",
+  );
+  requireThat(
+    selected.length ||
+      (!options.execution && (unresolvedSnapshot || evidence.counts.partialImportTargets?.length)),
+    "no-tests-found-use-file",
+  );
   const prepare = (suite: Project["base"], source: Project["base"]) =>
-    graph(p.repo, suite, source, selected);
+    graph(p.repo, suite, source, selected, {}, support);
   const oldBase = prepare(p.base, p.base),
     newBase = prepare(p.head, p.base);
   const oldHead = prepare(p.base, p.head),
     newHead = prepare(p.head, p.head);
+  const coupled = unique([oldBase, newHead, oldHead, newBase].flatMap((g) => mixedSupport(g, mixed)));
   const files = { ...oldHead.files, ...newHead.files };
   const available = unique([...reachable(oldHead, selected), ...reachable(newHead, selected)]);
   const targets = options.target?.length ? unique(options.target) : available;
@@ -101,7 +131,7 @@ export function behavior(p: Project, options: RunOptions = {}) {
   const direct = unique(
     selected.flatMap((t) => [...(oldHead.links[t] ?? []), ...(newHead.links[t] ?? [])]),
   );
-  const faults = chooseFaults(
+  const plan = planFaults(
     files,
     targets,
     direct,
@@ -110,12 +140,23 @@ export function behavior(p: Project, options: RunOptions = {}) {
     options.limit ?? 6,
     options.only,
   );
+  const { faults } = plan;
+  const partial = !!(
+    unresolvedSnapshot ||
+    coupled.length ||
+    selection.unselected.length ||
+    selection.unscanned.length ||
+    p.omitted.length ||
+    evidence.counts.incomplete ||
+    [oldBase, newBase, oldHead, newHead].some((g) => g.unresolved.length || g.dynamic.length)
+  );
   const context = {
     kind: "unslop-behavior-v1" as const,
     base: p.base.version,
     head: p.head.version,
     omitted: p.omitted,
     selection,
+    ...(coupled.length && { mixedSupport: coupled }),
     changedTests: focus.tests,
     targets,
     scopes: {
@@ -124,15 +165,16 @@ export function behavior(p: Project, options: RunOptions = {}) {
       oldHead: describe(oldHead),
       newHead: describe(newHead),
     },
-    evidence: checkEvidence(p.changes, [], !!p.omitted.length),
+    evidence,
   };
-  if (!options.execution) return seal({ ...context, state: "plan" as const, faults });
-  const { run, identity, timeout } = options.execution;
+  if (!options.execution)
+    return seal({ ...context, state: "plan" as const, faults, completion: completion(plan, partial) });
+  const { run, identity, timeout, deadline } = options.execution;
   const { observe, stats } = reproducible(run, options.execution.cache);
   const matrix = {
     oldBase: observe(oldBase),
-    newBase: observe(newBase),
-    oldHead: observe(oldHead),
+    newBase: coupled.length ? unknownRun("mixed-test-support") : observe(newBase),
+    oldHead: coupled.length ? unknownRun("mixed-test-support") : observe(oldHead),
     newHead: observe(newHead),
   };
   const canCompare =
@@ -141,8 +183,10 @@ export function behavior(p: Project, options: RunOptions = {}) {
     matrix.oldHead.status === "passed" &&
     testedOn(matrix.newHead, matrix.newBase);
   const trials = faults.map((fault) => {
+    const expired = deadline !== undefined && performance.now() >= deadline;
     function challenge(g: Graph) {
       if (!canCompare) return unknownRun("failed-or-missing-controls");
+      if (expired) return unknownRun("time-budget");
       // Keep the implementation fixed even if the new suite stopped importing
       // the subject. Do not replay the original against its own dependencies.
       const same = { ...g, files: { ...g.files, [fault.path]: files[fault.path]! } };
@@ -160,6 +204,7 @@ export function behavior(p: Project, options: RunOptions = {}) {
     matrix,
     transition: crossCheck(matrix),
     trials,
+    completion: completion(plan, partial, trials),
     stats: { ...stats, elapsedMs: Math.max(1, Math.ceil(performance.now() - started)) },
   });
 }
@@ -178,9 +223,11 @@ export const behaviorSchema = z.object({
   head: revision,
   omitted: z.array(z.string()),
   selection: suiteSelection,
+  mixedSupport: z.array(filePath).optional(),
   scopes: z.object({ newHead: z.object({ hash }) }),
   targets: z.array(filePath),
   transition: z.string(),
+  completion: completionSchema.optional(),
   matrix: matrixSchema,
   trials: z.array(
     z.object({
@@ -194,6 +241,7 @@ export const behaviorSchema = z.object({
 export function readBehavior(value: unknown) {
   checkSeal(value);
   const report = behaviorSchema.parse(value);
+  validateCompletion(report.completion, report.trials);
   requireThat(
     report.transition === crossCheck(report.matrix) &&
       distinct(report.trials.map((t) => t.fault.id)) &&

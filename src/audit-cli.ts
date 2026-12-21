@@ -24,6 +24,7 @@ import { validHostname } from "./audit/github-host.js";
 import { htmlReport } from "./audit/html.js";
 import { summaryReport } from "./audit/summary.js";
 import { outcomeOptions, type OutcomeReport } from "./audit/outcomes.js";
+import { parseReviewThreads } from "./audit/review-threads.js";
 
 const usage = [
   "unslop audit [--repo DIR] [--head REV] [--since 2d | --from DATE] [--to DATE]",
@@ -32,6 +33,7 @@ const usage = [
   "             [--include-path GLOB ...] [--exclude-merges] (review only, both periods)",
   "             [--review-declarations FILE] (review priorities only)",
   "             [--protect GLOB ...] [--unprotect GLOB ...] [--json | --html [--github OWNER/REPO] [--hostname HOST] | --all]",
+  "             [--review-threads FILE] (optional GitHub discussion metadata for --review)",
   "             [--factories] [--known-agents] [--factory-map FILE] [--compare-from DATE] [--fail-on-open]",
   "             [--github-prs FILE] [--ci-records FILE] [--attribution-only]",
   "             [--outcomes FILE] [--git-outcomes [--same-test-fixes]] [--github-outcomes FILE] [--follow-up-days 30]",
@@ -478,6 +480,24 @@ function readable(report: AuditReport, all: boolean) {
   }
   if (report.factories) lines.push(...factoryText(report.factories, all));
   if (report.outcomes) lines.push(...outcomeText(report.outcomes, all));
+  if (all) {
+    lines.push(
+      "",
+      "Historical blocking signals by eligible commit",
+      "Rule                             Affected Eligible Unknown    Rate",
+    );
+    for (const row of report.ruleCalibration)
+      lines.push(
+        row.rule.padEnd(33) +
+          [row.affected, row.eligible, row.unknown].map((n) => String(n).padStart(8)).join("") +
+          (row.rate === null ? "n/a" : (row.rate * 100).toFixed(1) + "%").padStart(8) +
+          "  " +
+          row.basis,
+      );
+    lines.push(
+      "Each commit counts once per rule. Unknown comparisons are excluded. Severity is unchanged.",
+    );
+  }
   if (s.all.introduced) lines.push("", "Rule                                 Found     Open   Resolved");
   for (const [kind, t] of Object.entries(s.byKind))
     lines.push(
@@ -648,6 +668,7 @@ export function auditMain(args: string[]) {
         "git-outcomes": flag,
         "same-test-fixes": flag,
         "github-outcomes": string,
+        "review-threads": string,
         "follow-up-days": string,
         "compare-from": string,
         json: flag,
@@ -689,6 +710,7 @@ export function auditMain(args: string[]) {
       v["include-path"],
       v["exclude-merges"],
     );
+    requireThat(v["review-threads"] === undefined || v.review, "review-threads-need-review");
     requireThat(
       v.top === undefined || (v.review && /^(?:[1-9]\d?|100)$/.test(v.top)),
       "use-top-1-to-100-with-review",
@@ -756,8 +778,17 @@ export function auditMain(args: string[]) {
       !v.github || !outcomes?.github || outcomes.github.repository.toLowerCase() === v.github.toLowerCase(),
       "github-outcome-repository-mismatch",
     );
-    const github = v.github ?? outcomes?.github?.repository;
-    const hostname = v.hostname?.toLowerCase() ?? outcomes?.github?.hostname;
+    const threads =
+      v["review-threads"] === undefined
+        ? undefined
+        : parseReviewThreads(input(v["review-threads"]), outcomes?.github, attribution.github);
+    const github = v.github ?? outcomes?.github?.repository ?? threads?.repository;
+    const hostname = v.hostname?.toLowerCase() ?? outcomes?.github?.hostname ?? threads?.hostname;
+    if (threads)
+      requireThat(
+        threads.repository.toLowerCase() === github?.toLowerCase() && threads.hostname === hostname,
+        "review-thread-scope-mismatch",
+      );
     requireThat(hostname === undefined || (github && validHostname(hostname)), "invalid-github-hostname");
     requireThat(
       !outcomes?.github ||
@@ -862,6 +893,7 @@ export function auditMain(args: string[]) {
         {
           scope,
           top: Number(v.top ?? 10),
+          threads,
           github,
           hostname,
           previousAfter: v["previous-after"],

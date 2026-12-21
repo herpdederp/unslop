@@ -3,6 +3,10 @@ import { posix, resolve } from "node:path";
 import { digest, filePath, gitSha, requireThat, sha256, unique, validTree, type Tree } from "../core.js";
 import { git, readBlobs } from "../source.js";
 import { workingChanges } from "../evidence/worktree.js";
+import { gitTests } from "../evidence/test-context.js";
+import { checkEvidence } from "../evidence/check.js";
+import { supportShape, treeTests, type TestLookup } from "../analysis/test-support.js";
+import { aliasConfig, moduleResolver } from "../analysis/support-modules.js";
 import { imported, isSource, isTest, parseSource, resolveFrom } from "../analysis/syntax.js";
 import type { Change } from "../analysis/evidence.js";
 
@@ -64,7 +68,36 @@ export type Project = {
   head: Revision;
   changes: Change[];
   omitted: string[];
+  lookup?: TestLookup;
 };
+
+export function projectEvidence(p: Project) {
+  // Git-backed projects read unchanged callers from the pinned parent. An
+  // in-memory project supplies them directly alongside the changed inputs.
+  function values(r: Revision) {
+    return Object.fromEntries(
+      [...r.entries].flatMap(([path, entry]) =>
+        entry.regular && entry.value !== undefined ? [[path, entry.value]] : [],
+      ),
+    );
+  }
+  const lookup = p.lookup ?? treeTests(values(p.base), values(p.head));
+  const callers = new Set<string>(),
+    support = new Set<string>(),
+    mixed = new Set<string>();
+  const evidence = checkEvidence(p.changes, [], !!p.omitted.length, [], {
+    lookup,
+    caller: (path) => callers.add(path),
+    support: ({ path, before, after }, inputs) => {
+      if (testAsset(path)) return;
+      const prior = supportShape(inputs.before, path, before, true);
+      const current = supportShape(inputs.after, path, after, true);
+      if (prior !== undefined && prior === current) support.add(path);
+      else mixed.add(path);
+    },
+  });
+  return { evidence, callers, support, mixed };
+}
 export function sourceFiles(p: Project, paths: string[]): Tree {
   const entries = paths.map((path) => {
     const entry = p.head.entries.get(path);
@@ -131,27 +164,55 @@ export function project(directory: string, from: string, to?: string): Project {
     if (!text(before ?? "") || !text(after ?? "")) omitted.push(path);
     else changes.push({ path, before, after });
   }
-  return { repo, base, head, changes, omitted };
+  return { repo, base, head, changes, omitted, lookup: gitTests(repo)(base.version) };
 }
 
-function indexOf(tests: Revision, implementation: Revision): Tree {
-  const paths = new Set([...tests.entries.keys()].filter(testAsset));
-  for (const path of implementation.entries.keys()) if (!testAsset(path)) paths.add(path);
+function indexOf(tests: Revision, implementation: Revision, asset = testAsset): Tree {
+  const paths = new Set([...tests.entries.keys()].filter(asset));
+  for (const path of implementation.entries.keys()) if (!asset(path)) paths.add(path);
   return Object.fromEntries([...paths].map((p) => [p, ""]));
 }
-function target(index: Tree, path: string, name: string) {
-  return name.startsWith("@/")
-    ? resolveFrom(index, "index.ts", "./src/" + name.slice(2))
-    : resolveFrom(index, path, name);
+// Read literal path mappings from the revision that owns the importing
+// file. Never load a target's Vite plugins or execute a compiler config.
+function resolution(repo: string, version: Revision, index: Tree) {
+  const configs = [...version.entries].filter(
+    ([path, e]) => aliasConfig(path) && allowed(path) && readable(e),
+  );
+  load(
+    repo,
+    configs.map(([, e]) => e),
+  );
+  const resolveAlias = moduleResolver(
+    new Set(Object.keys(index)),
+    configs.map(([path, e]) => ({ path, before: e.value })),
+    "before",
+  );
+  return (path: string, name: string) => {
+    const mapped = resolveAlias(path, name);
+    if (mapped.length > 1) return null;
+    if (name.startsWith(".")) return mapped[0] ?? resolveFrom(index, path, name);
+    return (
+      mapped[0] ??
+      (name.startsWith("@/") ? resolveFrom(index, "index.ts", "./src/" + name.slice(2)) : undefined)
+    );
+  };
 }
 
 export type Graph = {
   files: Tree;
   tests: string[];
   links: Record<string, string[]>;
+  aliases?: [from: string, name: string, target: string][];
+  ambiguous?: string[];
+  support?: string[];
   unresolved: string[];
   dynamic: string[];
 };
+export function graphHash(g: Graph) {
+  return digest(
+    g.aliases?.length || g.ambiguous?.length ? [g.files, g.aliases ?? [], g.ambiguous ?? []] : g.files,
+  );
+}
 
 export function graph(
   repo: string,
@@ -159,8 +220,14 @@ export function graph(
   source: Revision,
   selected: string[],
   generated: Tree = {},
+  support: ReadonlySet<string> = new Set(),
 ): Graph {
-  const index = indexOf(suite, source);
+  const asset = (path: string) => testAsset(path) || support.has(path);
+  const index = indexOf(suite, source, asset);
+  const suiteTarget = resolution(repo, suite, index);
+  const productTarget = source === suite ? suiteTarget : resolution(repo, source, index);
+  const aliases: NonNullable<Graph["aliases"]> = [],
+    ambiguous: string[] = [];
   const tests = [...selected.filter((p) => suite.entries.has(p)), ...Object.keys(generated)];
   const files: Tree = Object.create(null);
   const links: Record<string, string[]> = Object.create(null);
@@ -180,7 +247,7 @@ export function graph(
           value: generated[path]!,
         };
       }
-      const entry = (testAsset(path) ? suite : source).entries.get(path);
+      const entry = (asset(path) ? suite : source).entries.get(path);
       requireThat(entry && readable(entry), "unsupported-suite-file");
       return entry;
     });
@@ -197,10 +264,14 @@ export function graph(
       if (imports.dynamic) dynamic.add(path);
       const resolved: string[] = [];
       for (const name of imports.targets) {
-        const p = target(index, path, name);
+        const p = (asset(path) ? suiteTarget : productTarget)(path, name);
         if (p) {
+          if (!name.startsWith(".")) aliases.push([path, name, p]);
           next.add(p);
           resolved.push(p);
+        } else if (p === null) {
+          ambiguous.push(path + " → " + name);
+          unresolved.add(path + " → " + name);
         } else if (name.startsWith(".") || name.startsWith("@/") || name.startsWith("/"))
           unresolved.add(path + " → " + name);
       }
@@ -210,18 +281,51 @@ export function graph(
     }
     pending = [...next].filter((p) => !Object.hasOwn(files, p));
   }
-  return { files: validTree(files), tests, links, unresolved: [...unresolved], dynamic: [...dynamic] };
+  return {
+    files: validTree(files),
+    tests,
+    links,
+    ...(support.size && { support: [...support].filter((path) => Object.hasOwn(files, path)) }),
+    ...(aliases.length && { aliases }),
+    ...(ambiguous.length && { ambiguous }),
+    unresolved: [...unresolved],
+    dynamic: [...dynamic],
+  };
 }
 
 export function reachable(g: Graph, roots: string[]) {
   const paths = new Set(roots);
   for (const p of paths) for (const dependency of g.links[p] ?? []) paths.add(dependency);
-  return [...paths].filter((p) => isSource(p) && !testAsset(p) && !/\.d\.[cm]?ts$/.test(p)).sort();
+  return [...paths]
+    .filter((p) => isSource(p) && !testAsset(p) && !g.support?.includes(p) && !/\.d\.[cm]?ts$/.test(p))
+    .sort();
+}
+
+// A literal test table might also supply the product. Walk production imports
+// through re-exports, allowing a pure barrel between the test and its data.
+export function mixedSupport(g: Graph, mixed: ReadonlySet<string>) {
+  const uncertain = [...mixed].filter((path) => Object.hasOwn(g.files, path));
+  if (!g.support?.length) return uncertain;
+  const product = new Set<string>();
+  for (const [path, links] of Object.entries(g.links)) {
+    if (!links.length || testAsset(path) || g.support.includes(path)) continue;
+    const source = parseSource(path, g.files[path]!);
+    if (source.statements.every((s) => ts.isExportDeclaration(s) && s.moduleSpecifier)) continue;
+    product.add(path);
+  }
+  for (const path of product) for (const dep of g.links[path] ?? []) if (!testAsset(dep)) product.add(dep);
+  return [...uncertain, ...g.support.filter((path) => product.has(path))];
 }
 
 // Include replacement checks in other files. A bounded scan of literal imports
 // is a lead, never evidence that there are no other tests of this behavior.
-export function selectTests(p: Project, explicit: string[] = [], targets: string[] = [], limit = 12) {
+export function selectTests(
+  p: Project,
+  explicit: string[] = [],
+  targets: string[] = [],
+  limit = 12,
+  callers?: ReadonlySet<string>,
+) {
   const primary = explicit.length ? unique(explicit) : p.changes.map((c) => c.path).filter(testFile);
   requireThat(
     primary.every((path) => isTest(path) && (p.base.entries.has(path) || p.head.entries.has(path))),
@@ -237,11 +341,12 @@ export function selectTests(p: Project, explicit: string[] = [], targets: string
   if (!direct.size && !primary.length) {
     for (const { path } of p.changes) if (isSource(path) || testAsset(path)) direct.add(path);
   }
-  const related = new Set<string>();
+  const related = new Set([...(callers ?? [])].filter((path) => testFile(path) && !primary.includes(path)));
   const skipped = new Set<string>();
   if (direct.size)
     for (const version of [p.base, p.head]) {
       const index = indexOf(version, version);
+      const target = resolution(p.repo, version, index);
       let bytes = 0;
       const candidates = [...version.entries].filter(([path, entry]) => {
         if (!testFile(path) || primary.includes(path)) return false;
@@ -262,8 +367,7 @@ export function selectTests(p: Project, explicit: string[] = [], targets: string
           continue;
         }
         const { importedFiles } = ts.preProcessFile(entry.value!, true, true);
-        if (importedFiles.some((item) => direct.has(target(index, path, item.fileName) ?? "")))
-          related.add(path);
+        if (importedFiles.some((item) => direct.has(target(path, item.fileName) ?? ""))) related.add(path);
       }
     }
   const order = [...primary, ...[...related].sort()];

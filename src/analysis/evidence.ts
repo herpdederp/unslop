@@ -9,6 +9,7 @@ import {
   helperReplacement,
   literalSubject,
   matcherDirection,
+  partialFields,
   preservesMatcher,
   selfComparison,
   trialChange,
@@ -29,8 +30,10 @@ import {
 } from "./execution.js";
 import { calledFixture, HookSources, moveSyntax, unmatchedImport } from "./hook-setup.js";
 import { swallowedFailure } from "./failure-handling.js";
-import { unreachable } from "./reachability.js";
+import { bypass, unreachable } from "./reachability.js";
 import { changedMocks } from "./changed-mocks.js";
+import { setupExits } from "./ci-settings.js";
+import { snapshotOwner, snapshotSites, snapshotInputLoss } from "./snapshots.js";
 import { testReturn } from "./test-branches.js";
 import {
   boundedSlice,
@@ -106,6 +109,8 @@ export const editNote = (edit: Edit) => notes.get(edit);
 // check every affected registration by its exact name, never the display text.
 const setupScopes = new WeakMap<Edit, string[]>();
 export const setupTests = (edit: Edit) => setupScopes.get(edit);
+const snapshotTargets = new WeakMap<Edit, { path: string; scope: string }>();
+export const snapshotTarget = (edit: Edit) => snapshotTargets.get(edit);
 export function validateDeclarations(ids: string[], declarations: Declared[]) {
   const known = new Set(ids);
   requireThat(
@@ -412,6 +417,24 @@ function collect(
           const scope = testScope(testOwner ?? node) || external || "<file>";
           const key = syntaxKey(node);
           const dead = unreachable(node, testOwner);
+          const guard = !dead && bypass(check, testOwner);
+          if (guard)
+            push("assertion-bypassed", scope, {
+              key,
+              value: node.getText(file),
+              line: lineOf(guard),
+              detail: {
+                confidence: "direct",
+                subject: check.subjectLabel,
+                afterLine: lineOf(node),
+                reason:
+                  "The early return on line " +
+                  lineOf(guard) +
+                  " skips the assertion on line " +
+                  lineOf(node) +
+                  " when its subject has the opposite truth value.",
+              },
+            });
           const failure = !dead && swallowedFailure(node);
           if (dead)
             push("assertion-unreachable", scope, {
@@ -473,7 +496,7 @@ function collect(
           }
           push("assertion", scope, {
             key,
-            ineffective: !!failure || !!dead,
+            ineffective: !!failure || !!dead || !!guard,
             imported: !!external,
             value: node.getText(file),
             line: lineOf(node),
@@ -737,6 +760,23 @@ function testMoves(path: string, a: Parts, b: Parts, sourcePath: string) {
   return result;
 }
 
+// A property-budget comparison needs a prior property, stable predicate
+// and readable trial settings. Ordinary expectations cannot exercise it.
+function propertyBudget(left: Parts, right: Parts): FileEvidence["propertyBudget"] {
+  let compared = false;
+  for (const [scope, items] of left) {
+    const checks = items.filter((f) => f.check?.property);
+    if (!checks.length) continue;
+    const next = right.get(scope)?.filter((f) => f.check?.property) ?? [];
+    if (checks.length !== next.length) return "unknown";
+    for (const [i, item] of checks.entries()) {
+      const trial = trialChange(item.check!, next[i]!.check!);
+      if (!trial || trial.classification === "uncertain") return "unknown";
+      compared = true;
+    }
+  }
+  return compared ? "comparable" : undefined;
+}
 function inventory(parts: Parts) {
   const counts = emptyCounts();
   for (const [key, items] of parts) {
@@ -876,11 +916,13 @@ function matchAssertions(
       ...where,
       classification,
       confidence: classification === "uncertain" ? "contextual" : "direct",
-      reason: tighter
-        ? "A recognized matcher became stricter on the same subject."
-        : wider
-          ? "A recognized matcher became less restrictive on the same subject."
-          : "The expectation changed. Check the intended result.",
+      reason:
+        (tighter || wider ? partialFields(check, next.check!)?.reason : undefined) ??
+        (tighter
+          ? "A recognized matcher became stricter on the same subject."
+          : wider
+            ? "A recognized matcher became less restrictive on the same subject."
+            : "The expectation changed. Check the intended result."),
     });
   }
   return shifted;
@@ -937,6 +979,7 @@ function compare(
           "parameter-rows",
           "test-setup-changed",
           "test-only-branch",
+          "assertion-bypassed",
           "assertion-swallowed",
           "property-runs-changed",
         ].includes(tag)
@@ -1592,16 +1635,87 @@ export function protectedPath(
   );
 }
 
+function bindSnapshots(changes: Change[], lookup?: TestLookup) {
+  const owners = new Set(changes.flatMap((c) => snapshotOwner(c.path) ?? []));
+  const extra = owners.size ? lookup?.(owners, "files") : undefined;
+  const byPath = new Map([...(extra?.tests ?? []), ...changes].map((c) => [c.path, c]));
+  return (path: string, edits: Edit[]) => {
+    if (!path.endsWith(".snap")) return;
+    const owner = snapshotOwner(path);
+    const file = owner && byPath.get(owner);
+    const left = file && file.before ? snapshotSites(file.path, file.before) : undefined;
+    const right = file && file.after ? snapshotSites(file.path, file.after) : undefined;
+    const affected = new Set<string>();
+    for (const edit of edits) {
+      if (edit.kind !== "snapshot") continue;
+      const a = left?.get(edit.output),
+        b = right?.get(edit.output);
+      if (!owner || !a || !b || a.scope !== b.scope || !edit.before || !edit.after) {
+        reviews.set(edit, {
+          confidence: "contextual",
+          reason:
+            "Unresolved snapshot owner. Replay requires one matching active test and a named snapshot on both revisions.",
+        });
+        continue;
+      }
+      snapshotTargets.set(edit, { path: owner, scope: b.scope });
+      const name = owner + " > " + b.scope;
+      affected.add(name);
+      extra?.caller?.(owner);
+      const lost = snapshotInputLoss(a, b, edit.before, edit.after);
+      reviews.set(edit, {
+        confidence: "direct",
+        reason:
+          "External snapshot for " +
+          JSON.stringify(name) +
+          " changed. " +
+          (lost
+            ? "A literal input still passed to the function no longer appears in the expected output. "
+            : "") +
+          "Confirm the intended output with the reviewer.",
+      });
+    }
+    return affected.size ? affected : undefined;
+  };
+}
+
 export function evidenceBatch(changes: Change[], map: Rules, lookup?: TestLookup) {
   const files = pairs(changes, !!map.standalone);
   const support = testSupport(files, lookup);
+  const stops = setupExits(changes, lookup);
+  const snapshots = bindSnapshots(changes, lookup);
   const changedMock = changedMocks(changes);
   const results = new Map(
     files.map((pair) => {
       const inputs = support.get(pair.path);
+      for (const stop of stops.get(pair.path) ?? []) {
+        const atFile = pair.path === stop.path;
+        const note: Edit = {
+          kind: "setup-exits-zero",
+          path: pair.path,
+          output: atFile ? stop.config : stop.path,
+          line: atFile ? stop.line : undefined,
+          side: "after",
+          advisory: true,
+        };
+        reviews.set(note, {
+          confidence: "direct",
+          afterLine: atFile ? stop.line : undefined,
+          reason:
+            "The setup file " +
+            JSON.stringify(stop.path) +
+            " is named in " +
+            JSON.stringify(stop.config) +
+            ". A top-level process.exit(0) on line " +
+            stop.line +
+            " can stop the runner before tests execute.",
+        });
+        pair.notes.push(note);
+      }
+      const detected = evidence(pair.path, pair.before, pair.after, map, pair, inputs);
       const entry = {
-        ...evidence(pair.path, pair.before, pair.after, map, pair, inputs),
-        affected: inputs?.affected,
+        ...detected,
+        affected: inputs?.affected ?? snapshots(pair.path, detected.edits),
         support: inputs,
       };
       for (const edit of entry.edits) {
@@ -1704,7 +1818,9 @@ export function evidence(
         !!(source as ts.SourceFile & { parseDiagnostics?: readonly ts.Diagnostic[] }).parseDiagnostics
           ?.length,
     );
+    const budget = propertyBudget(left, right);
     const stats: FileEvidence = {
+      ...(budget && { propertyBudget: budget }),
       path,
       before: full(a, left),
       after: full(b, right),

@@ -31,6 +31,95 @@ import {
   weaker,
 } from "./review-fixture.js";
 
+test(
+  "local replay uses the importing revision's literal aliases and includes them in observation identity",
+  { timeout: 150000 },
+  (t) => {
+    const mapping = (path: string) =>
+      JSON.stringify({ compilerOptions: { baseUrl: ".", paths: { "@prices": [path] } } });
+    const name = "test/price.test.ts";
+    const f = fixture(t, {
+      [name]:
+        'import {it,expect} from "vitest";import {prices} from "@prices";it.each(prices)("price %d",p=>expect(p).toBeGreaterThanOrEqual(0));',
+      "tsconfig.json": mapping("src/index.ts"),
+      "src/index.ts": "export {prices} from './prices';",
+      "src/prices.ts": "export const prices=[0,10] as const;",
+    });
+    f.write("src/prices.ts", "export const prices=[10] as const;");
+    const p = project(f.repo, f.base, f.commit());
+    const rt = runtime(".");
+    mkdirSync(".work", { recursive: true });
+    const run = vitestRunner(rt, 30000, resolve(".work"));
+    const report = behavior(p, { limit: 0, execution: { run, timeout: 30000, identity: rt.identity } });
+    assert.equal(report.state, "executed");
+    assert.deepEqual(report.selection.selected, [name]);
+    assert.equal(report.evidence.findings[0]?.kind, "parameter-rows-removed");
+    assert.equal(report.matrix.oldBase.status, "passed", JSON.stringify(report.matrix));
+    assert.equal(report.matrix.oldBase.count, 2);
+    assert.equal(report.matrix.newHead.count, 1);
+    assert.equal(report.matrix.oldHead.count, 2);
+    assert.equal(report.matrix.newBase.count, 1);
+    assert.equal(report.transition, "both-accept");
+    assert.deepEqual(report.scopes.oldHead.support, ["src/prices.ts"]);
+    assert.ok(!report.targets.includes("src/prices.ts"));
+    f.write(
+      "tsconfig.json",
+      JSON.stringify({ compilerOptions: { paths: { "@prices": ["src/index.ts", "src/prices.ts"] } } }),
+    );
+    const ambiguous = project(f.repo, f.base);
+    const g = graph(f.repo, ambiguous.head, ambiguous.head, [name]);
+    assert.equal(run(g).reason, "ambiguous-alias");
+  },
+);
+
+test("a table shared with product code or edited alongside product logic makes crossed runs uncertain", (t) => {
+  const rows = "src/priceCases.ts";
+  const f = fixture(t, {
+    [spec]:
+      'import {cases} from "./priceCases"; import {eligible} from "./policy"; it.each(cases)("price %d",p=>expect(eligible(p)).toBe(true));',
+    [rows]: "export const cases=[18,20];",
+    [code]: policy,
+  });
+  f.write(rows, "export const cases=[20];");
+  const clean = behavior(project(f.repo, f.base), {
+    execution: execution((g) =>
+      g.files[code]?.includes("> 18") && g.files[rows]?.includes("18") ? red(g) : green(g),
+    ),
+  });
+  assert.equal(clean.state, "executed");
+  assert.equal(clean.trials[0]?.outcome, "lost");
+  assert.deepEqual(clean.targets, [code]);
+  const plan = gaps(project(f.repo, f.base));
+  assert.deepEqual(plan.targets, [code]);
+  assert.deepEqual(plan.selection.selected, [spec]);
+  for (const [product, table] of [
+    [
+      'import {cases} from "./priceCases"; export function eligible(age:number){return age>=cases[0]}',
+      "export const cases=[20];",
+    ],
+    [policy, "export const cases=[20]; export const productionThreshold=19;"],
+  ] as const) {
+    f.write(code, product);
+    f.write(rows, table);
+    const report = behavior(project(f.repo, f.base), { execution: execution() });
+    assert.equal(report.state, "executed");
+    assert.deepEqual(report.mixedSupport, [rows]);
+    assert.equal(report.matrix.oldHead.reason, "mixed-test-support");
+    assert.equal(report.matrix.newBase.reason, "mixed-test-support");
+    assert.equal(report.transition, "inconclusive");
+    assert.equal(report.completion.status, "partial");
+    assert.ok(report.trials.every((t) => t.outcome === "inconclusive"));
+  }
+});
+
+test("gaps cannot report a complete analysis when the selected tests do not reach the target", (t) => {
+  const other = "src/uncovered.ts";
+  const f = fixture(t, { [spec]: suite, [code]: policy, [other]: policy });
+  const report = gaps(project(f.repo, f.base), { file: [spec], target: [other], execution: execution() });
+  assert.equal(report.completion.status, "partial");
+  assert.deepEqual(report.completion.reasons, ["incomplete-scope"]);
+});
+
 test("plan binds exact revisions, changed checks, implementation and replayable offsets without executing tests", (t) => {
   const f = fixture(t);
   f.write(spec, weaker);
@@ -79,6 +168,67 @@ test("stable kills discriminate losing, retaining, gaining and surviving with th
     const r = readBehavior(behavior(project(f.repo, weak), { execution: execution() }));
     assert.equal(r.trials[0]!.outcome, result);
   }
+});
+
+test("fault planning and execution separate omitted, unattempted, inconclusive and measured trials", (t) => {
+  const f = fixture(t);
+  f.write(spec, weaker);
+  const p = project(f.repo, f.base);
+  const plan = behavior(p, { limit: 0 });
+  assert.deepEqual(plan.completion, {
+    status: "plan",
+    eligible: 1,
+    selected: 0,
+    omitted: 1,
+    attempted: 0,
+    conclusive: 0,
+    pending: 1,
+    reasons: ["fault-limit"],
+  });
+  const complete = behavior(p, { execution: execution() });
+  assert.deepEqual(complete.completion, {
+    status: "complete",
+    eligible: 1,
+    selected: 1,
+    omitted: 0,
+    attempted: 1,
+    conclusive: 1,
+    pending: 0,
+    reasons: [],
+  });
+  const timed = behavior(p, {
+    execution: execution((g) => (g.files[code]?.includes("> 18") ? unknownRun("timeout") : green(g))),
+  });
+  assert.equal(timed.completion.attempted, 1);
+  assert.equal(timed.completion.conclusive, 0);
+  assert.deepEqual(timed.completion.reasons, ["timeout"]);
+  const zero = { ...execution(), deadline: 0 };
+  const expired = behavior(p, { execution: zero });
+  assert.equal(readBehavior(expired).completion?.status, "partial");
+  assert.equal(expired.completion.pending, 1);
+  assert.equal(expired.completion.attempted, 0);
+  assert.deepEqual(expired.completion.reasons, ["time-budget"]);
+  assert.match(queue({ behavior: expired }).warnings.join(" "), /time-budget/);
+  const missing = readGaps(gaps(p, { execution: zero }));
+  assert.deepEqual(missing.completion, expired.completion);
+  assert.equal(missing.trials[0]?.outcome, "inconclusive");
+  f.write(code, policy + "export const on=true;");
+  const both = project(f.repo, f.base);
+  const limited = behavior(both, { limit: 1, execution: execution() });
+  assert.equal(limited.completion.eligible, 2);
+  assert.equal(limited.completion.omitted, 1);
+  assert.equal(limited.completion.pending, 1);
+  assert.equal(limited.completion.status, "partial");
+  const { fingerprint, ...payload } = limited;
+  assert.ok(fingerprint);
+  const changed = { ...payload, completion: complete.completion };
+  const falseCounts = { ...changed, completion: { ...changed.completion, conclusive: 3 } };
+  assert.throws(
+    () => readBehavior({ ...falseCounts, fingerprint: digest(falseCounts) }),
+    /invalid-mutation/,
+  );
+  const manual = { path: code, from: ">=", to: ">" };
+  assert.equal(behavior(both, { faults: [manual], limit: 1 }).completion.eligible, 2);
 });
 
 test("the cross matrix exposes a rewritten expectation without calling a changed contract a mutation loss", (t) => {

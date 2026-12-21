@@ -16,6 +16,7 @@ import { z } from "zod";
 import { digest, distinct, filePath, hash, requireThat, sha256 } from "../core.js";
 import { materialize } from "../source.js";
 import { parseSource, testName, visit } from "../analysis/syntax.js";
+import { snapshotMismatch, snapshotAt } from "../analysis/snapshots.js";
 import type { Graph } from "./project.js";
 
 const details = z.strictObject({
@@ -122,10 +123,14 @@ function assertionAt(path: string, source: string, message: string, name: string
   const [headline, ...lines] = message.replaceAll("\\", "/").split(/\r?\n/);
   // toMatchObject can emit a multi-line message and several framework
   // wrappers before the assertion. Never skip an application or hook frame.
+  const key = snapshotMismatch(headline ?? "");
   const frame = lines.find(
-    (line) => /^\s+at\s/.test(line) && !/\/node_modules\/(?:@vitest\/expect|chai)\//.test(line),
+    (line) =>
+      /^\s+at\s/.test(line) &&
+      !/\/node_modules\/(?:@vitest\/expect|chai)\//.test(line) &&
+      !(key && /\/node_modules\/vitest\/dist\/chunks\/test\./.test(line)),
   );
-  if (!headline?.startsWith("AssertionError:") || !frame) return;
+  if (!headline || (!headline.startsWith("AssertionError:") && !key) || !frame) return;
   const where = /:(\d+):(\d+)\)?$/.exec(frame);
   if (!where || !frame.slice(0, where.index).endsWith("/" + path)) return;
   const line = Number(where[1]),
@@ -133,6 +138,7 @@ function assertionAt(path: string, source: string, message: string, name: string
   const file = parseSource(path, source);
   if (line < 1 || column < 1 || line > file.getLineStarts().length) return;
   const offset = file.getLineStarts()[line - 1]! + column - 1;
+  if (key && !snapshotAt(file, key, offset)) return;
   let body: string | undefined;
   visit(file, (node) => {
     if (!ts.isCallExpression(node) || node.getStart(file) > offset || node.end <= offset) return;
@@ -241,6 +247,7 @@ export function vitestRunner(rt: ReturnType<typeof runtime>, timeout: number, sc
   const importer = join(dirname(rt.modules), "package.json").split(sep).join("/");
   return (g: Graph) => {
     if (!g.tests.length) return { ...unknownRun("no-selected-tests"), status: "empty" };
+    if (g.ambiguous?.length) return unknownRun("ambiguous-alias");
     const root = mkdtempSync(join(parent, "unslop-review-"));
     try {
       materialize(root, g.files);
@@ -249,7 +256,6 @@ export function vitestRunner(rt: ReturnType<typeof runtime>, timeout: number, sc
       mkdirSync(join(root, "node_modules"));
       const config = {
         cacheDir: join(root, ".unslop-cache"),
-        resolve: { alias: { "@": join(root, "src") } },
         test: {
           include: g.tests.map((p) => p.replace(/[\\*?()[\]{}!+@]/g, "\\$&")),
           environment: "node",
@@ -265,15 +271,28 @@ export function vitestRunner(rt: ReturnType<typeof runtime>, timeout: number, sc
       };
       // Resolve bare imports against the installed dependency tree. Never
       // link node_modules into a directory we are about to recursively delete.
+      const local = (path: string) => join(root, path).split(sep).join("/");
+      const aliases =
+        g.aliases?.map(([from, name, to]) => {
+          requireThat(Object.hasOwn(g.files, from) && Object.hasOwn(g.files, to), "invalid-suite-alias");
+          return [JSON.stringify([local(from), name]), local(to)];
+        }) ?? [];
       const plugin =
         "{name:'unslop-deps',enforce:'pre',resolveId(id,from) {" +
+        "const target=aliases.get(JSON.stringify([from?.split('?')[0],id])); if(target)return target;" +
         "if(from && /^[a-zA-Z@]/.test(id) && !id.includes(':') && !from.includes('/node_modules/')) " +
         "return this.resolve(id," +
         JSON.stringify(importer) +
         ",{skipSelf:true})}}";
       writeFileSync(
         join(root, ".unslop.config.mjs"),
-        "export default {..." + JSON.stringify(config) + ",plugins:[" + plugin + "]}",
+        "const aliases=new Map(" +
+          JSON.stringify(aliases) +
+          ");export default {..." +
+          JSON.stringify(config) +
+          ",plugins:[" +
+          plugin +
+          "]}",
         { flag: "wx" },
       );
       const report = join(root, ".unslop-results.json");
@@ -350,7 +369,7 @@ export function reproducible(run: Runner, cache = new Map<string, Observation>()
   const stats = { invocations: 0, cacheHits: 0 };
   function observe(g: Graph) {
     if (!g.tests.length) return { ...unknownRun("no-selected-tests"), status: "empty" as const };
-    const key = digest([g.tests, g.files]);
+    const key = digest([g.tests, g.files, g.aliases ?? [], g.ambiguous ?? []]);
     const hit = cache.get(key);
     if (hit) {
       stats.cacheHits++;

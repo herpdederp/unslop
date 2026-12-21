@@ -20,7 +20,31 @@ function command(line: string) {
   const settings = [...normalized.matchAll(flag)];
   const key = normalized.replace(flag, "");
   const zero = settings.length === 1 && settings[0]![1] !== "false";
-  return { name, key, mask: mask?.trim(), zero };
+  const filters = new Set<string>();
+  if (!/\b(?:lint|typecheck|eslint|tsc|build)\b/.test(name)) {
+    // Keep only flag names. Test selectors can contain private data. Ignore
+    // flags inside quoted values and commands without a selector argument.
+    const tokens = raw.match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g) ?? [];
+    for (const [i, token] of tokens.entries()) {
+      const match =
+        /^(--(?:project|selectProjects|testNamePattern|testPathPatterns?|grep(?:-invert)?|filter|shard)|-[tkg])(?:=(.+))?$/.exec(
+          token,
+        );
+      if (match && (match[2] || (tokens[i + 1] && !tokens[i + 1]!.startsWith("-")))) filters.add(match[1]!);
+    }
+  }
+  return { name, key, mask: mask?.trim(), zero, filters };
+}
+function selection(before: ReturnType<typeof command>, after: ReturnType<typeof command>) {
+  if (!before || !after || before.name !== after.name) return;
+  const added = [...after.filters].filter((f) => !before.filters.has(f));
+  if (added.length)
+    return (
+      "added a test selection filter (" +
+      added.join(", ") +
+      "). Check whether other jobs still run the remaining tests."
+    );
+  return;
 }
 // For a plain && chain, a trailing success fallback can swallow the
 // failure of any earlier check. Do not split quoted or interpolated shell.
@@ -34,8 +58,12 @@ function invocations(line: string) {
 export function commandChange(before: string, after: string) {
   const prior = command(before),
     next = command(after);
-  if (next?.zero && !prior?.zero) return "added --passWithNoTests and now allows zero tests.";
-  if (next?.mask && !prior?.mask) return "now masks failures with " + next.mask + ".";
+  const notes = [];
+  if (next?.zero && !prior?.zero) notes.push("added --passWithNoTests and now allows zero tests.");
+  if (next?.mask && !prior?.mask) notes.push("now masks failures with " + next.mask + ".");
+  const filter = selection(prior, next);
+  if (filter) notes.push(filter);
+  if (notes.length) return notes.join(" ");
   if (prior && /^(?:true|:|exit 0|echo(?:\s|$))/.test(after.trim()))
     return "no longer runs " + prior.name + ".";
   return;
@@ -128,7 +156,9 @@ export function workflowChanges(
       add(b.path, prefix + " with continue-on-error enabled, so failure can be ignored.");
     if (!a.mask && b.mask) add(b.path, prefix + " with " + b.mask + ", masking a failing exit status.");
     if (!a.zero && b.zero) add(b.path, prefix + " with --passWithNoTests, allowing zero tests.");
-    if (a.key !== b.key) add(b.path, prefix + " with changed arguments. Review the selected checks.");
+    const filter = selection(a, b);
+    if (filter) add(b.path, prefix + " and " + filter);
+    else if (a.key !== b.key) add(b.path, prefix + " with changed arguments. Review the selected checks.");
   }
   pair((c) => c.key, changed);
   pair((c) => JSON.stringify([c.path, c.job, c.name]), changed);

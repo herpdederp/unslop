@@ -9,8 +9,8 @@ import type { AuditReport } from "./report.js";
 // encode the data island separately and render dynamic text with textContent.
 export function htmlReport(
   report: AuditReport,
-  github?: string,
-  hostname = report.outcomes?.github?.hostname,
+  github: string | undefined = report.review?.threadCoverage?.repository,
+  hostname = report.outcomes?.github?.hostname ?? report.review?.threadCoverage?.hostname,
 ) {
   const data = JSON.stringify({
     ...report,
@@ -116,6 +116,13 @@ ${weekly?.panel ?? ""}
 </section>
 ${outcomes?.panel ?? ""}
 ${comparison?.panel ?? ""}
+<details id="calibration">
+<summary><b>Historical blocking signals</b> <span class="muted"> · One count per commit and rule</span></summary>
+<div class="scroller"><p class="muted">Affected commits include later restorations of the lost evidence. Unknown comparisons are excluded from rates. These estimates do not change severity.</p>
+<table aria-label="Eligible commits by rule"><thead><tr>
+<th>Rule</th><th>Eligible changes</th><th>Affected</th><th>Eligible</th><th>Unknown</th><th>Rate</th>
+</tr></thead><tbody id="calibration-rows"></tbody></table></div>
+</details>
 <details id="rules" hidden>
 <summary><b>Findings by rule</b> <span class="muted"> · Whole period</span></summary>
 <div class="scroller"><p class="muted">Select a rule to filter the history. A commit can appear under several rules.</p>
@@ -154,6 +161,10 @@ function onExpand(details,fill){
 }
 const report=JSON.parse(el('report').textContent),s=report.summary;
 const commits=report.commits.reverse(),short=id=>id.slice(0,12),num=n=>n.toLocaleString('en-US');
+for(const row of report.ruleCalibration??[]){
+ const tr=add(el('calibration-rows'),'tr');
+ for(const value of [row.rule,row.basis,num(row.affected),num(row.eligible),num(row.unknown),row.rate===null?'—':(row.rate*100).toFixed(1)+'%'])add(tr,'td',value);
+}
 const date=v=>v.slice(0,10)+' '+v.slice(11,19);
 const link=(root,label,path)=>{
  if(!report.github)return add(root,'span',label);

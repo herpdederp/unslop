@@ -3,6 +3,7 @@ import { digest, type Tree } from "../core.js";
 import { assertion } from "../analysis/assertions.js";
 import { evidenceBatch } from "../analysis/evidence.js";
 import { enabledRegistration } from "../analysis/execution.js";
+import { snapshotOwner, snapshotMismatch, snapshotAt } from "../analysis/snapshots.js";
 import {
   needsReplay,
   rewriteTargets,
@@ -20,7 +21,7 @@ import { readRegressionRun } from "./suite.js";
 
 function combined(implementation: Tree, tests: Tree, helpers: Set<string>): Tree {
   const support = (p: string) =>
-    helpers.has(p) || isTest(p) || /(?:^|\/)(?:__tests__|tests?|specs?)\//i.test(p);
+    helpers.has(p) || isTest(p) || !!snapshotOwner(p) || /(?:^|\/)(?:__tests__|tests?|specs?)\//i.test(p);
   return Object.fromEntries([
     ...Object.entries(implementation).filter(([p]) => !support(p)),
     ...Object.entries(tests).filter(([p]) => support(p)),
@@ -46,7 +47,8 @@ function registration(file: ts.SourceFile, target: RewriteTarget, tree: Tree, ph
   )
     return;
   return (message: string) => {
-    if (!/^AssertionError(?:\s*\[[^\]]+\])?:/.test(message)) return false;
+    const key = snapshotMismatch(message.split(/\r?\n/, 1)[0]!);
+    if (!key && !/^AssertionError(?:\s*\[[^\]]+\])?:/.test(message)) return false;
     const frames = message
       .split("\n")
       .filter((line) => /^\s+at .*\/work\/source\//.test(line))
@@ -54,6 +56,7 @@ function registration(file: ts.SourceFile, target: RewriteTarget, tree: Tree, ph
     const position = frames[0];
     if (!position) return false;
     if (position[1] !== target.path) {
+      if (key) return false;
       const path = position[1]!;
       const caller = frames[1];
       if (!tree[path] || caller?.[1] !== target.path) return false;
@@ -68,6 +71,7 @@ function registration(file: ts.SourceFile, target: RewriteTarget, tree: Tree, ph
       );
     }
     const offset = file.getPositionOfLineAndCharacter(Number(position[2]) - 1, Number(position[3]) - 1);
+    if (key) return snapshotAt(file, key, offset, target.scope);
     let matched = false;
     visit(call, (n) => {
       if (ts.isCallExpression(n) && offset >= n.getStart(file) && offset < n.end && assertion(n))

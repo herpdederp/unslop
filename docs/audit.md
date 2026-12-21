@@ -33,6 +33,7 @@ The package binary `unslop audit` and `npm run --silent line -- audit` take the 
 | `--after SHA` | Exclude the full previous SHA and include the resolved head on the same first-parent chain. Replaces all date flags. Missing history or an incompatible base stops the audit. |
 | `--review` | Rank distinct commits with open blockers, show contextual changes separately and compare with the preceding period under the same rules. Defaults to seven days. |
 | `--top N` | With `--review`, show up to N ranked commits and up to N contextual commits in text. JSON and HTML retain the full contextual list. Accepts 1 to 100, default 10. |
+| `--review-threads FILE` | With `--review`, attach [unresolved GitHub discussions](github-export.md#optional-review-discussions) by exact merge SHA and path. The audit reads the local file offline. |
 | `--net-loss-only` | With `--review`, rank only complete commits with a net decrease in tests before applying `--top`. This can omit weakened assertions. The full audit and contextual review remain available. |
 | `--exclude-commit SHA` | With `--review`, omit a full landing SHA from both periods. Repeat for additional imports. |
 | `--exclude-path GLOB` | With `--review`, omit matching path changes from both periods. See [review exclusions](weekly-review.md#exclude-a-bulk-import) for how counts are computed. |
@@ -97,6 +98,15 @@ The [test evidence checks](evidence.md#imported-checks-and-test-data) can find a
 If some test sources are missing, binary or too large, the commit's `counts.incomplete` and `counts.context` record the limitation. In that case `counts.partialImportTargets` lists the changed modules whose callers could only be checked in part. The range summary also marks affected totals as incomplete. The audit still requires the changed blobs themselves.
 
 Swallowed assertion failures enter weekly review alongside other direct weakening signals. Test-specific production returns appear as informational findings in the full audit and do not raise a commit's rank.
+
+### Calibrate individual rules
+
+`ruleCalibration` appears in full and compact JSON. See **Historical blocking signals** in HTML or use `--all` for text. Each rule counts a first-parent commit at most once, even when it contains multiple occurrences or touches several packages.
+
+- **Affected** counts commits with an observed blocking signal at introduction, including signals later resolved. An informational note does not count.
+- **Eligible** includes affected commits and comparable changes to the input named by `basis`. For example, removing an assertion requires prior assertions, losing a row requires a known table, and path protection evaluates changes to any path.
+- **Unknown** counts comparisons that missing inputs, parse errors or opaque tables prevent the rule from evaluating. A confirmed blocker still counts once when another file was skipped. Unrelated non-source omissions leave assertion comparisons usable.
+- **Rate** divides affected by eligible. A zero denominator gives `null`. These historical proportions estimate potential interruptions under the selected profile. They do not change severity, measure defects or replace the [hook stop and session counts](evidence.md#measure-interruptions-before-enforcing).
 
 ### Check PR claims about added tests
 

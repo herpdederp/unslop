@@ -22,6 +22,7 @@ export function summaryReport(report: AuditReport) {
     profileDigest: report.profileDigest,
     hostname: report.hostname,
     summary: report.summary,
+    ruleCalibration: report.ruleCalibration,
     endpoints: {
       base: e.base,
       head: e.head,
@@ -33,6 +34,7 @@ export function summaryReport(report: AuditReport) {
       net: e.net,
     },
     review: review && {
+      threadCoverage: review.threadCoverage,
       top: review.top,
       eligible: review.eligible.length,
       contextual: review.contextual.length,

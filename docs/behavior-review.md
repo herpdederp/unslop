@@ -56,6 +56,18 @@ For mutation testing, both suites face **the same edit to the changed implementa
 
 A loss establishes a difference for the selected tests and artificial fault. Equivalent mutants and intentionally retired behavior are possible. A passing matrix or a short mutation list cannot certify full coverage.
 
+### External snapshots
+
+For a changed `__snapshots__/name.test.ts.snap`, Unslop looks for the sibling `name.test.ts` and matches a named key to one enabled, literal registration on both revisions. It recognizes an unambiguous direct snapshot assertion and can flag a literal function input that disappeared from the expected output. It leaves a missing owner, duplicate name, computed key, table or uncertain ordinal unresolved.
+
+The local plan includes the owner even when its test source did not change. A specified `--file` still limits execution. When implementation code also changes, the protected worker exchanges the snapshot with the tests and repeats each of the four comparisons. A greeting changed from “Hello, Ada” to “Hello” can switch expectations in both directions, just like an intentional change to “Welcome, Ada”. Review the missing name and intended behavior. A replay alone cannot establish intent or provide independent coverage.
+
+### Mutation completeness
+
+The `completion` object in local `behavior` and `gaps` reports lists distinct eligible candidates, selected trials, omitted candidates, attempted trials, conclusive trials and pending candidates. Pending means eligible minus attempted. An attempted timeout is inconclusive. A failed control leaves the mutation pending. Reasons include a fault limit, a single requested fault, unavailable controls, incomplete scope and timeouts. The 2,000-candidate safety cap per module makes the eligible count a lower bound when `candidate-cap` appears.
+
+`--execute --time-budget-ms 30000` gives a run 30 seconds to start new mutation trials. Controls and a trial already underway can finish after that point. A combined review shares the budget across both analyses. Zero allows controls only. The per-process timeout remains separate. A plan never claims execution, and completion only applies to the analyzed scope and operators. Imported Stryker reports have separate measurements.
+
 ### Reproduce one fault
 
 The default budget is six faults for `behavior` and four for `gaps`. Specify `--limit 0` to run only controls, or choose up to 32. Candidate operators include boundary, Boolean, fallback, record selection, ordering, property and string changes. The selection favors subjects and literals in changed tests and direct production imports. To test a particular risk, save a JSON array of exact replacements.
@@ -74,7 +86,9 @@ node dist/src/cli.js behavior --repo /work/app --base BASE_SHA --head HEAD_SHA -
 
 `--file` and `--target` are repeatable, repository-relative paths with forward slashes. Without a file list, Unslop selects changed test files and searches both revisions for additional tests importing the same targets. An explicit file list restricts execution to that list. Read `selection.unselected` and `selection.unscanned` before concluding a replacement check is absent. The automatic selection is capped at 12 files. A larger primary change requires an explicit selection.
 
-The adapter follows literal relative imports and `@/` under `src/`, including common JS-to-TS extension mappings. It recognizes test/spec names, test directories and companion snapshots. Project config, browser environments, custom setup files, dynamically computed paths, generated assets, arbitrary monorepo aliases and custom loaders may require a separate project-native run. Missing imports and dynamic loading appear in the scope when recognized. Only selected source graphs are copied. Expect conservative unknowns for unsupported suites. File and graph limits are in [project.ts](../src/review/project.ts).
+The adapter follows literal relative imports, literal TypeScript or JavaScript path mappings and the default `@/` under `src/`, including common JS-to-TS extension mappings. It recognizes test/spec names, test directories and companion snapshots. It resolves each mapped import against the importing revision. Ambiguous mappings leave the run unverified. Browser environments, custom setup files, dynamically computed paths, generated assets, inherited mappings and custom loaders may require a separate project-native run. Missing imports and dynamic loading appear in the scope when recognized. Only selected source graphs are copied. Expect conservative unknowns for unsupported suites. File and graph limits are in [project.ts](../src/review/project.ts).
+
+Changed literal tables and assertion helpers can live outside test directories. When both revisions have verified test callers and the surrounding code is unchanged, the module travels with its tests. If the selected implementation also imports the changed data, or the module contains other edits, `mixedSupport` names the files and the two crossed observations stay inconclusive. Mutation analysis also reports incomplete scope when a selected suite has no known import path to a requested target.
 
 ## Find missing coverage
 

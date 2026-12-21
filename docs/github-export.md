@@ -37,6 +37,21 @@ The script paginates all merged PRs on the branch, including old work merged muc
 
 Descriptions and labels can change during or after collection. The audit skips claims edited after the observation cutoff or a landing's follow-up deadline. Earlier wording cannot be recovered from this snapshot. Links are leads for review, and silence cannot confirm an absence of defects. Keep both files private because bodies and logins can contain personal or sensitive data. Treat all text as untrusted data.
 
+## Optional review discussions
+
+Add `--review-threads` to the exporter to write a third, separate file. Supply just that file to the weekly audit if you only want discussion context.
+
+```sh
+node scripts/export-outcomes.mjs --repo OWNER/REPO --branch main --review-threads \
+  --from 2026-10-01 --through 2026-10-31T23:59:59Z --out /private/review-october
+unslop audit --repo /work/project --review --from 2026-10-01 --to 2026-10-31 \
+  --review-threads /private/review-october/github-review-threads.json --html > review.html
+```
+
+The optional [GitHub GraphQL query](https://docs.github.com/en/graphql/reference/pulls#pullrequestreviewthread) reads up to ten pages of 100 threads per merged PR in the window. It requests no review text, author, diff or approval decision. The extra file keeps scope, merge identity, coverage and the file path, outdated flag and first comment ID of unresolved threads. The other two files retain their usual sensitive fields. Keep the directory and linked report private.
+
+The weekly review links only exact merge SHA and file matches. The capture time describes when the export finished. Resolution can change after merge or after export. `review.threadCoverage` separates fully checked, partial, unavailable and unmatched eligible commits. A failed page or inaccessible comment leaves coverage incomplete. Compact summaries keep the coverage without individual links. Discussions supply context only and never affect rank, severity or outcome labels.
+
 ## Prepare a blind issue review
 
 Save the audit JSON from the example above, then run this optional local script from an Unslop checkout with dependencies installed.

@@ -6,7 +6,7 @@ import { validHostname, githubSource } from "./github-host.js";
 import type { OutcomeEvent } from "./outcome-links.js";
 
 const instant = z.iso.datetime({ offset: true });
-const branch = z
+export const githubBranch = z
   .string()
   .min(1)
   .max(1024)
@@ -21,23 +21,20 @@ const item = z.object({
   body: z.string().max(262144).nullish(),
   lastEditedAt: instant.nullish(),
 });
-export const githubHostname = z
+export const githubHostname = z.string().refine(validHostname).toLowerCase();
+export const githubRepository = z
   .string()
-  .max(253)
-  .regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/i)
-  .toLowerCase();
+  .regex(/^[a-z0-9][a-z0-9-]{0,99}\/[a-z0-9_.-]{1,100}$/i)
+  .refine((s) => !s.endsWith("/.") && !s.endsWith("/.."));
 const snapshot = z.strictObject({
-  hostname: z.string().refine(validHostname).toLowerCase().optional(),
-  repository: z
-    .string()
-    .regex(/^[a-z0-9][a-z0-9-]{0,99}\/[a-z0-9_.-]{1,100}$/i)
-    .refine((s) => !s.endsWith("/.") && !s.endsWith("/..")),
-  branch: branch.optional(),
+  hostname: githubHostname.optional(),
+  repository: githubRepository,
+  branch: githubBranch.optional(),
   from: instant.optional(),
   through: instant,
   pullRequests: z.array(
     item.extend({
-      baseRefName: branch.optional(),
+      baseRefName: githubBranch.optional(),
       mergedAt: instant,
       mergeCommit: z.object({ oid: gitSha }),
     }),

@@ -408,6 +408,50 @@ test(
 );
 
 test(
+  "T3.rewrite · an unchanged greeting test exchanges its external snapshot in the worker",
+  { timeout: 240000 },
+  async () => {
+    const p = policy();
+    p.worker = image;
+    const file = "src/greeting.test.ts",
+      sidecar = "src/__snapshots__/greeting.test.ts.snap";
+    const before = {
+      ...(await product()),
+      "src/greeting.ts": 'export function greeting(name:string){return "Hello, "+name}',
+      [file]:
+        'import {it,expect} from "vitest"; import {greeting} from "./greeting.js";\n' +
+        'it("greeting",()=>expect(greeting("Ada")).toMatchSnapshot());',
+      [sidecar]:
+        '// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html\n\nexports[`greeting 1`] = `"Hello, Ada"`;\n',
+    };
+    const after = {
+      ...before,
+      "src/greeting.ts": 'export function greeting(name:string){return "Hello"}',
+      [sidecar]: before[sidecar].replace("Hello, Ada", "Hello"),
+    };
+    const b = {
+      ...binding(p),
+      base: gitTreeId(before),
+      tree: gitTreeId(after),
+      diff: digest(diffOf(before, after)),
+    };
+    const e = reserve(b, p, { phase: 2, scenarios: [] }, key, Date.now());
+    registerDispatch(e, "build", "105", Date.now());
+    const { plan } = await claim(e, "build", producer(e, "build"), key, Date.now(), actions(e, true));
+    const result = await observeRewrites(plan, before, after, paths(before, after), p.risk, guest);
+    assert.deepEqual(result?.tests, [
+      {
+        test: file + " > greeting",
+        originalOnBase: "pass",
+        originalOnCandidate: "assertion",
+        rewrittenOnBase: "assertion",
+        rewrittenOnCandidate: "pass",
+      },
+    ]);
+  },
+);
+
+test(
   "T3.rewrite · real Vitest exposes a lost price cap across a rename, input edit and imported helper",
   { timeout: 240000 },
   async () => {

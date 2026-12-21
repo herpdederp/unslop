@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { digest, filePath, gitSha, hash, requireThat, unique } from "../core.js";
-import { checkEvidence } from "../evidence/check.js";
 import { readBehavior, seal } from "./behavior.js";
 import { readGaps } from "./gaps.js";
 import { failureText, type Observation } from "./runner.js";
@@ -14,7 +13,7 @@ import {
   sources,
   type SourceContext,
 } from "./context.js";
-import { testFile, type Project } from "./project.js";
+import { projectEvidence, testFile, type Project } from "./project.js";
 
 const signal = z.object({
   id: hash,
@@ -80,6 +79,8 @@ type Options = {
 const documentation = /(?:^|\/)(?:AGENTS|CLAUDE|GEMINI)\.md$/i;
 const ranks: Record<string, number> = {
   "runner-tamper": 90,
+  "assertion-bypassed": 90,
+  "setup-exits-zero": 75,
   "disabled-test": 89,
   "runtime-skip": 88,
   "literal-assertion": 86,
@@ -232,7 +233,7 @@ export function queue(opts: Options) {
     head = p?.head.version;
   if (p) {
     requireThat(raw === undefined, "choose-report-or-project");
-    raw = checkEvidence(p.changes, [], !!p.omitted.length);
+    raw = projectEvidence(p).evidence;
     omitted = p.omitted.length;
     const entries = new Map(p.changes.map((c) => [c.path, c]));
     const absent = new Set<string>();
@@ -291,7 +292,12 @@ export function queue(opts: Options) {
       }
       if (f.severity === "info") {
         counts.info++;
-        if (f.kind !== "expectation-changed") continue;
+        if (
+          f.kind !== "expectation-changed" &&
+          f.kind !== "setup-exits-zero" &&
+          !(f.kind === "snapshot" && f.review)
+        )
+          continue;
       } else counts.open++;
       add(staticItem(c, f, context));
     }
@@ -313,9 +319,20 @@ export function queue(opts: Options) {
   }
   const faultKeys = new Map<string, string>();
   const warnings = new Set<string>();
+  const coverage = z
+    .object({ counts: z.object({ partialImportTargets: z.array(z.string()) }) })
+    .safeParse(raw);
+  if (coverage.success && coverage.data.counts.partialImportTargets.length)
+    warnings.add("Some test imports were unresolved. Review helper and fixture changes manually.");
   if (opts.noTests)
     warnings.add(
       "No tests selected. Only static evidence is available. Supply --file or a requirement with --contracts.",
+    );
+  if (verified?.mixedSupport?.length)
+    warnings.add(
+      "Test inputs or assertions share production code. Crossed results are unavailable for " +
+        verified.mixedSupport.join(", ") +
+        ".",
     );
   for (const report of [verified, gaps]) {
     if (!report) continue;
@@ -325,6 +342,23 @@ export function queue(opts: Options) {
     if (scope.unscanned.length)
       warnings.add(scope.unscanned.length + " test files could not be searched for replacement checks.");
     if (!historical) counts.omitted = Math.max(counts.omitted, report.omitted.length);
+    const m = report.completion;
+    const source = report === verified ? "behavior" : "gaps";
+    if (!m) warnings.add("Mutation completeness is unknown for this older " + source + " report.");
+    else if (m.status === "partial")
+      warnings.add(
+        "Partial mutation analysis in " +
+          source +
+          " · " +
+          m.conclusive +
+          " of " +
+          m.eligible +
+          " conclusive · " +
+          m.pending +
+          " pending · " +
+          m.reasons.join(", ") +
+          ".",
+      );
     const unresolved = report.trials.filter((t) => t.outcome === "inconclusive").length;
     if (unresolved)
       warnings.add(

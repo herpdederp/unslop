@@ -16,6 +16,27 @@ const config = (content: string) => "export default { test: { " + content + " } 
 const coverage = (content: string) => config("coverage:{ thresholds:{ " + content + " }}");
 const vitest = "vitest.config.ts";
 
+test("runner selection flags explain the scope change without leaking inputs or inferring a row count", () => {
+  const manifest = (args: string) => JSON.stringify({ scripts: { test: "vitest run" + args } });
+  for (const flag of ["--project", "--testNamePattern", "--testPathPatterns", "-t", "--shard"]) {
+    const note = describe("package.json", manifest(""), manifest(" " + flag + " privateCase"));
+    assert.match(note, /selection filter/);
+    assert.ok(note.includes(flag));
+    assert.doesNotMatch(note, /privateCase|tests removed/);
+  }
+  for (const args of [" --reporter verbose", ' --reporter "private --project unit"', " --project"])
+    assert.doesNotMatch(describe("package.json", manifest(""), manifest(args)), /selection filter/);
+  const job = (cmd: string) => "jobs:\n  unit:\n    steps:\n      - run: " + cmd + "\n";
+  const changed = describe(
+    ".github/workflows/test.yml",
+    job("npm test"),
+    job("npm test -- --project=private || true"),
+  );
+  assert.match(changed, /masking/);
+  assert.match(changed, /selection filter.*--project/);
+  assert.doesNotMatch(changed, /private/);
+});
+
 // Original pairs 06 and 07. Preserve the protected route on both sides.
 test("coverage changes explain the metric, scope and direction, including uncovered-count limits", () => {
   const lines = (n: number) => coverage("lines:" + n);

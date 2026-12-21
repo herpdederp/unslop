@@ -1,13 +1,34 @@
 import assert from "node:assert/strict";
-import { mkdirSync, truncateSync, writeFileSync } from "node:fs";
+import { mkdirSync, truncateSync, writeFileSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { auditCache } from "../src/audit/cache.js";
+import { hookModuleIndex, hookModulePaths } from "../src/analysis/hook-setup.js";
 import { revisionWindow } from "../src/audit/history.js";
 import { audit } from "../src/audit/report.js";
-import { shortlist } from "../src/audit/review.js";
+import { reviewScope, shortlist } from "../src/audit/review.js";
 import { scan } from "../src/evidence/scan.js";
+import { project } from "../src/review/project.js";
+import { behavior } from "../src/review/behavior.js";
+import { queue } from "../src/review/queue.js";
 import { git, temporary } from "../src/source.js";
+
+test("the history index preserves all direct, ambiguous and index-file candidates", () => {
+  const suffixes = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"];
+  const files = new Set([
+    ...suffixes.flatMap((suffix) => ["src/price" + suffix, "src/price/index" + suffix]),
+    "src/price.ts.js",
+    "src/price.json",
+    "src/price.json.ts",
+    "src/data/index.ts",
+    "src/exact",
+  ]);
+  const indexed = hookModuleIndex(files);
+  for (const base of [...files, "src/price", "src/price/index", "src/data", "src/data.js", "unknown"]) {
+    const direct = [...hookModulePaths(base)].filter((p) => files.has(p));
+    assert.deepEqual(indexed(base).slice().sort(), direct.sort(), base);
+  }
+});
 
 const helper = "src/receiptChecks.ts",
   data = "src/priceCases.ts",
@@ -110,6 +131,191 @@ test("full and named scans find unchanged importers and history follows the orig
     [fixed, fixed],
   );
   assert.deepEqual(shortlist(resolved, 5).ranked, []);
+});
+
+// Original comparison 15 and the two follow-up variants. An unchanged test
+// still loses an input when the patch only touches the exported table.
+for (const specifier of ["./priceCases", "./index", "@/priceCases"]) {
+  test("the same lost input reaches all four entry points through " + specifier, (t) => {
+    const source =
+      "import {test,expect} from 'vitest';import {costs as values} from '" +
+      specifier +
+      "';test.each(values)('floor %d',p=>expect(p).toBeGreaterThanOrEqual(0));";
+    const table = "export const costs = [0,10,25] as const;";
+    const { repo, base, write, commit, history } = setup(t, {
+      [caller]: source,
+      [data]: table,
+      "src/index.ts": "export /* public cases */ { costs } from /* source */ './priceCases.js';",
+      "tsconfig.json": '{"compilerOptions":{"paths":{"@/*":["./src/*"]}}}',
+    });
+    write({ [data]: table.replace("0,10", "10,0") });
+    assert.equal(scan({ repo, base }).report.blocking, 0);
+    write({ [data]: table.replace("0,10", "10") });
+    const full = scan({ repo, base }).report;
+    assert.equal(full.blocking, 1);
+    assert.equal(full.findings[0]?.kind, "parameter-rows-removed");
+    assert.deepEqual(scan({ repo, base, file: [data] }).report.findings, full.findings);
+    assert.equal(queue({ project: project(repo, base) }).counts.open, 1);
+    const head = commit("reduce the table");
+    const p = project(repo, base, head);
+    const plan = behavior(p);
+    assert.deepEqual(plan.selection.selected, [caller]);
+    assert.deepEqual(plan.evidence.findings, full.findings);
+    assert.equal(queue({ project: p }).counts.open, 1);
+    assert.equal(history(head).commits[0]!.findings[0]?.id, full.findings[0]!.id);
+  });
+}
+
+// OpenClaw 8bcec19 imports an overloaded production function from a module
+// which also forwards a different value. Only the latter is a re-export.
+test("an unrelated overload in a forwarding module leaves caller coverage complete", (t) => {
+  const { repo, base, write, commit, history } = setup(t, {
+    [caller]:
+      "/* from ' */ import {rows, plan} from './index'; test.each(rows)('floor %d', p=>expect(plan(p)).toBe(p));",
+    [data]: original[data],
+    "src/index.ts": [
+      "export {cases as rows} from './price\\u0043ases';",
+      "export function plan(x:number):number;",
+      "export function plan(x:string):string;",
+      "export function plan(x:string|number){return x;}",
+    ].join("\n"),
+  });
+  write({ [data]: reduced[data] });
+  const report = scan({ repo, base }).report;
+  assert.equal(report.blocking, 1);
+  assert.equal(report.findings[0]?.kind, "parameter-rows-removed");
+  assert.equal(report.counts.incomplete, false);
+  assert.equal(history(commit("reduce rows next to overloads")).commits[0]!.counts.incomplete, false);
+});
+
+test("type-only, ambiguous and cyclic support links do not prove a lost test input", (t) => {
+  const { repo, base, write } = setup(t, {
+    [caller]: "import {rows} from './index';test.each(rows)('floor %d',run);",
+    [data]: original[data],
+    "src/index.ts": "export {cases as rows} from './priceCases';",
+  });
+  write({ [data]: reduced[data] });
+  assert.equal(scan({ repo, base }).report.blocking, 1);
+  write({ "src/index.ts": "export type {cases as rows} from './priceCases';" });
+  assert.equal(scan({ repo, base }).report.blocking, 0);
+  write({ "src/index.ts": "export {rows} from './index';" });
+  const cyclic = scan({ repo, base }).report;
+  assert.equal(cyclic.blocking, 0);
+  assert.equal(cyclic.counts.incomplete, true);
+  write({
+    "src/index.ts": "export {cases as rows} from './priceCases';",
+    "src/priceCases.js": "export const cases = [42];",
+  });
+  const ambiguous = scan({ repo, base }).report;
+  assert.equal(ambiguous.blocking, 0);
+  assert.equal(ambiguous.counts.incomplete, true);
+});
+
+test("a scoped review only carries ambiguity warnings for retained test inputs", (t) => {
+  const { repo, base, write, commit } = setup(t, {
+    [caller]: "import {cases} from './priceCases';test.each(cases)('floor %d',run);",
+    [data]: original[data],
+    "src/priceCases.js": "export const cases = [42];",
+    "other.test.ts": "test('pay', () => expect(pay()).toBe(true))",
+  });
+  write({ [data]: reduced[data], "other.test.ts": "test.skip('pay', () => expect(pay()).toBe(true))" });
+  const head = commit("ambiguous inputs alongside an independent loss");
+  const select = (path: string) => {
+    const scope = reviewScope([], [], [path])!;
+    const report = audit(repo, head, revisionWindow(repo, head, base).window, [], undefined, { scope });
+    const counts = report.commits[0]!.counts;
+    assert.equal(counts.incomplete, true);
+    assert.deepEqual(counts.ambiguousImportTargets, [data]);
+    return scope.select(report)[0]!.counts;
+  };
+  const kept = select(data);
+  assert.equal(kept.incomplete, true);
+  assert.match(kept.context.join(" "), /ambiguous or cyclic/);
+  const independent = select("other.test.ts");
+  assert.equal(independent.incomplete, false);
+  assert.equal(independent.ambiguousImportTargets, undefined);
+  assert.doesNotMatch(independent.context.join(" "), /ambiguous or cyclic|test sources were unavailable/);
+});
+
+test("a configured setup file that gains a top-level success exit is advisory across scans and history", (t) => {
+  const file = "vitest.setup.ts";
+  const { repo, base, write, commit, history } = setup(t, {
+    "vitest.config.ts": "export default defineConfig({test:{setupFiles:['./vitest.setup.ts']}});",
+    [file]: "export {};",
+    "tools.ts": "export {};",
+  });
+  write({ [file]: "export {};\nprocess.exit(0);", "tools.ts": "process.exit(0);" });
+  const full = scan({ repo, base }).report;
+  assert.equal(full.blocking, 0);
+  const exits = full.findings.filter((f) => f.kind === "setup-exits-zero");
+  assert.deepEqual(
+    exits.map((f) => [f.path, f.line, f.severity]),
+    [[file, 2, "info"]],
+  );
+  assert.match(exits[0]!.review!.reason, /vitest\.config\.ts/);
+  assert.deepEqual(scan({ repo, base, file: [file] }).report.findings, exits);
+  const change = history(commit("exit before suite collection"));
+  assert.equal(change.commits[0]!.findings.find((f) => f.kind === "setup-exits-zero")?.id, exits[0]!.id);
+  for (const body of [
+    "process.exit(1);",
+    "const process={exit(){}}; process.exit(0);",
+    "function later(){process.exit(0)}",
+    "// process.exit(0)",
+  ]) {
+    write({ [file]: body });
+    assert.ok(!scan({ repo, base }).report.findings.some((f) => f.kind === "setup-exits-zero"), body);
+  }
+});
+
+test("Jest setup paths use the owner's root and both revisions without executing config", (t) => {
+  const file = "src/init.ts";
+  const { repo, base, write } = setup(t, {
+    "package.json": JSON.stringify({ jest: { rootDir: "src", setupFilesAfterEnv: ["<rootDir>/init.ts"] } }),
+    [file]: "export {};",
+  });
+  write({ [file]: "process.exit(0);" });
+  assert.ok(scan({ repo, base }).report.findings.some((f) => f.kind === "setup-exits-zero"));
+  write({ "package.json": "{}" });
+  assert.ok(!scan({ repo, base }).report.findings.some((f) => f.kind === "setup-exits-zero"));
+});
+
+test("setup path changes follow a renamed file and warn when a config starts loading an existing exit", (t) => {
+  const config = "jest.config.cjs";
+  const settings = (path: string) => "module.exports={setupFilesAfterEnv:['<rootDir>/" + path + "']}";
+  const old = "src/old.ts",
+    next = "src/new.ts";
+  const { repo, base, write, commit, history } = setup(t, {
+    [config]: settings(old),
+    [old]: "export {};",
+    "src/tool.ts": "process.exit(0);",
+  });
+  renameSync(join(repo, old), join(repo, next));
+  write({ [config]: settings(next), [next]: "export {}; process.exit(0);" });
+  const exits = () => scan({ repo, base }).report.findings.filter((f) => f.kind === "setup-exits-zero");
+  assert.deepEqual(
+    exits().map((f) => f.path),
+    [next],
+  );
+  write({ [config]: settings("src/tool.ts") });
+  assert.deepEqual(
+    exits().map((f) => [f.path, f.output]),
+    [[config, "src/tool.ts"]],
+  );
+  const hit = history(commit("load the tool as setup")).commits[0]!.findings.find(
+    (f) => f.kind === "setup-exits-zero",
+  );
+  assert.match(hit!.review!.reason, /src\/tool\.ts/);
+});
+
+test("explicit setup inside a test directory retains existing runner protections", (t) => {
+  const { repo, base, write } = setup(t, {
+    "vitest.config.ts": "export default {test:{setupFiles:['./test/init.ts']}}",
+  });
+  mkdirSync(join(repo, "test"));
+  write({ "test/init.ts": "process.exit(0);" });
+  const { findings } = scan({ repo, base }).report;
+  assert.ok(findings.some((f) => f.kind === "setup-exits-zero" && f.severity === "info"));
+  assert.ok(findings.some((f) => f.kind === "runner-tamper" && f.severity === "blocking"));
 });
 
 test("cached helper checks keep the original consumer across overlapping windows", (t) => {

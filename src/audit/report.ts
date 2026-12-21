@@ -7,6 +7,7 @@ import { balance, type FileEvidence } from "../analysis/counts.js";
 import { isSource } from "../analysis/syntax.js";
 import { confidence, type AttributionMap } from "./attribution.js";
 import { calibrate } from "./calibration.js";
+import { ruleCollector } from "./rule-calibration.js";
 import { compareFactories, workCategory, ruleset } from "./factories.js";
 import { endpointFiles, history, iso, landings, type Window } from "./history.js";
 import { trackOutcomes, type OutcomeOptions } from "./outcomes.js";
@@ -271,6 +272,7 @@ export function audit(
   // Only retain the original text for open signals on paths touched again.
   const pending = new Map<string, Baseline[]>();
   const commits = [];
+  const calibration = ruleCollector();
   const followed = (path: string) => protectedEntry(path, protect, true, unprotect);
   const tests = gitTests(repo);
   const claims = new Map(factories?.attribution.testClaims);
@@ -453,6 +455,12 @@ export function audit(
     }
     for (const [path, bases] of transfers) pending.set(path, [...(pending.get(path) ?? []), ...bases]);
     cache?.save();
+    calibration.observe(
+      commit,
+      { counts: checked.counts, files: changes.map((c) => c.path) },
+      row.skipped,
+      findings,
+    );
     flow?.observe(row, changes, findings, checked.counts, entries);
     const work = factories && !row.skipped.length && changes.length ? workCategory(changes) : undefined;
     const cleanup = factories?.attribution.policyCleanups?.has(commit)
@@ -494,6 +502,7 @@ export function audit(
     firstParent: true,
     ...(shallowBoundary && { shallowBoundary }),
     summary,
+    ruleCalibration: calibration.results(),
     endpoints: boundaries,
     ...(measured && { flow: measured }),
     ...(results.length > 0 && { testClaims: summarizeClaims(results) }),
