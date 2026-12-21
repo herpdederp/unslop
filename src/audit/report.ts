@@ -290,7 +290,7 @@ export function audit(
   const analyzed = [];
   const calibration = ruleCollector();
   const followed = (path: string) => protectedEntry(path, protect, true, unprotect);
-  const tests = gitTests(repo);
+  const tests = options.cache?.tests(repo, namespace, rows) ?? gitTests(repo);
   const claims = new Map(factories?.attribution.testClaims);
   const feed = factories?.outcomes?.github;
   const results: ClaimResult[] = [];

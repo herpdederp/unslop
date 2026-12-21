@@ -77,6 +77,7 @@ export function ruleset(protect: string[], unprotect: string[] = [], reporters: 
     "../source",
     "./history",
     "./cache",
+    "./dependencies",
     "./attribution",
     "./calibration",
     "./coverage",

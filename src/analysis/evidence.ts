@@ -1790,7 +1790,7 @@ export function evidenceBatch(changes: Change[], map: Rules, lookup?: TestLookup
         };
         reviews.set(note, {
           confidence: "direct",
-          afterLine: atFile ? stop.line : undefined,
+          ...(atFile && { afterLine: stop.line }),
           reason:
             "The setup file " +
             JSON.stringify(stop.path) +
