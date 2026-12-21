@@ -16,11 +16,12 @@ import {
   executionShape,
   guardKey,
   hookContext,
+  initializerIssue,
   registered,
   sameEnvironment,
   skipKey,
 } from "./execution.js";
-import { HookSources, moveSyntax } from "./hook-setup.js";
+import { HookSources, moveSyntax, unmatchedImport } from "./hook-setup.js";
 import { changesState, testExtension, type Extension } from "./renames.js";
 import { parameterTable, runtimeSkip, rstestUtility } from "./rstest.js";
 import { emptyChanges, emptyCounts, type AssertionChanges, type FileEvidence } from "./counts.js";
@@ -408,6 +409,7 @@ function testMoves(path: string, a: Parts, b: Parts, sourcePath: string) {
   const candidates = new Map<string, Match | null>();
   const counts = new Map<string, number>();
   function candidate(from: string, to: string, rename?: Extension) {
+    if (initializerIssue(gone.get(from)!, fresh.get(to)!)) return;
     candidates.set(from, candidates.has(from) ? null : { to, rename });
     counts.set(to, (counts.get(to) ?? 0) + 1);
   }
@@ -797,7 +799,7 @@ type Pair = Change & {
   previous?: Change;
   hadTests?: boolean;
   inlined?: boolean;
-  uncertainMoves?: Set<string>;
+  uncertainMoves?: Map<string, string>;
 };
 
 // A different spelling of a path is a hint. Only compare edited files as one
@@ -881,8 +883,10 @@ function pairs(changes: Change[]): Pair[] {
       return uncertain ? undefined : JSON.stringify(keys);
     }
     if (isTest(from.path)) {
-      const original = importedSetup(beforeFiles.parse(from.path));
-      if (!original || original !== importedSetup(afterFiles.parse(to.path))) return;
+      const a = beforeFiles.parse(from.path),
+        b = afterFiles.parse(to.path);
+      const original = importedSetup(a);
+      if (!original || original !== importedSetup(b) || initializerIssue(a, b)) return;
     }
     from.fileMove = to.fileMove = true;
     to.notes.push({ kind: "file-moved", path: to.path, output: from.path, advisory: true });
@@ -959,7 +963,7 @@ function pairs(changes: Change[]): Pair[] {
     const stable = new Set(target.map((c) => c.id));
     const pending: { c: Candidate; raw: string; unique: boolean }[] = [];
     const byScope = new Map<string, Candidate | null>();
-    const plausible = new Map<string, string | null>();
+    const plausible = new Map<string, ts.CallExpression | null>();
     const ids = Map.groupBy(source, (c) => c.id);
     for (const c of source) {
       if (stable.has(c.id) || !enabledRegistration(c.call, true)) continue;
@@ -967,12 +971,12 @@ function pairs(changes: Change[]): Pair[] {
       const raw = moveSyntax(c.call, c.call.arguments[0]);
       if (context.fixtures) fixtureBodies.add(raw);
       const other = plausible.get(raw);
-      plausible.set(
-        raw,
-        context.uncertain || (other !== undefined && other !== context.unresolved)
-          ? null
-          : context.unresolved,
-      );
+      if (other === undefined) plausible.set(raw, c.call);
+      else if (other) {
+        const prior = hookContext(other);
+        if (prior.issue !== context.issue || unmatchedImport(prior.unresolved, context.unresolved))
+          plausible.set(raw, null);
+      }
       const unique = ids.get(c.id)!.length === 1 && !context.uncertain;
       pending.push({ c, raw, unique });
       byScope.set(c.scope, unique && !byScope.has(c.scope) ? c : null);
@@ -1040,7 +1044,7 @@ function pairs(changes: Change[]): Pair[] {
   const destinations = fresh.indexBodies();
   for (const [body, from] of gone.indexBodies()) {
     const to = destinations.get(body);
-    if (from && to) move(from, to);
+    if (from && to && !initializerIssue(from.call, to.call)) move(from, to);
   }
   // A split can both relocate a test and remove a check. Require a unique
   // scope, unchanged actions and an ordered subsequence at the same positions.
@@ -1090,14 +1094,24 @@ function pairs(changes: Change[]): Pair[] {
           enabledRegistration(current) &&
           !context.uncertain &&
           !hookContext(current).uncertain &&
+          !initializerIssue(c.call, current) &&
           executionKey(c.call, true) === executionKey(current, true) &&
           syntaxKey(c.call) === syntaxKey(current));
       for (const helper of context.installers) (verified ? inlined : unmatched).add(helper);
     }
     if (moved || gone.stable.has(c.id) || !enabledRegistration(c.call, true)) continue;
-    const unresolved = fresh.plausible.get(moveSyntax(c.call, c.call.arguments[0]));
-    if (unresolved !== undefined && (context.uncertain || unresolved !== context.unresolved))
-      (c.file.uncertainMoves ??= new Set()).add(c.scope);
+    const target = fresh.plausible.get(moveSyntax(c.call, c.call.arguments[0]));
+    if (target === undefined) continue;
+    let detail: string | null | undefined;
+    if (context.issue) detail = "Parent setup in " + context.issue;
+    else if (!target) detail = "Several possible destinations have different setup imports.";
+    else {
+      const candidate = hookContext(target);
+      detail = candidate.issue
+        ? "Candidate setup in " + candidate.issue
+        : (initializerIssue(c.call, target) ?? unmatchedImport(context.unresolved, candidate.unresolved));
+    }
+    if (detail) (c.file.uncertainMoves ??= new Map()).set(c.scope, detail);
   }
   for (const file of files) {
     file.old ??= beforeFiles.cached(file.previous?.path ?? file.path);
@@ -1221,16 +1235,12 @@ export function evidence(
       if (pair.previous) stats.before = emptyCounts();
       if (isTest(path) && after === undefined && !pair.hadTests && !pair.inlined) file("test-deletion");
       for (const edit of edits) {
-        if (
-          !pair.uncertainMoves?.has(edit.output) ||
-          !["test-deletion", "assertion-removed"].includes(edit.kind)
-        )
-          continue;
+        const detail = pair.uncertainMoves?.get(edit.output);
+        if (!detail || !["test-deletion", "assertion-removed"].includes(edit.kind)) continue;
         reviews.set(edit, {
           ...reviews.get(edit),
           confidence: "contextual",
-          reason:
-            "A matching test body exists, but its imported setup could not be verified. Check the hook registrations before treating this as a loss.",
+          reason: "A matching test body exists, but its imported setup could not be verified. " + detail,
         });
       }
     }

@@ -240,8 +240,11 @@ test("unresolved setup has contextual confidence even without a setup filename c
     (f) => f.kind === "test-deletion" || f.kind === "assertion-removed",
   )) {
     assert.equal(f.review?.confidence, "contextual");
-    assert.match(f.review!.reason, /imported setup/);
+    assert.match(f.review!.reason, /Candidate setup in src\/part[01]\.test\.ts:2 .*relative import/);
   }
+  const reverse = changes.map(({ path, before, after }) => ({ path, before: after, after: before }));
+  const parent = checkEvidence(reverse).findings.find((f) => f.kind === "test-deletion")!;
+  assert.match(parent.review!.reason, /Parent setup in src\/part[01]\.test\.ts:2 .*relative import/);
 });
 
 test("opaque top-level fixture actions never prove a setup move", () => {
@@ -402,5 +405,308 @@ test("a helper moved into a subdirectory must still load the same module inside 
     loss(files, "new target " + mock);
     files.at(-1)!.after = files.at(-1)!.after!.replace("./api", "../api");
     preserves(files);
+  }
+});
+
+test("a local export list can expose the same fixture before or after its declaration", () => {
+  const list = "export { quantities as samples, type Row };\n";
+  const use = 'import { samples as qty } from "./cart.testing";\n';
+  for (const body of [list + fixture, fixture + list]) {
+    const changes = split(fixture + hooks, use, core + "type Row = number;\n" + body + hooks);
+    for (const c of changes.slice(1, 3)) c.after = c.after!.replaceAll("quantities", "qty");
+    preserves(changes);
+    preserves(changes.map(({ path, before, after }) => ({ path, after: before, before: after })));
+    changes.at(-1)!.after = changes.at(-1)!.after!.replace("[3, 5]", "[3, 6]");
+    loss(changes, "changed exported value");
+  }
+  for (const extra of [
+    "export { quantities };",
+    "export { other as quantities };",
+    "export { quantities } from './data';",
+  ]) {
+    loss(split(fixture + hooks, named, core + exported + hooks + extra), extra);
+  }
+});
+
+test("two helpers can export different fixtures with the same internal name", () => {
+  const imports = 'import { first } from "./a.testing"; import { second } from "./b.testing";\n';
+  const a = core + begin + "const item = 1; export { item as first };";
+  const b = core + end + "const item = 2; export { item as second };";
+  const body = core + imports + 'it("pair", () => expect(first).toBeLessThan(second));';
+  const rename = (afterA: string, afterB: string, after = body) => [
+    { path: source, before: body },
+    { path: "src/pair.test.ts", after },
+    // Both helpers have to be in the diff for their exports to resolve.
+    { path: "src/a.testing.ts", before: a, after: afterA + "\n" },
+    { path: "src/b.testing.ts", before: b, after: afterB + "\n" },
+  ];
+  const verified = checkEvidence(rename(a, b));
+  assert.equal(verified.blocking, 0);
+  assert.ok(verified.findings.some((f) => f.kind === "file-moved"));
+  loss(rename(a.replace("= 1", "= 3"), b), "first input changed");
+  loss(rename(a, b.replace("= 2", "= 3")), "second input changed");
+  loss(rename(a.replace("= 1", "= 2"), b.replace("= 2", "= 1")), "swapped inputs");
+  loss(rename(a.replace("= 1", "= 3"), b, body.replace("pair", "other")), "retitled test");
+});
+
+test("a shared mock, hook state and local export list preserve an entire split", (t) => {
+  const state = "let current: number;\nconst read = rstest.fn(() => current);\n";
+  const setup = "beforeEach(() => { current = 3; });\n" + "afterEach(() => { read.mockClear(); });\n";
+  const fn = "function total(n: number) { return read() + n; }\n";
+  const body = state + setup + fn;
+  const shared = core + body + "export { total, read };\n";
+  const use = 'import { total, read } from "./cart.testing";\n';
+  const rows = [
+    'it("one",()=>{expect(total(1)).toBe(4); expect(read).toHaveBeenCalledOnce();});',
+    'it("two",()=>{expect(total(2)).toBe(5);});',
+  ];
+  const changes = (text: string) => split(body, use, text, undefined, rows);
+  const { result } = replay(t, changes(shared));
+  assert.equal(result.summary.blocking.introduced, 0);
+  preserves(changes(shared));
+  preserves(changes(shared).toReversed());
+  for (const change of [
+    shared.replace("current = 3", "current = 4"),
+    shared.replace("mockClear", "mockReset"),
+    shared.replace("=> current", "=> 0"),
+    shared.replace("let current: number", "let current = 1"),
+    shared.replace("rstest.fn", "factory.fn"),
+    shared.replace("read() + n", "read() - n"),
+    shared.replace("afterEach(() => { read.mockClear(); });", ""),
+    shared + "if (flag) current++;",
+  ])
+    loss(changes(change), change);
+  const missing = changes(shared);
+  missing[1]!.after = missing[1]!.after!.replace("expect(read).toHaveBeenCalledOnce();", "");
+  const report = checkEvidence(missing);
+  assert.deepEqual(
+    report.findings.filter((f) => f.severity === "blocking").map((f) => [f.kind, f.output, f.side]),
+    [["assertion-removed", "one", "before"]],
+  );
+  assert.equal(report.counts.assertions.preserved, 2);
+});
+
+test("a mock fixture must keep its framework, implementation and captured import", () => {
+  const mock = 'import calculate from "./price";\nconst quantities = rstest.fn(() => calculate());\n';
+  const rows = [
+    'it("one",()=>expect(quantities()[0]).toBe(3));',
+    'it("two",()=>expect(quantities()[1]).toBe(5));',
+  ];
+  const changes = (helper: string) =>
+    split(mock + hooks, named, core + helper + hooks + "export { quantities };", undefined, rows);
+  preserves(changes(mock), 2);
+  for (const different of [
+    mock.replace("./price", "./other"),
+    mock.replace("calculate()", "calculate(1)"),
+    mock.replace("rstest.fn", "other.fn"),
+    mock.replace("() => calculate()", "calculate()"),
+  ])
+    loss(changes(different), different);
+});
+
+test("a many-file split credits each test and each surviving check once", () => {
+  const setup =
+    "const { load } = rstest.hoisted(() => ({ load: rstest.fn() }));\n" +
+    'rstest.mock("./api", () => ({ load }));\n' +
+    "const cache = new Map<number, number>();\nlet offset: number;\n" +
+    "const read = rstest.fn((n: number) => load(n) + offset);\n" +
+    "beforeEach(() => { offset = 0; });\nafterEach(() => { cache.clear(); read.mockClear(); });\n";
+  const use = 'import { lookup as read } from "./cart.testing";\n';
+  const spy = " expect(read).toHaveBeenCalledOnce();";
+  const rows = Array.from(
+    { length: 128 },
+    (_, i) => `it("row ${i}", () => { expect(read(${i})).toBe(${i});${i % 2 === 0 ? spy : ""} });\n`,
+  );
+  const parts = Array.from({ length: 8 }, (_, k) => ({
+    path: "src/part" + k + ".test.ts",
+    after: core + use + rows.filter((_, i) => i % 8 === k).join(""),
+  }));
+  const shared = { path: helper, after: core + setup + "export { read as lookup };" };
+  const changes = [{ path: source, before: core + setup + rows.join("") }, ...parts, shared];
+  const report = checkEvidence(changes);
+  const moves = report.findings.filter((f) => f.kind === "test-moved");
+  assert.equal(report.blocking, 0);
+  assert.equal(new Set(moves.map((f) => f.movedFrom?.scope)).size, rows.length);
+  assert.equal(report.counts.assertions.preserved, 192);
+  parts[2]!.after = parts[2]!.after.replace(spy, "");
+  const edited = checkEvidence(changes);
+  assert.equal(edited.blocking, 1);
+  assert.equal(edited.counts.assertions.preserved, 191);
+  assert.equal(edited.findings.find((f) => f.kind === "assertion-removed")?.output, "row 2");
+  shared.after = shared.after.replace("cache.clear();", "");
+  loss(changes, "missing cleanup");
+});
+
+test("a moved fixture initializer must keep its inputs, frequency, position and import", (t) => {
+  const builder = 'import { make } from "./builder";\n';
+  const values = "const initial = [3, 5];\nconst quantities = make(initial);\n";
+  const cache = "const entries = new Set<number>();\n";
+  const body = builder + values + begin + cache + end;
+  const shared = core + body + "export { quantities };";
+  const changes = (text: string) => split(body, named, text);
+  const original = changes(shared);
+  preserves(original);
+  for (const wrapper of [
+    "(make(initial))",
+    "make(initial) as number[]",
+    "make(initial) satisfies number[]",
+  ]) {
+    const wrapped = (text: string) => text.replace("make(initial)", wrapper);
+    preserves(split(wrapped(body), named, wrapped(shared)));
+    loss(split(wrapped(body), named, wrapped(shared).replace("./builder", "./other")), wrapper);
+  }
+  preserves(original.map(({ path, before, after }) => ({ path, before: after, after: before })));
+  const { result } = replay(t, original);
+  assert.equal(result.summary.blocking.introduced, 0);
+  for (const changed of [
+    shared.replace("./builder", "./other"),
+    shared.replace("[3, 5]", "[3, 9]"),
+    shared.replace("make(initial)", "make(initial, true)"),
+    shared.replace("make(initial)", "make(change())"),
+    shared.replace(cache, ""),
+    shared.replace(begin + cache, cache + begin),
+    shared.replace("new Set", "new WeakSet"),
+    shared.replace(end, ""),
+    shared + "const extra = make(initial);",
+  ])
+    loss(changes(changed), changed);
+  const extra = changes(shared + "const extra = make(initial);");
+  const risks = checkEvidence(extra).findings.filter((f) => f.severity === "blocking");
+  assert.ok(risks.every((f) => f.review?.confidence === "contextual"));
+  assert.match(risks[0]!.review!.reason, /initializer.*extra/);
+  const identical = core + named + cases.join("");
+  const rename = [
+    { path: source, before: identical },
+    { path: "src/basket.test.ts", after: identical },
+    { path: helper, before: shared, after: shared.replace(cache, "") },
+  ];
+  loss(rename, "byte-identical test with removed initializer in a helper");
+  const effect = builder + "const registration = make(3);\n";
+  loss(
+    split(fixture + effect + hooks, named, core + exported + hooks),
+    "the last inline initializer was dropped even though its result was never read",
+  );
+  loss(
+    split(fixture + "act();" + effect + hooks, named, core + exported + begin + effect + end),
+    "an unrelated action must not count as a hook in initializer ordering",
+  );
+});
+
+test("extracting setup cannot silently discard an opaque inline action", () => {
+  for (const effect of [
+    "track();",
+    "const unused = start();",
+    "const unused = await start();",
+    "const unused = ++counter;",
+    "const unused = (holder.value = 3);",
+    'const unused = import("./register");',
+  ]) {
+    const shared = core + fixture + hooks + "export { quantities };";
+    const missing = split(fixture + effect + hooks, named, shared);
+    loss(missing, effect);
+    loss(
+      missing.map(({ path, before, after }) => ({ path, before: after, after: before })),
+      effect,
+    );
+    preserves(split(fixture + hooks + effect, named + effect, shared));
+  }
+});
+
+test("a mutable fixture cannot hide a write outside the compared hooks", () => {
+  const state = "let quantities = [3, 5];\n";
+  const shared = core + "export " + state + hooks;
+  preserves(split(state + hooks, named, shared));
+  for (const write of [
+    "quantities = [7];",
+    "if (enabled) quantities[0]++;",
+    "function replace() { [quantities] = getData(); }",
+    "for (quantities of groups) {}",
+  ]) {
+    loss(split(state + hooks + write, named, shared), write);
+    loss(split(state + hooks, named, shared + write), write);
+  }
+  loss(split(fixture + hooks, named, shared), "a constant became mutable");
+});
+
+test("a destructured fixture from an imported builder keeps its source fields and initialization order", () => {
+  const factory = 'import { make } from "./builder";\n';
+  const result = "const { rows: quantities, cleanup } = make(1);\n";
+  const finish = "afterEach(cleanup);\n";
+  const original = factory + begin + result + finish;
+  const shared = core + original + "export { quantities };";
+  const files = (text: string) => split(original, named, text);
+  preserves(files(shared));
+  for (const variant of [
+    shared.replace("rows:", "other:"),
+    shared.replace("make(1)", "make(2)"),
+    shared.replace("cleanup }", "cleanup = reset }"),
+    shared.replace(begin + result, result + begin),
+    shared.replace("./builder", "./other"),
+  ])
+    loss(files(variant), variant);
+});
+
+test("a shared initializer must preserve file-relative inputs and shorthand property names", () => {
+  const factory = 'import { make } from "fixtures";\n';
+  for (const input of ["__filename", "import.meta.url", "import.meta.filename"]) {
+    const original = factory + "const quantities = make(" + input + ");\n" + hooks;
+    loss(split(original, named, core + original + "export { quantities };"), input);
+  }
+  for (const input of ["__dirname", "import.meta.dirname"]) {
+    const original = factory + "const quantities = make(" + input + ");\n" + hooks;
+    const files = split(original, named, core + original + "export { quantities };");
+    preserves(files);
+    for (const c of files.slice(1)) c.path = c.path.replace("src/", "src/next/");
+    loss(files, input);
+  }
+  const build = (key: string) =>
+    factory +
+    "import { value as " +
+    key +
+    ' } from "./data";\nconst quantities = make({' +
+    key +
+    "});\n" +
+    hooks;
+  loss(split(build("first"), named, core + build("second") + "export { quantities };"), "object key");
+});
+
+test("parameter data in a mixed hook module remains part of the move", () => {
+  const rows = [
+    'it.each(quantities)("price %i", n => expect(price(n)).toBe(n));',
+    'it.each(quantities)("tax %i", n => expect(tax(n)).toBe(0));',
+  ];
+  const changes = split(fixture + hooks, named, core + exported + hooks, undefined, rows);
+  preserves(changes, 2);
+  changes.at(-1)!.after = changes.at(-1)!.after!.replace("[3, 5]", "[3]");
+  loss(changes, "removed fixture row");
+});
+
+test("contextual losses identify the setup file, line and unverified operation without copying code", (t) => {
+  for (const [extra, cause] of [
+    ['const aliases = build("PRIVATE_LITERAL");', /initializer.*aliases/i],
+    ['export { value } from "./opaque";', /re-export/i],
+    ['import "./other";', /side.effect import/i],
+    ['import { value } from "./part0.test";', /changed module|cycle/i],
+    ["if (flag) beforeEach(reset);", /conditional|if statement/i],
+  ] as const) {
+    const changes = split(fixture + hooks, named, core + exported + hooks + extra);
+    const { findings } = checkEvidence(changes);
+    const losses = findings.filter((f) => f.severity === "blocking");
+    assert.equal(losses.length, 5, extra);
+    for (const f of losses) {
+      assert.equal(f.review?.confidence, "contextual");
+      assert.match(f.review!.reason, /src\/cart\.testing\.ts:5/);
+      assert.match(f.review!.reason, cause);
+      assert.doesNotMatch(f.review!.reason, /PRIVATE_LITERAL/);
+    }
+    if (extra.startsWith("const")) {
+      const { result } = replay(t, changes);
+      assert.equal(result.summary.blocking.outstanding, 5);
+      const reverse = changes.map(({ path, before, after }) => ({ path, before: after, after: before }));
+      assert.match(
+        checkEvidence(reverse).findings.find((f) => f.kind === "test-deletion")!.review!.reason,
+        /parent.*src\/cart\.testing\.ts:5/i,
+      );
+    }
   }
 });
