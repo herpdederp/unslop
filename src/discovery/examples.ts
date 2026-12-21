@@ -59,30 +59,90 @@ function literal(n: ts.Expression, depth = 0, budget = { left: 220 }): Data | un
   }
   return undefined;
 }
-function expectedValue(call: ts.CallExpression): Data | undefined {
-  const expect = call.parent,
-    access = expect.parent,
-    assertion = access?.parent;
+function assertionValue(assertion: ts.Expression) {
+  if (!ts.isCallExpression(assertion) || !ts.isPropertyAccessExpression(assertion.expression)) return;
+  const access = assertion.expression,
+    expect = access.expression;
   if (
     !ts.isCallExpression(expect) ||
     expect.arguments.length !== 1 ||
     !ts.isIdentifier(expect.expression) ||
-    expect.expression.text !== "expect" ||
-    !ts.isPropertyAccessExpression(access) ||
-    access.expression !== expect ||
-    !assertion ||
-    !ts.isCallExpression(assertion)
+    expect.expression.text !== "expect"
   )
     return;
-  if (access.name.text === "toBeNull" && !assertion.arguments.length) return null;
+  const call = expect.arguments[0]!;
+  if (!ts.isCallExpression(call) || !ts.isIdentifier(call.expression)) return;
+  const name = call.expression.text;
+  if (access.name.text === "toBeNull" && !assertion.arguments.length) return { call, name, value: null };
   if (assertion.arguments.length === 1 && ["toEqual", "toStrictEqual", "toBe"].includes(access.name.text)) {
     const value = literal(assertion.arguments[0]!);
-    if (access.name.text === "toBe" && value && typeof value === "object") return;
-    return value;
+    if (value === undefined || (access.name.text === "toBe" && value && typeof value === "object")) return;
+    return { call, name, value };
   }
-  return undefined;
+  return;
 }
-export type InputTarget = Pick<Target, "loc" | "public" | "examples"> & Partial<Pick<Target, "domain">>;
+export type InputTarget = Pick<Target, "loc" | "public" | "examples"> &
+  Partial<Pick<Target, "domain" | "slice">>;
+
+function declaration(n: ts.Node) {
+  if (ts.isFunctionDeclaration(n) || ts.isTypeAliasDeclaration(n) || ts.isInterfaceDeclaration(n))
+    return true;
+  return (
+    ts.isVariableStatement(n) &&
+    !!(n.declarationList.flags & ts.NodeFlags.Const) &&
+    n.declarationList.declarations.every(
+      ({ name, initializer }) =>
+        ts.isIdentifier(name) &&
+        initializer &&
+        (ts.isArrowFunction(initializer) ||
+          ts.isFunctionExpression(initializer) ||
+          literal(initializer) !== undefined),
+    )
+  );
+}
+
+// A test's arguments remain useful even when the expected result depends on
+// setup. Only carry expectations from a direct, self-contained assertion prefix.
+function independentExpectations(file: ts.SourceFile, imports: Map<string, InputTarget>) {
+  const expected = new Map<ts.CallExpression, Data>();
+  function assertions(body: ts.ConciseBody) {
+    for (const node of ts.isBlock(body) ? body.statements : [body]) {
+      if (declaration(node)) continue;
+      const expr = ts.isExpressionStatement(node) || ts.isReturnStatement(node) ? node.expression : node;
+      if (!expr || !ts.isExpression(expr)) break;
+      const assertion = assertionValue(unwrap(expr));
+      if (!assertion) break;
+      const { call, name, value } = assertion;
+      const target = imports.get(name);
+      if (!target || !call.arguments.every((a) => literal(a) !== undefined)) break;
+      expected.set(call, value);
+      // A preceding call can establish state for the next assertion.
+      if (target.slice?.mutable || ts.isReturnStatement(node)) break;
+    }
+  }
+  function suite(body: ts.SourceFile | ts.ConciseBody) {
+    const calls: ts.CallExpression[] = [];
+    for (const node of ts.isSourceFile(body) || ts.isBlock(body) ? body.statements : [body]) {
+      if (declaration(node) || ts.isEmptyStatement(node) || ts.isThrowStatement(node)) continue;
+      if (ts.isImportDeclaration(node) && node.importClause) continue;
+      const expr = ts.isExpressionStatement(node) ? node.expression : node;
+      if (ts.isStringLiteral(expr)) continue;
+      // Hooks can be registered after a test declaration. Inspect the entire
+      // enclosing suite before accepting any assertion, including nested tests.
+      if (!ts.isCallExpression(expr) || !/^(?:it|test|describe)\b/.test(expr.expression.getText())) return;
+      calls.push(expr);
+    }
+    for (const call of calls) {
+      const fn = call.arguments[1];
+      if (!fn || !(ts.isArrowFunction(fn) || ts.isFunctionExpression(fn)) || fn.parameters.length) continue;
+      const name = call.expression.getText();
+      if (name === "describe") suite(fn.body);
+      else if (name === "it" || name === "test") assertions(fn.body);
+    }
+  }
+  suite(file);
+  return expected;
+}
 function admissible(target: InputTarget, row: Data[]) {
   if (!target.domain) return true;
   const params = target.domain.params;
@@ -157,6 +217,7 @@ export function collectInputs(tree: Tree, tests: Tree, targets: InputTarget[], l
         imports.delete(n.name.text);
     });
     if (!imports.size) continue;
+    const expectations = mocked ? undefined : independentExpectations(file, imports);
     visit(file, (n) => {
       if (
         !ts.isCallExpression(n) ||
@@ -172,7 +233,7 @@ export function collectInputs(tree: Tree, tests: Tree, targets: InputTarget[], l
       const key = canonical(args),
         prior = target.examples.get(key);
       if (key.length > 8192) return;
-      const expected = mocked ? undefined : expectedValue(n);
+      const expected = expectations?.get(n);
       if (prior) {
         if (expected === undefined) return;
         if (prior.expected !== undefined && canonical(expected) !== canonical(prior.expected)) {

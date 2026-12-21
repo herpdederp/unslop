@@ -77,7 +77,7 @@ export function forwarding(functions: Named[], checker: ts.TypeChecker, r: Recor
       r.emit({
         engine: "flow",
         rule: "context-not-forwarded",
-        priority: same ? 82 : 62,
+        priority: same ? 71 : 62,
         evidence: "pattern",
         subject: point.loc,
         related: [(same ?? peers[0]!).loc, location(param, name), read],

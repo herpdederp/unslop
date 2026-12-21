@@ -11,7 +11,8 @@ const anchor = z.object({
   expected: z.json(),
   assertion: z.object({ path: filePath, line: z.int().positive() }),
 });
-const returned = z.object({ kind: z.literal("return"), value: z.json() });
+// Only plain JSON values can be rendered faithfully in generated pair tests.
+const returned = z.strictObject({ kind: z.literal("return"), value: z.json() });
 const evidence = z.object({
   observations: z.object({
     input: z.array(z.json()),

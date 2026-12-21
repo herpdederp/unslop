@@ -16,6 +16,8 @@ const item = z.strictObject({
   assumption: z.string(),
   priority: z.int().min(1).max(100),
   evidence: z.enum(["pattern", "repeated"]),
+  // Optional on receipts saved before discovery recorded the basis for ranking.
+  basis: z.enum(["contract", "corroborated", "conflicting-contracts", "exploratory"]).optional(),
   witness: z.json(),
   id: hash,
 });
@@ -51,6 +53,15 @@ export const receipt = z.strictObject({
     ignored: z.int(),
     omitted: z.array(z.string()),
     parseErrors: z.array(z.string()),
+    classification: z
+      .strictObject({
+        testFiles: z.int().nonnegative(),
+        testBytes: z.int().nonnegative(),
+        sourceHash: hash,
+        excluded: z.array(filePath),
+        skipped: z.literal("scope-limit").optional(),
+      })
+      .optional(),
     examples: z
       .strictObject({
         files: z.int(),
@@ -121,8 +132,19 @@ export function recorder(config: Settings) {
     unstable: 0,
   };
   const groups = new Map<string, Finding>();
-  function emit(lead: Lead) {
-    if (metrics[lead.engine].status !== "ran") return;
+  function emit(candidate: Lead) {
+    if (metrics[candidate.engine].status !== "ran") return;
+    // Repeatability alone establishes an observation, not the intended behavior.
+    // New rules stay out of the priority queue until they supply independent evidence.
+    const basis = candidate.basis ?? "exploratory";
+    const lead = {
+      ...candidate,
+      basis,
+      priority:
+        basis === "exploratory" || basis === "conflicting-contracts"
+          ? Math.min(candidate.priority, 79)
+          : candidate.priority,
+    };
     const id = digest(lead);
     if (!groups.has(id)) {
       groups.set(id, { ...lead, id });

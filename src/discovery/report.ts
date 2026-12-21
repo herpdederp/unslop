@@ -19,6 +19,7 @@ function headline(f: Finding) {
   ) {
     const value = (v: unknown) => {
       if (!v || typeof v !== "object" || !("kind" in v)) return "?";
+      if ("undefinedPaths" in v) return JSON.stringify(v);
       return v.kind === "return" && "value" in v ? JSON.stringify(v.value) : String(v.kind);
     };
     const sample =
@@ -83,6 +84,7 @@ export function summary(r: Receipt, top: number, notes?: Notes) {
           f.engine +
           " / " +
           clean(f.rule) +
+          (f.basis ? " (" + f.basis + ")" : "") +
           " · " +
           clean(where(f.subject)),
         "    " + clean(f.title),
@@ -132,7 +134,7 @@ export function html(r: Receipt, notes?: Notes, checks?: ReturnType<typeof verif
         ? `<aside><b>LLM ${notes!.mode} · ${escape(notes!.model)} · ${note.assessment}</b><p>${escape(note.explanation)}</p><p>Next check — ${escape(note.nextCheck)}</p></aside>`
         : "";
       return `<article id="f-${f.id}" class="${f.engine} ${primary(f) ? "primary" : "exploratory"}${note ? " annotated" : ""}">
-    <header><b>${i + 1} &nbsp; ${f.engine}</b><span>${f.evidence === "pattern" ? "Source pattern" : "Repeated example"} &nbsp; · &nbsp; ${escape(f.rule)}</span><a href="#f-${f.id}">${f.id.slice(0, 12)}</a></header>
+    <header><b>${i + 1} &nbsp; ${f.engine}</b><span>${f.evidence === "pattern" ? "Source pattern" : "Repeated example"} &nbsp; · &nbsp; ${escape(f.rule)}${f.basis ? " · " + escape(f.basis) : ""} · ${f.priority}</span><a href="#f-${f.id}">${f.id.slice(0, 12)}</a></header>
     <h3>${escape(f.title)}</h3>
     <code>${escape(where(f.subject))}</code>${f.engine === "differential" && f.related[0] ? "<code>" + escape(where(f.related[0])) + "</code>" : ""}${headline(f) ? "<pre>" + escape(headline(f)) + "</pre>" : ""}
     <p>${escape(f.assumption)}</p>

@@ -212,7 +212,13 @@ export function plans(targets: Target[], r: Recorder): Plan[] {
         for (let i = 0; i < Math.min(rows.length, 12); i++) {
           const a = rows[i]!,
             b = rows[(i + 1) % rows.length]!;
-          scenarios.push({ mode: "shared", calls: [a, b, a] }, ...singles([a, b]));
+          // Hold the call index fixed while removing the intervening input.
+          // A counter can differ from a fresh invocation even without interference.
+          scenarios.push(
+            { mode: "shared", calls: [a, b, a] },
+            { mode: "shared", calls: [a, a, a] },
+            { mode: "shared", calls: [b, b] },
+          );
         }
         include(t, "history", scenarios);
         if (t.slice.async) {

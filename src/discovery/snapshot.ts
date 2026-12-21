@@ -8,6 +8,37 @@ import type { Receipt } from "./model.js";
 
 const ignore =
   /(?:^|\/)(?:node_modules|dist|coverage|vendor|build|\.next|\.git|\.env[^/]*|\.unslop[^/]*)(?:\/|$)|(?:\.d\.[cm]?ts|\.min\.js|\.generated\.[cm]?[jt]sx?)$/i;
+const helper =
+  /(?:^|[./_-])(?:tests?|specs?)[._-]?(?:helpers?|support|utils?|fixtures?|mocks?|doubles?|harness(?:es)?)(?:[./_-]|$)/i;
+
+// Restrict traversal to conventional helper names. A public entry point can
+// legitimately have only test callers. Even a helper stays in the scan if
+// there is no test path to it, or a non-test consumer also reaches it.
+function testHelpers(tree: Tree, tests: Tree) {
+  const candidates = new Set(Object.keys(tree).filter((p) => helper.test(p)));
+  const links = new Map<string, string[]>();
+  for (const sources of [tree, tests]) {
+    for (const [path, text] of Object.entries(sources)) {
+      const targets: string[] = [];
+      for (const { fileName } of ts.preProcessFile(text, true, true).importedFiles) {
+        const target = fileName.startsWith("@/")
+          ? resolveFrom(tree, "index.ts", "./src/" + fileName.slice(2))
+          : resolveFrom(tree, path, fileName);
+        if (target && candidates.has(target)) targets.push(target);
+      }
+      if (targets.length) links.set(path, targets);
+    }
+  }
+  function reachable(roots: string[]) {
+    const seen = new Set(roots);
+    for (const p of seen) for (const next of links.get(p) ?? []) seen.add(next);
+    return seen;
+  }
+  const testing = reachable(Object.keys(tests));
+  const production = reachable(Object.keys(tree).filter((p) => !testing.has(p)));
+  return [...candidates].filter((p) => testing.has(p) && !production.has(p));
+}
+
 export function snapshot(dir: string, ref: string, scope: string[], examples = false) {
   const repo = git(resolve(dir), [
     "--no-lazy-fetch",
@@ -27,30 +58,36 @@ export function snapshot(dir: string, ref: string, scope: string[], examples = f
   const omitted: string[] = [];
   let ignored = 0,
     bytes = 0;
-  const selected: string[] = [];
+  const sources: string[] = [],
+    suites: string[] = [];
   for (const [p, e] of entries) {
-    if (!include(p) || !isSource(p) || (testAsset(p) && !(examples && testFile(p))) || ignore.test(p)) {
+    if (!include(p) || !isSource(p) || (testAsset(p) && !testFile(p)) || ignore.test(p)) {
       ignored++;
       continue;
     }
+    const suite = testAsset(p);
+    if (suite && !examples) ignored++;
     if (
       !filePath.safeParse(p).success ||
       !e.regular ||
       e.size > 2_000_000 ||
       Object.hasOwn(Object.prototype, p)
     ) {
-      (testAsset(p) ? exampleOmissions : omitted).push(p);
+      (suite ? exampleOmissions : omitted).push(p);
       continue;
     }
-    if (testAsset(p)) exampleBytes += e.size;
+    if (suite) exampleBytes += e.size;
     else bytes += e.size;
-    selected.push(p);
+    (suite ? suites : sources).push(p);
   }
-  requireThat(selected.length > 0, "no-production-source");
-  requireThat(
-    selected.length <= 15000 && bytes + exampleBytes <= 128 * 1024 * 1024,
-    "narrow-discovery-scope",
-  );
+  requireThat(sources.length > 0, "no-production-source");
+  const classify = sources.some((p) => helper.test(p));
+  const fits = (count: number, size: number) => count <= 15000 && size <= 128 * 1024 * 1024;
+  const combined = fits(sources.length + suites.length, bytes + exampleBytes);
+  requireThat(examples ? combined : fits(sources.length, bytes), "narrow-discovery-scope");
+  // Without examples, test imports can still establish helper ownership.
+  // Never expand the size limit or drop an uncertain helper to do so.
+  const selected = examples || (classify && combined) ? sources.concat(suites) : sources;
   for (let i = 0; i < selected.length; i += 100) {
     const part = selected.slice(i, i + 100);
     const blobs = readBlobs(
@@ -65,15 +102,30 @@ export function snapshot(dir: string, ref: string, scope: string[], examples = f
       else (isExample ? tests : tree)[path] = value;
     }
   }
+  const hash = (paths: string[]) => digest(paths.map((p) => [p, entries.get(p)!.id]));
+  const excluded = classify && combined && suites.length ? testHelpers(tree, tests) : [];
+  for (const path of excluded) {
+    delete tree[path];
+    bytes -= entries.get(path)!.size;
+    ignored++;
+  }
   const info: Receipt["scope"] = {
     files: Object.keys(tree).length,
     bytes,
     ignored,
     omitted,
     parseErrors: [],
-    sourceHash: digest(Object.keys(tree).map((p) => [p, entries.get(p)!.id])),
+    sourceHash: hash(Object.keys(tree)),
   };
   requireThat(info.files, "no-readable-source");
+  if (classify)
+    info.classification = {
+      testFiles: Object.keys(tests).length,
+      testBytes: combined ? exampleBytes : 0,
+      sourceHash: hash(selected),
+      excluded,
+      ...(!combined ? { skipped: "scope-limit" as const } : {}),
+    };
   if (examples)
     info.examples = {
       files: Object.keys(tests).length,
@@ -81,9 +133,9 @@ export function snapshot(dir: string, ref: string, scope: string[], examples = f
       omitted: exampleOmissions,
       inputs: 0,
       assertions: 0,
-      sourceHash: digest(Object.keys(tests).map((p) => [p, entries.get(p)!.id])),
+      sourceHash: hash(Object.keys(tests)),
     };
-  return { tree, tests, info, head: version };
+  return { tree, tests: examples ? tests : (Object.create(null) as Tree), info, head: version };
 }
 
 // Only checked-in source and the tool's TypeScript standard library. Do not

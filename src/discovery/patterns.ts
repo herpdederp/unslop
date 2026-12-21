@@ -118,7 +118,7 @@ function mapping(n: ts.ObjectLiteralExpression, checker: ts.TypeChecker, r: Reco
       r.emit({
         engine: "invariant",
         rule: "duplicate-field-source",
-        priority: 83,
+        priority: 70,
         evidence: "pattern",
         title: p.key + " reads " + p.value + " even though the source has both fields",
         subject: location(p.item, callerName(enclosing(p.item))),
@@ -263,6 +263,7 @@ export function patterns(p: Program, functions: Named[], r: Recorder) {
               r.emit({
                 engine: "flow",
                 rule: "missing-route-context",
+                basis: "corroborated",
                 priority: same ? 94 : 90,
                 evidence: "pattern",
                 subject: first,

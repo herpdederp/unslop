@@ -21,13 +21,21 @@ The first command analyzes source and plans dynamic checks. The second also exec
 - `--cases 40` sets the input budget per target or pair, from 4 to 256. A comparison can involve more than one call. `--seed 42` controls later combinations after the fixed boundary cases.
 - `--max-functions 5000` limits the generated example targets, from 1 to 10,000. Discovery counts candidates and exclusions before the limit.
 - `--timeout-ms 500` limits each batch of scenarios for a single implementation in a realm, from 50 to 5,000 ms. A second run starts in another realm. A timeout or inconsistent result leaves the job incomplete.
-- `--no-examples` skips the optional reading of test inputs. With examples enabled, an imported named function can contribute literal arguments from a test. It also reads simple local constants and object spreads. A direct literal expectation can strengthen a comparison if its own implementation reproduces the expected value. Tests with recognizable mocks lose that extra weight. Discovery never runs the test files.
+- `--no-examples` skips mining test inputs. Test imports can still help classify files. With examples enabled, an imported named function can contribute literal arguments, simple local constants and object spreads. Discovery never runs the test files. It keeps usable arguments even when it cannot carry the expected value into an isolated call.
+- Only direct assertions in a self-contained prefix of a test can supply expectations. Module setup, suite hooks, recognized mocks, control flow and preceding setup calls can disqualify them. A call into a slice with mutable state ends the prefix for later assertions. This conservative check can miss independent assertions and cannot detect all setup outside the file.
 - `--top 5` limits terminal detail and the selection for LLM assist. `--json` prints the full machine report. `--html FILE` writes a self-contained report with engine filters, assumptions, input values and outcomes. Open it locally.
 - Exit 0 indicates successful reporting. Findings do not block a merge. Exit 2 indicates invalid inputs, an execution setup error or a replay mismatch. Inspect the coverage fields even on success.
 
 ## How to read a lead
 
 The terminal gives an ID prefix, the rule, a path and a line. The report contains the complete ID, related locations, what happened, the assumption to verify and the evidence. `pattern` identifies static evidence. `repeated` identifies an example with identical observations in two fresh executions. A score of 80 or higher puts a lead in the prioritized view. Scores are heuristic ordering values. They have no interpretation as probabilities, severity or confirmed impact. The All view retains exploratory disagreements, including invalid inputs, private helpers, intentionally different formatting and domain-specific preconditions.
+
+New reports also record the `basis` for the ranking. Older reports retain their original scores and IDs.
+
+- `contract` compares an observation with a declared type or a direct test expectation. Generated inputs can still violate application preconditions.
+- `corroborated` adds evidence such as a reproduced reference result, an independent consumer of a missing route key, or a controlled comparison of call sequences. Only this group and contract contradictions can reach 80. Both can also score lower.
+- `conflicting-contracts` marks disagreements between expectations, including a test that explicitly endorses behavior outside the declared type. Check which contract should change.
+- `exploratory` covers hypotheses such as normalization in one pass, matching field names and optional arguments being forwarded. Repeating an observation alone cannot promote it.
 
 | Engine | What it does | Check before acting |
 | --- | --- | --- |
@@ -39,6 +47,10 @@ The terminal gives an ID prefix, the rule, a path and a line. The report contain
 | `state` | Feeds results back into transitions, tries duplicate and reordered events, compares shared calls with fresh calls, retries after failures, and compares overlapping local async calls with both serial orders. | Establish which sequences are legal and whether state should persist. This tests bounded in-memory operations. It cannot simulate a real database transaction or distributed scheduler. |
 
 An engine can run with zero applicable checks. Subjects are patterns, functions, relations or pairs depending on the engine. Checks count evaluated relations or steps. One scenario can be used by more than one check. Skips can be unsupported comparisons, skipped groups or unfinished work. Neither the totals nor an empty prioritized list measure bug recall.
+
+For history checks, discovery compares `A, B, A` with `A, A, A` and `B, B` at the same call positions. It ignores changes explained by repeating a single input. Priority requires a stable control and either a reproduced test expectation for the fresh call or a changed retry after a failed call. Even then, confirm whether the API promises isolation.
+
+For inferred numeric relations and unanchored differential comparisons, values up to four representable floating-point steps apart can agree. This applies recursively to arrays and records. Integer pairs, zero boundaries, signs, comparator signs, literal expectations and state comparisons retain exact checks. A tiny but meaningful fractional difference can fall inside this allowance.
 
 ## Recheck complete modules
 
@@ -69,6 +81,10 @@ The adapter receives one JSON object on stdin with `kind`, `mode`, `model`, `rep
 ## Execution and coverage boundaries
 
 The analysis uses Git blobs, a TypeScript compiler host with the standard library, relative imports and a conventional `@/` alias for `src/`. It skips dependency directories, test assets as production inputs, declarations, some generated files, symlinks, binary blobs and files larger than 2 MB. It limits a snapshot to 15,000 files and 128 MiB. It does not load a target configuration or install packages.
+
+Discovery excludes conventionally named helper modules only when a test reaches them through literal imports and no other in-scope production module reaches them. Unreferenced candidates stay in the scan. Computed imports, unknown aliases and out-of-scope consumers can change the answer. When applicable, `scope.classification` records the inputs and excluded paths. If test imports would exceed the limits with examples disabled, classification is skipped and helpers stay in scope.
+
+The runner records object properties whose value is `undefined` as separate `undefinedPaths` alongside JSON values. Type checks reconstruct those own properties, distinguishing a missing key from a present one. Literal JSON checks and generated pair tests skip comparisons that would lose this distinction. Sparse arrays, undefined array elements and accessors are unsupported.
 
 The local runner extracts supported functions and their referenced top-level declarations. It skips unknown domains, unresolved imports, many clocks, JSX, generators and dependencies that appear to require separate top-level setup. It runs bounded examples in a separate Node process with permissions restricted and a cleared environment. Extraction can differ from application initialization. Generated inputs are synthetic or literal examples. Unsupported values, failed jobs, unstable output and parse errors limit coverage. The report records these gaps separately.
 

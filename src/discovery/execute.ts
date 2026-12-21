@@ -4,8 +4,31 @@ import { canonical } from "../core.js";
 import type { Data } from "./model.js";
 
 export type Scenario = { mode: "single" | "shared" | "compose" | "reduce" | "concurrent"; calls: Data[][] };
+// The JSON value omits undefined object fields. Keep their exact keys separately,
+// so no user value can collide with an in-band sentinel.
+function fieldParent(value: unknown, path: string[]) {
+  let parent = value;
+  for (const key of path.slice(0, -1)) {
+    if (!parent || typeof parent !== "object" || !Object.hasOwn(parent, key)) return;
+    parent = (parent as Record<string, unknown>)[key];
+  }
+  if (!parent || typeof parent !== "object" || Array.isArray(parent) || Object.hasOwn(parent, path.at(-1)!))
+    return;
+  return parent;
+}
 const observation = z.discriminatedUnion("kind", [
-  z.strictObject({ kind: z.literal("return"), value: z.json() }),
+  z
+    .strictObject({
+      kind: z.literal("return"),
+      value: z.json(),
+      undefinedPaths: z.array(z.array(z.string()).min(1).max(8)).min(1).max(300).optional(),
+    })
+    .refine(
+      ({ value, undefinedPaths: paths }) =>
+        !paths ||
+        (new Set(paths.map((path) => JSON.stringify(path))).size === paths.length &&
+          paths.every((path) => fieldParent(value, path))),
+    ),
   z.strictObject({ kind: z.literal("undefined") }),
   z.strictObject({ kind: z.literal("throw"), name: z.string(), message: z.string() }),
   z.strictObject({ kind: z.literal("nonfinite"), number: z.string(), path: z.string() }),
@@ -16,46 +39,78 @@ export type Results = Observation[][];
 export type Job = { source: string; scenarios: Scenario[] };
 export type Execution = { failure: string } | { results: Results };
 
+// Shape checks need own-property presence. Leave the JSON-safe witness untouched.
+export function returnedValue(o: Observation): unknown {
+  if (o.kind !== "return") return undefined;
+  if (!o.undefinedPaths) return o.value;
+  const value = structuredClone(o.value);
+  for (const path of o.undefinedPaths) {
+    Object.defineProperty(fieldParent(value, path)!, path.at(-1)!, { value: undefined, enumerable: true });
+  }
+  return value;
+}
+
 // This function is serialized into a disposable realm. No values, prototypes,
 // functions or exception objects from the target cross the boundary.
 async function harness(create: () => (...args: unknown[]) => unknown, requests: Scenario[]) {
   function observe(v: unknown): Observation {
     if (v === undefined) return { kind: "undefined" };
+    const undefinedPaths: string[][] = [];
     let issue: Observation | undefined,
       remaining = 300;
-    function inspect(item: unknown, path: string, depth: number): void {
+    function inspect(item: unknown, path: string[], field: boolean): void {
       if (issue) return;
-      if (--remaining < 0 || depth > 8) {
+      if (--remaining < 0 || path.length > 8) {
         issue = { kind: "unsupported" };
         return;
       }
-      if (typeof item === "number" && !Number.isFinite(item))
-        issue = { kind: "nonfinite", number: String(item), path };
+      if (item === undefined && field) undefinedPaths.push(path);
+      else if (typeof item === "number" && !Number.isFinite(item))
+        issue = {
+          kind: "nonfinite",
+          number: String(item),
+          path: "$" + path.map((k) => "." + k.slice(0, 80)).join(""),
+        };
       else if (item && typeof item === "object") {
+        const proto = Object.getPrototypeOf(item);
         if (
-          !Array.isArray(item) &&
-          Object.getPrototypeOf(item) !== Object.prototype &&
-          Object.getPrototypeOf(item) !== null
+          Array.isArray(item) ? proto !== Array.prototype : proto !== Object.prototype && proto !== null
         ) {
           issue = { kind: "unsupported" };
           return;
         }
-        if (Array.isArray(item) && (item.length > 200 || Object.keys(item).length !== item.length)) {
+        const keys = Object.getOwnPropertyNames(item);
+        if (Array.isArray(item)) {
+          // A dense, plain array has its indices followed only by "length".
+          if (item.length > 200 || keys.at(-1) !== "length" || keys.length !== item.length + 1) {
+            issue = { kind: "unsupported" };
+            return;
+          }
+          keys.pop();
+        }
+        if (keys.length > remaining || Object.getOwnPropertySymbols(item).length) {
           issue = { kind: "unsupported" };
           return;
         }
-        for (const [key, child] of Object.entries(item)) {
-          if (child === undefined && !Array.isArray(item)) continue;
-          inspect(child, path + "." + key.slice(0, 80), depth + 1);
+        // Traverse in key order so equivalent records produce the same paths.
+        for (const key of keys.sort()) {
+          const descriptor = Object.getOwnPropertyDescriptor(item, key);
+          if (key === "__proto__" || !descriptor?.enumerable || !("value" in descriptor)) {
+            issue = { kind: "unsupported" };
+            return;
+          }
+          inspect(descriptor.value, [...path, key], !Array.isArray(item));
           if (issue) break;
         }
       } else if (item !== null && !["boolean", "string", "number"].includes(typeof item))
         issue = { kind: "unsupported" };
     }
-    inspect(v, "$", 0);
+    inspect(v, [], false);
     if (issue) return issue;
     const json = JSON.stringify(v);
-    if (!json || json.length > 4096) return { kind: "unsupported" };
+    if (!json || json.length + (undefinedPaths.length ? JSON.stringify(undefinedPaths).length : 0) > 4096)
+      return { kind: "unsupported" };
+    if (undefinedPaths.length) return { kind: "return", value: JSON.parse(json), undefinedPaths };
     return { kind: "return", value: JSON.parse(json) };
   }
   function error(e: unknown): Observation {
