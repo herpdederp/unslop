@@ -100,6 +100,7 @@ export function auditCache(repo: string, directory: string) {
     save(path, key, result);
     return result;
   }
+  const stats = { hits: 0, misses: 0, rechecks: 0 };
   function open(commit: string, namespace: string, inputs: unknown) {
     const key = digest([namespace, commit, inputs]);
     const path = join(root, "unslop-" + commit + "-" + key + ".json");
@@ -110,7 +111,11 @@ export function auditCache(repo: string, directory: string) {
     return {
       check(lookup: TestLookup, compute: (lookup: TestLookup) => Checks) {
         const hit = reusable(checks, lookup);
-        if (hit) return { checks: hit, cached: true };
+        if (hit) {
+          stats.hits++;
+          return { checks: hit, cached: true };
+        }
+        stats.misses++;
         const value = capture(lookup, compute, ({ value, imported }) => {
           checks = { value: { counts: value.counts, findings: value.findings }, imported };
           dirty = true;
@@ -126,13 +131,15 @@ export function auditCache(repo: string, directory: string) {
         compute: (lookup: TestLookup) => Signal[],
       ) {
         const id = digest([path, before, after, parent]);
-        return (
-          reusable(revisits[id], lookup) ??
-          capture(lookup, compute, (entry) => {
-            revisits[id] = entry;
-            dirty = true;
-          })
-        );
+        const hit = reusable(revisits[id], lookup);
+        if (hit) {
+          stats.rechecks++;
+          return hit;
+        }
+        return capture(lookup, compute, (entry) => {
+          revisits[id] = entry;
+          dirty = true;
+        });
       },
       save() {
         if (!dirty || !checks) return;
@@ -140,7 +147,7 @@ export function auditCache(repo: string, directory: string) {
       },
     };
   }
-  return Object.assign(open, { derived });
+  return Object.assign(open, { derived, stats });
 }
 
 export type AuditCache = ReturnType<typeof auditCache>;

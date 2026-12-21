@@ -47,12 +47,15 @@ JSON goes to stdout and guidance goes to stderr. Exit 1 means at least one block
 
 ## Audit committed changes
 
+For the public trials, see [validation and remaining evidence](docs/validation-followup.md) and the [retrospective comparison against change size](docs/retrospective-size.md).
+
 Use the [history audit](docs/audit.md) to see which commits introduced evidence findings and which signals were still present at the end of a period. Run this from the built Unslop checkout.
 
 ~~~sh
 npm run --silent audit -- --repo /path/to/project --since 2d
 npm run --silent audit -- --repo /path/to/project --review --top 10 --html > week.html
 npm run --silent audit -- --repo /path/to/project --since 8w --flow --summary > weekly.json
+npm run --silent audit -- --repo /path/to/project --review --progress --cache-dir /private/audit-cache --summary > week.json
 npm run --silent audit -- --repo /path/to/project --from 2026-12-11 --to 2026-12-12 --html > audit.html
 ~~~
 
@@ -63,6 +66,8 @@ Use [weekly flow](docs/flow.md) to see how much code survives, which debt signal
 For [project feedback](docs/feedback.md), run `npm run pack:feedback` to produce `reports/feedback-kit.zip`. Recipients can compare two checker builds offline, review a sample privately and return aggregate counts without sending their source or commit details.
 
 Both local commands support [Solid, Rstest and Biome](docs/evidence.md#solid-rstest-and-biome). The [roadmap](docs/roadmap.md) links to regression cases and [reproducible upstream audits](docs/p0-validation.md).
+
+For large histories, [reuse analysis and request an aggregate report](docs/audit.md#repeat-a-large-audit). Check [measurement definitions and landing sets](docs/measurement.md) before comparing rates. The [outcome report](docs/outcomes.md#compare-signals-with-change-size) separates CI failures from production incidents and scores predictions on later landings.
 
 Use [weekly review](docs/weekly-review.md) to rank distinct commits, inspect possible migrations separately and compare periods. Pass `--after` with the previous head and `--head` with the current one for a repeatable range. The [evaluation guide](docs/evaluation.md) covers blind review and equal-time comparisons. The [P1 validation notes](docs/p1-validation.md) record the pinned replays and limits.
 

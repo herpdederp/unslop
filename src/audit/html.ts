@@ -158,7 +158,7 @@ const date=v=>v.slice(0,10)+' '+v.slice(11,19);
 const link=(root,label,path)=>{
  if(!report.github)return add(root,'span',label);
  const a=add(root,'a',label);
- a.href='https://'+(report.hostname||'github.com')+'/'+report.github+'/'+path;
+ a.href='https://'+(report.hostname||report.outcomes?.github?.hostname||'github.com')+'/'+report.github+'/'+path;
  a.target='_blank';a.rel='noopener noreferrer';return a;
 };
 if(report.github)document.title=report.github+' · Unslop evidence audit';

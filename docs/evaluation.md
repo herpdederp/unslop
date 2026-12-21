@@ -2,6 +2,8 @@
 
 Use two independent reviewers to evaluate a saved [weekly audit](weekly-review.md). The evaluator produces a blank worksheet and scores completed copies locally. It never contacts a repository or infers a human judgment from a finding, a later edit or a commit message. The [standalone archive](cli-install.md) accepts `node cli.mjs evaluate` wherever the examples use `node dist/src/evaluation-cli.js`.
 
+For the three registered public samples, follow the [reserved history procedure](validation-followup.md#prepare-a-reserved-sample). It selects the next 40 first-parent landings and produces separate reviewer and coordinator files.
+
 ## 1. Freeze the study before opening the holdout
 
 Build Unslop and choose a later, previously unseen range of first-parent history. Keep all study files outside the audited checkout. Generate a proposal once.
@@ -27,7 +29,7 @@ These defaults are proposals for a trial. Small samples can leave even a promisi
 
 Use a full SHA for each boundary, with the previous checkpoint excluded and the current head included. Supply the frozen `--profile` to the audit when applicable.
 
-Run `--review` without `--net-loss-only`, `--exclude-commit` or `--exclude-path` so the ranked list can include weakened checks even when a commit adds tests. Sampling and scoring reject filtered reports with `use-unfiltered-review`.
+Run `--review` without path, commit, merge or net-loss filters and without `--review-declarations`. This keeps every landing eligible for evaluation, including those where the scanner found nothing. Sampling and scoring reject filtered reports with `use-unfiltered-review`.
 
 ~~~sh
 node dist/src/audit-cli.js --repo /work/project --after "$BASE" --head "$HEAD" --review --top 10 --json > weekly.json
@@ -80,3 +82,24 @@ The sampled flagged and unflagged groups can have very different sampling fracti
 For each rule, the two random draws use simultaneous 95% Hoeffding bounds on the positive counts. For a draw of size `n` from `N` remaining commits, the count margin is `N × sqrt(log(4 / 0.05) / (2n))`, clipped to the range still possible after the observed labels. A census is exact. Rate intervals use the most conservative numerator and complementary count consistent with those bounds. This treats a preselected random seed as producing a uniform sample without replacement. It covers sampling uncertainty within a rule and window. It leaves reviewer error, selection of repositories, repeated tuning and comparisons across many rules outside the interval.
 
 A metric meets its target when the full interval clears the threshold and misses when the full interval falls on the wrong side. A crossing interval, a small observed denominator, unresolved judgments or an undefined ratio leave the target insufficiently supported. The timing comparison describes only these lists. Repeat with fresh holdouts before extrapolating. Measure associations with later incidents separately using [independent outcomes](outcomes.md).
+
+## Measure preserved splits and real losses
+
+Use a fresh first-parent range that was held out of detector development. Freeze the exclusive base and inclusive head before looking at examples. Supply that full base SHA in both `audit --after` and the optional `lossHoldout.after` in the targets file. Include both `test-deletion` and `assertion-removed` in `rules`. Merge this example into your targets object.
+
+~~~json
+{
+  "lossHoldout": {"after":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","sampleSize":100}
+}
+~~~
+
+Use the same sample and score commands above with an unfiltered full JSON review. The sampler draws up to the requested number of complete landings uniformly from the held-out range using the frozen seed. Reviewers see the union with the existing samples in blind order. Only the uniform draw contributes to the split comparison. Its membership is independent of detector output, net counts and rank.
+
+Both reviewers should fill in `loss` for each row, in addition to their normal judgments.
+
+- `preserved-split` means the split retained the relevant tests and assertions, including effective setup.
+- `genuine-loss` requires a weakening with a deleted test or lost assertion in the reviewer’s rule list. Include losses masked by unrelated growth.
+- `other` means neither class applies.
+- `unresolved` or a blank means that the reviewer could not determine the answer.
+
+The score reports false alarms among agreed preserved splits and recall among agreed genuine losses. It lists pending cases, misses and false alarms. A missing label, disagreement or unresolved case in the uniform draw withholds both rates. Each rate also needs its own minimum denominator. The `balanced` counts describe sampled landings with nonnegative net tests and assertions. They identify changes worth checking and never provide a false-positive estimate. These class-specific results describe the held-out sample only.

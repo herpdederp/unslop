@@ -83,10 +83,11 @@ const help = `Anti-slop line v0.4.9
   diff --policy FILE --spec FILE --repo DIR --base SHA --head SHA
   evidence --repo DIR --base REV [--file PATH ...] [--profile FILE] [--protect GLOB ...] [--unprotect GLOB ...]  see evidence --help
   audit [--repo DIR] [--since 2d | --from DATE] [--to DATE] [--head REV] [--protect GLOB ...] [--unprotect GLOB ...] [--json | --html]
+        [--flow] [--progress | --no-progress] [--summary] [--cache DIR | --cache-dir DIR] [--hostname HOST]
         [--profile FILE] [--after SHA] [--review [--top 10] [--net-loss-only] [--previous-after SHA]]
         [--factories] [--known-agents] [--factory-map FILE] [--compare-from DATE] [--github-prs FILE] [--ci-records FILE]
-        [--attribution-only] [--outcomes FILE] [--git-outcomes] [--github-outcomes FILE] [--follow-up-days 30]  see audit --help
-  evaluate targets | sample | score     evaluate a saved review with independent labels, see evaluate --help
+        [--attribution-only] [--outcomes FILE] [--git-outcomes [--same-test-fixes]] [--github-outcomes FILE] [--follow-up-days 30]  see audit --help
+  evaluate targets | sample | score | trends     compare a saved review with labels or external measurements
   edit [--policy FILE --base SHA] [--repo DIR] [--file PATH]  local feedback only
   select --policy FILE [--input FILE]    inspect latest product main in protected CI
   decoys --policy FILE --kind D1|D2|D3|D4   exercise a private shadow tree

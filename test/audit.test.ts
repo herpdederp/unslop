@@ -537,3 +537,61 @@ test("weekly review discloses shallow history for both periods and preserves exa
   assert.equal(pinned.shallowBoundary, undefined);
   assert.equal(pinned.commits.length, 3);
 });
+
+test("review cohort filters select non-merge landings and preserve full audit evidence", (t) => {
+  const repo = repository(t);
+  const run = (...args: string[]) => {
+    const r = spawnSync(
+      process.execPath,
+      [
+        "dist/src/audit-cli.js",
+        "--repo",
+        repo,
+        "--from",
+        isoTime(start),
+        "--to",
+        isoTime(start + 40),
+        "--review",
+        "--json",
+        ...args,
+      ],
+      { encoding: "utf8", windowsHide: true },
+    );
+    assert.equal(r.status, 0, r.stderr);
+    return JSON.parse(r.stdout) as ReturnType<typeof audit> & { review: ReturnType<typeof weeklyReview> };
+  };
+  function isoTime(n: number) {
+    return new Date(n * 1000).toISOString();
+  }
+  const full = run();
+  const merge = full.commits.find((c) => c.subject === "land side change")!;
+  assert.equal(merge.merge, true);
+  const filtered = run(
+    "--exclude-merges",
+    "--include-path",
+    "**/*.ts",
+    "--include-path",
+    "lib.js",
+    "--exclude-commit",
+    full.commits[1]!.commit,
+  );
+  assert.deepEqual(filtered.commits, full.commits);
+  assert.deepEqual(filtered.summary, full.summary);
+  assert.deepEqual(
+    filtered.review.cohorts.current,
+    full.commits
+      .filter((c) => !c.merge && c.paths && c.commit !== full.commits[1]!.commit)
+      .map((c) => c.commit),
+  );
+  assert.equal(filtered.review.cohorts.previous?.length, 1);
+  assert.equal(filtered.review.current.commits, 3);
+  assert.deepEqual(filtered.review.current.suppressions, {});
+  assert.equal(full.review.current.suppressions.oxlint, 1);
+  assert.equal(filtered.review.current.units.tests, "net-static-declarations");
+  assert.equal(filtered.review.current.units.suppressions, "introduced-directives");
+  assert.ok(!filtered.review.eligible.includes(merge.commit));
+  const subset = run("--include-path", "lib.js", "--exclude-path", "**/*.ts");
+  assert.deepEqual(subset.review.cohorts.current, [merge.commit]);
+  assert.equal(subset.review.current.tests, 0);
+  assert.equal(subset.review.current.suppressions.oxlint, 1);
+});

@@ -9,7 +9,7 @@ const help = [
   "unslop experiment [action] Run and score a blinded three-arm review trial",
   "unslop audit [options]     Inspect committed Git history",
   "unslop evidence [options]  Check working-tree changes",
-  "unslop evaluate [options]  Sample a saved review and score independent labels",
+  "unslop evaluate [options]  Score independent labels or compare measurement periods",
   "Run any command with --help for its options.",
 ].join("\n");
 if (command === "discover") {

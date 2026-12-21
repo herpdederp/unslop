@@ -19,13 +19,41 @@ node dist/src/audit-cli.js --repo /work/project --review --since 7d --exclude-co
 
 ## Exclude a bulk import
 
+For a path-specific [measurement comparison](measurement.md), use `--include-path 'apps/shop/**'` and optionally `--exclude-merges`. Multiple include patterns form a union. Exclusions take priority. The last option removes merge commits from the review without adding side-branch commits. Match the resulting SHA sets against the external series. The full JSON lists them in `review.cohorts.previous` and `review.cohorts.current`. This scope applies to the weekly review only.
+
 Repeat `--exclude-commit` with full 40-character first-parent landing SHAs or `--exclude-path` with quoted repository-relative [globs](evidence.md#unattended-pipelines). Each exclusion applies to both review periods, including the eligible list, contextual entries, rankings and trends. Mixed commits retain their other paths. A commit with all its paths excluded drops out. Period boundaries stay fixed.
 
 The full audit still tracks all status transitions, including restorations in an excluded commit. Its findings, endpoint counts, factory reports and `--fail-on-open` result stay unchanged. For a filtered review, net changes sum the retained per-landing deltas so an excluded import cannot reappear in the endpoint comparison. Excluding one side of a move may affect those deltas. Check `review.exclusions`, `excludedCommits` and `excludedPaths` in the review JSON. Use an unfiltered report for evaluation.
 
+## Record an intentional deletion
+
+When a reviewer confirms that a lost check was intentional, remove that specific finding from weekly priorities. Start with the full JSON report. Copy the landing's `commits[].commit` and the finding's `id` from `commits[].findings`. Store decisions in a trusted JSON file outside the audited checkout and its Git metadata. For example, replace these synthetic IDs with the reported values.
+
+~~~json
+[
+  {
+    "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "edit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "reviewer": "qa-1",
+    "reason": "The retired endpoint is gone. The replacement has its own contract tests."
+  }
+]
+~~~
+
+~~~sh
+unslop audit --repo /work/project --review --since 7d \
+  --review-declarations /private/decisions.json --html > reviewed.html
+~~~
+
+Use one decision per commit and finding ID. A deleted test and each lost assertion have separate IDs, even when the report groups them together. Duplicate pairs, malformed IDs, blank reasons and invalid reviewer identifiers fail the command. Keep the file under reviewer control. The CLI records the supplied identity without authenticating it.
+
+Only outstanding blocking `test-deletion` and `assertion-removed` findings in the selected current period qualify. Resolved, filtered, stale or unsupported entries count as unmatched. The same edit in a later commit requires a new decision. Undeclared blockers in the same test or commit remain eligible. Ranking and contextual review use the remaining evidence before applying `--top`. Declared losses cannot boost the concentration score or break ties. `--net-loss-only` still uses the measured net test count.
+
+Full JSON records matching decisions in `review.declarations.applied`. The HTML report and `--all` show the reviewer and reason. Share those reports accordingly. Summary JSON keeps counts and a digest of the decision list. Both period totals, raw evidence, outcomes and `--fail-on-open` stay unchanged. Use an unfiltered run without declarations for [evaluation](evaluation.md). [Working-tree declarations](evidence.md#explain-an-intentional-change) have a separate format and effect.
+
 ## Read the shortlist
 
-Each commit with at least one outstanding blocker enters the eligible pool once. Resolved signals, unknown statuses and informational events remain in the full audit. The same ranking appears in text, JSON and HTML. Use `--top` from 1 to 100, default 10. This also caps the contextual list in text. JSON and HTML keep every contextual entry. Use `--all` for the full text report. With `--github OWNER/REPO`, review links use the introducing parent for deletions. The HTML report works offline. Following an external link contacts GitHub.
+Each commit with at least one undeclared outstanding blocker enters the eligible pool once. Resolved signals, unknown statuses and informational events remain in the full audit. The same ranking appears in text, JSON and HTML. Use `--top` from 1 to 100, default 10. This also caps the contextual list in text. JSON and HTML keep every contextual entry. Use `--all` for the full text report. With `--github OWNER/REPO`, review links use the introducing parent for deletions. The HTML report works offline. Following an external link contacts GitHub.
 
 By default, the shortlist includes direct evidence even when the test count holds steady or grows. Add `--net-loss-only` to rank only complete commits whose total test count fell across all changed files. The filter runs before `--top` and can omit weakened assertions or newly skipped tests. Text and HTML show a warning. JSON sets `review.netLossOnly` and includes `review.filterNotice`. The eligible pool, contextual review, period comparison, endpoint counts, findings and exit status stay unchanged. Use the unfiltered report for [evaluation](evaluation.md).
 
