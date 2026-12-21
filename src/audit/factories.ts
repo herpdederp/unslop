@@ -52,6 +52,7 @@ export function ruleset(protect: string[], unprotect: string[] = [], reporters: 
     "../analysis/failure-handling",
     "../analysis/reachability",
     "../analysis/hook-setup",
+    "../analysis/setup-factory",
     "../analysis/json-config",
     "../analysis/ratchet",
     "../analysis/renames",
@@ -86,6 +87,9 @@ export function ruleset(protect: string[], unprotect: string[] = [], reporters: 
     "./outcomes",
     "./prediction",
     "./size",
+    "./flow",
+    "./flow-source",
+    "./survival",
     "./weakening",
   ];
   return digest({

@@ -59,11 +59,13 @@ The package binary `unslop audit` and `npm run --silent line -- audit` take the 
 | `--compare-from DATE` | Start the recent period here instead of at the midpoint. Enables `--factories`. The drift scan still uses the whole audit window. |
 | `--all` | Full text including informational and resolved findings. The default shows totals and up to ten recent outstanding blockers. |
 | `--json` | One JSON object with the resolved head, UTC bounds, summary, and commits in first-parent order, oldest first. |
+| `--summary` | Compact JSON with totals, endpoint counts and any requested review trends, factory coverage, outcome baselines or weekly flow. Omits individual commits and findings. Head IDs, dates and factory names can remain. |
+| `--flow` | Add [weekly metrics by factory](flow.md), including net debt, line survival and test changes. Enables factory attribution. Reads the initial source tree and additional local history. |
 | `--html` | A self-contained report with the newest commits first. Open it in a browser, select a time interval, filter the results and expand a commit to inspect its findings. |
 | `--github OWNER/REPO` | Optional with HTML or review mode. Adds links to commits and original file lines on GitHub. The audit needs no network access. Opening a link contacts GitHub. |
 | `--fail-on-open` | Exit 1 if any blocking finding remains outstanding. Without this flag a completed audit exits 0. Invalid inputs or a failed read exit 2. |
 
-Choose one of `--all`, `--json` or `--html`. The audit does not apply working-tree declarations, change a repository, or control merges.
+Choose full text with `--all`, JSON with `--json` or `--summary`, or HTML with `--html`. The audit does not apply working-tree declarations, change a repository, or control merges. The attribution-only shortcut cannot produce a summary or flow report.
 
 ## Read the results
 

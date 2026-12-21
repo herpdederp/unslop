@@ -167,6 +167,13 @@ export function packFeedback(output = join(root, "reports/feedback-kit.zip")) {
     files.set("builds.json", json(builds));
     files.set("LICENSE", readFileSync(join(temp.path, "current/LICENSE")));
     dependencies(files, lock);
+    // Keep the definitions available offline. The rest of the repository's
+    // documentation is outside this kit, so render those links as labels.
+    const guide = readFileSync(join(root, "docs/flow.md"), "utf8")
+      .replaceAll("\r\n", "\n")
+      .replaceAll("](feedback.md)", "](README.md)")
+      .replace(/\[([^\]]+)\]\([a-z-]+\.md(?:#[a-z-]+)?\)/g, "$1");
+    files.set("flow.md", Buffer.from(guide));
     for (const path of [
       "scripts/feedback.mjs",
       "scripts/feedback-data.mjs",

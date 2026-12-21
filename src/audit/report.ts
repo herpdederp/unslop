@@ -13,6 +13,7 @@ import { trackOutcomes, type OutcomeOptions } from "./outcomes.js";
 import type { AuditCache } from "./cache.js";
 import { digest } from "../core.js";
 import { changeSizes } from "./size.js";
+import { flowCollector } from "./flow.js";
 import { testClaim, checkTestClaim, summarizeClaims, type ClaimResult } from "./pr-claims.js";
 
 export type AuditFinding = Pick<
@@ -209,7 +210,7 @@ function endpoints(
 }
 
 export type AuditProgress = (
-  stage: "history" | "size" | "evidence" | "summary" | "outcomes",
+  stage: "history" | "size" | "evidence" | "summary" | "outcomes" | "survival" | "flow" | "source",
   done: number,
   total: number,
   cached: number,
@@ -225,6 +226,8 @@ export function audit(
     unprotect?: string[];
     cache?: AuditCache;
     progress?: AuditProgress;
+    flow?: boolean;
+    flowDetails?: boolean;
   } = {},
 ) {
   options.progress?.("history", 0, 0, 0);
@@ -236,13 +239,27 @@ export function audit(
   const { tip, rows, shallowBoundary } = history(repo, head, window, factories?.attribution);
   const rules = ruleset(protect, unprotect, reporters);
   const namespace = digest([rules, profileDigest]);
-  if (factories?.outcomes) options.progress?.("size", 0, rows.length, 0);
-  const sizes = factories?.outcomes
-    ? changeSizes(
-        repo,
-        rows.map((row) => row.commit),
-      )
+  const flow = options.flow
+    ? flowCollector(repo, {
+        namespace,
+        protect,
+        unprotect,
+        reporters,
+        cache: options.cache,
+        scope: options.scope,
+        details: options.flowDetails,
+        progress: options.progress,
+      })
     : undefined;
+  if (factories?.outcomes || flow) options.progress?.("size", 0, rows.length, 0);
+  const sizes =
+    factories?.outcomes || flow
+      ? changeSizes(
+          repo,
+          rows.map((row) => row.commit),
+          flow?.perFile,
+        )
+      : undefined;
   let cached = 0;
   options.progress?.("evidence", 0, rows.length, 0);
   const last = new Map<string, string>();
@@ -416,6 +433,7 @@ export function audit(
     }
     for (const [path, bases] of transfers) pending.set(path, [...(pending.get(path) ?? []), ...bases]);
     cache?.save();
+    flow?.observe(row, changes, findings, checked.counts, entries);
     const work = factories && !row.skipped.length && changes.length ? workCategory(changes) : undefined;
     const cleanup = factories?.attribution.policyCleanups?.has(commit)
       ? "label"
@@ -437,6 +455,13 @@ export function audit(
   options.progress?.("summary", commits.length, rows.length, cached);
   const summary = summarize(commits);
   const boundaries = endpoints(repo, rows, commits, tests);
+  if (flow) options.progress?.("flow", commits.length, rows.length, cached);
+  const measured = flow?.finish(
+    tip,
+    rows,
+    commits,
+    factories?.split ?? window.from + Math.floor((window.to - window.from + 1) / 2),
+  );
   if (factories?.outcomes) options.progress?.("outcomes", commits.length, rows.length, cached);
   return {
     version: 1,
@@ -450,6 +475,7 @@ export function audit(
     ...(shallowBoundary && { shallowBoundary }),
     summary,
     endpoints: boundaries,
+    ...(measured && { flow: measured }),
     ...(results.length > 0 && { testClaims: summarizeClaims(results) }),
     ...(factories && {
       factories: compareFactories(

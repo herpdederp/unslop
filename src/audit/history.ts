@@ -42,7 +42,7 @@ export function auditWindow(
 }
 
 type FileDelta = { path: string; before?: string; after?: string; unsupported: boolean };
-type Revision = {
+export type Revision = {
   commit: string;
   parent: string | null;
   committedAt: string;
@@ -406,7 +406,7 @@ export function endpointFiles(repo: string, first: Revision, last: Revision) {
   return files;
 }
 
-const maxBlob = 16 * 1024 * 1024;
+export const maxBlob = 16 * 1024 * 1024;
 const maxBatch = 24 * 1024 * 1024;
 function invalidManifest(text?: string) {
   if (text === undefined) return false;
@@ -439,7 +439,12 @@ function sizes(repo: string, rows: Revision[], followed: Followed) {
       }
     }
   }
-  const all = [...wanted];
+  return blobSizes(repo, [...wanted], required);
+}
+
+// A missing optional object (for example an unchanged source on a partial
+// clone) has no measured size. Never fetch it to complete a flow report.
+export function blobSizes(repo: string, all: string[], required: ReadonlySet<string> = new Set()) {
   const result = new Map<string, number>();
   if (!all.length) return result;
   const info = git(repo, [...offline, "cat-file", "--batch-check"], Buffer.from(all.join("\n") + "\n"))

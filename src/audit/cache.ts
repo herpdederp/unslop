@@ -61,11 +61,8 @@ export function auditCache(repo: string, directory: string) {
   mkdirSync(target, { recursive: true, mode: 0o700 });
   const root = realpathSync.native(target);
   if (root !== parent) requireExternal(repo, root, "cache-must-be-outside-repository");
-  return function open(commit: string, namespace: string, inputs: unknown) {
-    const key = digest([namespace, commit, inputs]);
-    const path = join(root, "unslop-" + commit + "-" + key + ".json");
+  function read<T>(path: string, key: string) {
     const stat = lstatSync(path, { throwIfNoEntry: false });
-    let data: Stored | undefined;
     if (stat) {
       requireThat(stat.isFile() && stat.nlink === 1, "unsafe-audit-cache-entry");
       if (stat.size <= limit) {
@@ -73,13 +70,40 @@ export function auditCache(repo: string, directory: string) {
         // A checksum detects accidental damage. As with a profile, the
         // directory itself must be controlled by the person running the audit.
         try {
-          const parsed = JSON.parse(text) as { checksum: string; data: Stored };
-          if (parsed.checksum === sha256(key + JSON.stringify(parsed.data))) data = parsed.data;
+          const parsed = JSON.parse(text) as { checksum: string; data: T };
+          if (parsed.checksum === sha256(key + JSON.stringify(parsed.data))) return parsed.data;
         } catch {
           // Treat damaged entries as cold and replace them on completion.
         }
       }
     }
+    return undefined;
+  }
+  function save(path: string, key: string, data: unknown) {
+    const text = JSON.stringify({ checksum: sha256(key + JSON.stringify(data)), data });
+    if (Buffer.byteLength(text) > limit) return;
+    const tmp = join(root, ".unslop-" + randomUUID() + ".tmp");
+    writeFileSync(tmp, text, { flag: "wx", mode: 0o600 });
+    try {
+      renameSync(tmp, path);
+    } catch (error) {
+      unlinkSync(tmp);
+      throw error;
+    }
+  }
+  function derived<T>(inputs: unknown, compute: () => T) {
+    const key = digest(inputs);
+    const path = join(root, "unslop-flow-" + key + ".json");
+    const stored = read<T>(path, key);
+    if (stored !== undefined) return stored;
+    const result = compute();
+    save(path, key, result);
+    return result;
+  }
+  function open(commit: string, namespace: string, inputs: unknown) {
+    const key = digest([namespace, commit, inputs]);
+    const path = join(root, "unslop-" + commit + "-" + key + ".json");
+    const data = read<Stored>(path, key);
     let dirty = false;
     let checks = data?.checks;
     const revisits = data?.revisits ?? {};
@@ -112,20 +136,11 @@ export function auditCache(repo: string, directory: string) {
       },
       save() {
         if (!dirty || !checks) return;
-        const data = { checks, revisits };
-        const text = JSON.stringify({ checksum: sha256(key + JSON.stringify(data)), data });
-        if (Buffer.byteLength(text) > limit) return;
-        const tmp = join(root, ".unslop-" + randomUUID() + ".tmp");
-        writeFileSync(tmp, text, { flag: "wx", mode: 0o600 });
-        try {
-          renameSync(tmp, path);
-        } catch (error) {
-          unlinkSync(tmp);
-          throw error;
-        }
+        save(path, key, { checks, revisits });
       },
     };
-  };
+  }
+  return Object.assign(open, { derived });
 }
 
 export type AuditCache = ReturnType<typeof auditCache>;

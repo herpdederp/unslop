@@ -151,6 +151,10 @@ If hooks stay in the test, an extracted or inlined `.test-support` or `.test-hel
 
 A unique, enabled test that moves between files with the same checks, hooks, inputs and ordered setup actions can still depend on code the checker cannot inspect. Examples include an unchanged setup import outside the diff and an opaque initializer that moved with the test. In that case the standalone commands report one informational `test-moved-unverified` event per test. Its assertions count as uncertain. The diagnostic points to the operation to inspect. The separate protected-line comparison remains strict.
 
+One supported split extracts setup into a named, synchronous function in a local helper. Each test file calls it once before registering tests. The function registers the same inline hooks and returns a plain object of local functions and constants. It can also expose mutable hook state through a getter that simply returns the matching variable. Reading that getter inside the test preserves a live read. Destructuring the getter during setup takes an early snapshot and prevents a match. An empty built-in Map or Set can move across a deferred hook registration when all other actions keep their order.
+
+For this split the checker follows a shared assertion through matching calls from active tests. It counts the helper's checks once. A copied but unused helper, a changed captured value, missing cleanup, a second construction or a lost caller can still produce a blocker. Inspect the original and destination hooks and run the affected tests before accepting an uncertain match.
+
 Changed or missing setup actions, ambiguous destinations, changed teardowns, cycles and lost checks still block. An identical test body alone cannot establish that the destination runs the same checks.
 
 A uniquely matched test can lose a check during a move. The surviving checks must appear in their original order at the same points between actions. The report links the loss to its original line.

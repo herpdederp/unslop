@@ -60,20 +60,22 @@ function tool(output: string) {
 
 // Use paths as a proxy for the code under test. Keep only area names in the
 // report, even for large landings with many source paths.
+export function productionSource(path: string) {
+  return !(
+    !isSource(path) ||
+    isTest(path) ||
+    /(?:^|\/)(?:__mocks__|__fixtures__|__snapshots__|fixtures?|mocks?|e2e|examples?|docs|scripts|tools|benchmarks?|testing|test[-_]?utils|test[-_]?helpers|\.github|\.storybook)\//i.test(
+      path,
+    ) ||
+    /(?:^|[./_-])(?:d|config|setup|setupTests|testSetup|stories|bench|spec|fixtures?|mocks?|testing|e2e|test[-_]?utils|test[-_]?helpers|test[-_]?support)\.[cm]?[jt]sx?$/i.test(
+      path,
+    )
+  );
+}
 export function productionAreas(files: { path: string }[]) {
   const areas = new Set<string>();
   for (const { path } of files) {
-    if (
-      !isSource(path) ||
-      isTest(path) ||
-      /(?:^|\/)(?:__mocks__|__fixtures__|__snapshots__|fixtures?|mocks?|e2e|examples?|docs|scripts|tools|benchmarks?|testing|test[-_]?utils|test[-_]?helpers|\.github|\.storybook)\//i.test(
-        path,
-      ) ||
-      /(?:^|[./_-])(?:d|config|setup|setupTests|testSetup|stories|bench|spec|fixtures?|mocks?|testing|e2e|test[-_]?utils|test[-_]?helpers)\.[cm]?[jt]sx?$/i.test(
-        path,
-      )
-    )
-      continue;
+    if (!productionSource(path)) continue;
     areas.add(packageArea(path));
   }
   return [...areas].sort();

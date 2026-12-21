@@ -12,7 +12,7 @@ import {
   resolveHead,
   revisionWindow,
 } from "./audit/history.js";
-import { weeklyReview, reviewText, reviewScope } from "./audit/review.js";
+import { weeklyReview, reviewText, reviewScope, trendRows } from "./audit/review.js";
 import { loadProfile } from "./evidence/profile.js";
 import { coverageReport, type CoverageReport } from "./audit/coverage.js";
 import { confidence, parseAttribution } from "./audit/attribution.js";
@@ -32,6 +32,9 @@ const usage = [
   "             [--github-prs FILE] [--ci-records FILE] [--attribution-only] [--hostname HOST]",
   "             [--outcomes FILE] [--git-outcomes] [--github-outcomes FILE] [--follow-up-days 30]",
   "             [--cache DIR] [--progress | --no-progress]",
+  "             [--flow] [--summary]",
+  "--flow measures weekly changes, removals and line survival by factory. It reads additional local history.",
+  "--summary writes compact JSON without individual commits or findings. It works with --flow and --review.",
   "Use a trusted directory outside the repository for --cache. Progress goes to stderr.",
   "Audits first-parent landings. Attribution can read merged branch trailers. Defaults to HEAD and the last 48 hours.",
   "Use --after for an exclusive first-parent base instead of dates. --review defaults to 7d.",
@@ -307,6 +310,61 @@ function readable(report: AuditReport, all: boolean) {
   }
   if (report.after) lines.push("Exclusive base " + report.after + " → inclusive head " + report.head);
   if (report.review) lines.push(...reviewText(report.review));
+  if (report.flow) {
+    const { overall, weekly, coverage } = report.flow;
+    lines.push(
+      "",
+      "Weekly flow · " +
+        weekly.length +
+        " UTC weeks · " +
+        overall.landings +
+        " landings · " +
+        overall.partial +
+        " partial",
+      "Product lines added " +
+        overall.lines.productAdded +
+        " · " +
+        overall.lines.withoutTests +
+        " without a test change in the same package",
+      "Debt signals · " +
+        overall.debt.introduced +
+        " introduced · " +
+        overall.debt.removed +
+        " removed · net " +
+        overall.debt.delta,
+      "Co-change weakening · " +
+        overall.coChange.landings +
+        " landings · " +
+        overall.exports.noImporter +
+        " new exports with no observed importer · " +
+        overall.duplication.added +
+        " added duplicate blocks",
+    );
+    for (const h of overall.survival)
+      lines.push(
+        h.days +
+          " days · " +
+          (h.share === null
+            ? "no measured product lines"
+            : h.retained + "/" + h.originated + " originated lines retained") +
+          " · " +
+          h.measured +
+          "/" +
+          h.mature +
+          " mature landings measured",
+      );
+    if (coverage.peakMissingSources || coverage.unavailable || coverage.clockReversals)
+      lines.push(
+        "Check flow coverage · " +
+          coverage.peakMissingSources +
+          " unavailable sources at peak · " +
+          coverage.unavailable +
+          " missing line histories · " +
+          coverage.clockReversals +
+          " clock reversals",
+      );
+    lines.push("Use --flow --summary for weekly factory totals and --flow --json for individual landings.");
+  }
   if (report.testClaims) {
     const { supported, discrepancies, unknown, items } = report.testClaims;
     lines.push(
@@ -432,18 +490,86 @@ function readable(report: AuditReport, all: boolean) {
     .map((line) => line.replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, " "))
     .join("\n");
 }
+function compact(report: AuditReport) {
+  const {
+    version,
+    head,
+    from,
+    to,
+    after,
+    firstParent,
+    ruleset,
+    profileDigest,
+    shallowBoundary,
+    summary,
+    endpoints,
+    review,
+    factories,
+    outcomes,
+    flow,
+    testClaims,
+  } = report;
+  return {
+    version,
+    head,
+    from,
+    to,
+    after,
+    firstParent,
+    ruleset,
+    profileDigest,
+    shallowBoundary,
+    summary,
+    endpoints: {
+      base: endpoints.base,
+      head: endpoints.head,
+      incomplete: endpoints.incomplete,
+      gaps: endpoints.gaps,
+      before: endpoints.before,
+      after: endpoints.after,
+      net: endpoints.net,
+    },
+    review: review && {
+      eligible: review.eligible.length,
+      contextual: review.contextual.length,
+      trends: trendRows(review),
+      warning: review.warning,
+      partial: review.current.partial,
+    },
+    testClaims: testClaims && {
+      supported: testClaims.supported,
+      discrepancies: testClaims.discrepancies,
+      unknown: testClaims.unknown,
+    },
+    factories: factories && { split: factories.split, coverage: factories.coverage },
+    outcomes: outcomes && { days: outcomes.days, sizeBaseline: outcomes.overall.sizeBaseline },
+    flow: flow && {
+      version: flow.version,
+      coverage: flow.coverage,
+      overall: flow.overall,
+      weekly: flow.weekly,
+      rework: flow.rework,
+    },
+  };
+}
+
 function progress(label: string, enabled: boolean, showCache: boolean): AuditProgress | undefined {
   if (!enabled) return;
   const start = Date.now();
   let last = 0;
   return (stage, done, total, cached) => {
     const now = Date.now();
-    if (stage === "evidence" && done && done < total && now - last < 2000) return;
+    const counted = stage === "evidence" || stage === "survival" || stage === "source";
+    if (counted && done && done < total && now - last < 2000) return;
     last = now;
-    const detail =
-      stage === "evidence"
-        ? " · " + done + "/" + total + " landings" + (showCache ? " · " + cached + " cached" : "")
-        : "";
+    const detail = counted
+      ? " · " +
+        done +
+        "/" +
+        total +
+        (stage === "evidence" ? " landings" : " files") +
+        (showCache ? " · " + cached + " cached" : "")
+      : "";
     console.error(
       "[unslop] " + label + " · " + stage + detail + " · " + Math.floor((now - start) / 1000) + "s",
     );
@@ -479,6 +605,8 @@ export function auditMain(args: string[]) {
         "ci-records": string,
         "attribution-only": flag,
         cache: string,
+        flow: flag,
+        summary: flag,
         progress: flag,
         "no-progress": flag,
         outcomes: string,
@@ -499,6 +627,7 @@ export function auditMain(args: string[]) {
     requireThat(!(v.progress && v["no-progress"]), "choose-one-progress-mode");
     const showProgress = !!v.progress || (!!process.stderr.isTTY && !v["no-progress"]);
     requireThat([v.json, v.html, v.all].filter(Boolean).length <= 1, "choose-one-audit-format");
+    requireThat(!v.summary || (!v.html && !v.all), "choose-one-audit-format");
     requireThat(
       v.github === undefined ||
         ((v.html || v.review) &&
@@ -584,6 +713,8 @@ export function auditMain(args: string[]) {
     if (v["attribution-only"]) {
       requireThat(
         !v.html &&
+          !v.flow &&
+          !v.summary &&
           !v["fail-on-open"] &&
           !v.protect &&
           !v.unprotect &&
@@ -648,6 +779,7 @@ export function auditMain(args: string[]) {
     }
     const factories =
       outcomes ||
+      v.flow ||
       v.factories ||
       v["known-agents"] ||
       map !== undefined ||
@@ -660,6 +792,8 @@ export function auditMain(args: string[]) {
     const options = { scope, ...profile, cache };
     const report: AuditReport = audit(repo, head, window, profile.protect, factories, {
       ...options,
+      flow: v.flow,
+      flowDetails: !!v.json && !v.summary,
       progress: progress("Current", showProgress, !!cache),
     });
     if (v.review)
@@ -683,11 +817,13 @@ export function auditMain(args: string[]) {
       );
     if (showProgress) console.error("[unslop] Writing report");
     console.log(
-      v.json
-        ? JSON.stringify(report)
-        : v.html
-          ? htmlReport(report, github, hostname)
-          : readable(report, !!v.all),
+      v.summary
+        ? JSON.stringify(compact(report))
+        : v.json
+          ? JSON.stringify(report)
+          : v.html
+            ? htmlReport(report, github, hostname)
+            : readable(report, !!v.all),
     );
     if (v["fail-on-open"] && report.summary.blocking.outstanding) process.exitCode = 1;
   } catch (error) {

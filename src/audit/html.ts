@@ -1,4 +1,5 @@
 import { factoryView } from "./factory-html.js";
+import { flowView } from "./flow-html.js";
 import { trendRows } from "./review.js";
 import { reviewView } from "./review-html.js";
 import { outcomeView } from "./outcome-html.js";
@@ -13,6 +14,11 @@ export function htmlReport(
 ) {
   const data = JSON.stringify({
     ...report,
+    flow: report.flow && {
+      overall: report.flow.overall,
+      weekly: report.flow.weekly,
+      coverage: report.flow.coverage,
+    },
     github,
     hostname,
     trends: report.review && trendRows(report.review),
@@ -82,6 +88,7 @@ td button{padding:3px 6px;color:#076352;text-decoration:underline;text-underline
 ${comparison?.styles ?? ""}
 ${outcomes?.styles ?? ""}
 ${weekly?.styles ?? ""}
+${report.flow ? flowView.styles : ""}
 </style></head>
 <body><main>
 <header><strong>UNSLOP / HISTORY</strong><code id="head"></code></header>
@@ -89,6 +96,7 @@ ${weekly?.styles ?? ""}
 <p id="range"></p><p class="muted" id="volume"></p>
 <details id="identity"><summary>Revisions and settings</summary></details>
 <details id="test-claims" hidden><summary>Test addition claims</summary></details>
+${report.flow ? flowView.panel : ""}
 ${weekly?.panel ?? ""}
 <section id="stats" aria-label="Quick filters"></section>
 <p class="muted" id="summary"></p>
@@ -156,6 +164,7 @@ const link=(root,label,path)=>{
 if(report.github)document.title=report.github+' · Unslop evidence audit';
 link(el('head'),(report.github||'First parent')+' · '+short(report.head),'commit/'+report.head);
 el('range').textContent=date(report.from)+' – '+date(report.to)+' UTC';
+${report.flow ? flowView.script : ""}
 if(report.testClaims){
  const panel=el('test-claims'),claims=report.testClaims;
  panel.hidden=false;

@@ -27,7 +27,7 @@ import {
   sameEnvironment,
   skipKey,
 } from "./execution.js";
-import { HookSources, moveSyntax, unmatchedImport } from "./hook-setup.js";
+import { calledFixture, HookSources, moveSyntax, unmatchedImport } from "./hook-setup.js";
 import { swallowedFailure } from "./failure-handling.js";
 import { unreachable } from "./reachability.js";
 import { changedMocks } from "./changed-mocks.js";
@@ -43,7 +43,7 @@ import {
 } from "./test-tables.js";
 import { testSupport, type TestLookup, type TestSupport } from "./test-support.js";
 import { changesState, testExtension, type Extension } from "./renames.js";
-import { parameterTable, runtimeSkip, rstestUtility } from "./rstest.js";
+import { mockCall, parameterTable, runtimeSkip, rstestUtility } from "./rstest.js";
 import { emptyChanges, emptyCounts, type AssertionChanges, type FileEvidence } from "./counts.js";
 import { suppressions } from "./suppressions.js";
 import { helperBody, helperOwners, rootCallback, timeoutKey } from "./test-helpers.js";
@@ -512,14 +512,7 @@ function collect(
         )
           add("runner-tamper");
       }
-      if (
-        utility === "mock" ||
-        (!utility &&
-          /(?:^|\.)(?:mock|doMock|mock\w+|spyOn|stub\w*|fake|replaceProperty|useFakeTimers|setMock|fn)$/.test(
-            expression,
-          ))
-      )
-        add("mock");
+      if (mockCall(node, utility)) add("mock");
     }
     if (
       ts.isBinaryExpression(node) &&
@@ -903,6 +896,7 @@ function compare(
 ) {
   const { edits, renamed } = testMoves(path, a, b, sourcePath);
   const setup = new Set<string>();
+  const normalized = new Set<string>();
   const affected: { scope: string; line: number; reason: string }[] = [];
   for (const [key, facts] of a) {
     if (!key.startsWith('["test",')) continue;
@@ -913,6 +907,10 @@ function compare(
     } else if (current) {
       const was = facts[0]!.test!,
         next = current[0]!.test!;
+      if (sameFactoryTest(was, next, true) && syntaxKey(was) !== syntaxKey(next)) {
+        normalized.add(scope);
+        setup.add(scope);
+      }
       if (changedExecution(was, next) || registered(was) !== registered(next)) setup.add(scope);
     }
   }
@@ -1004,6 +1002,9 @@ function compare(
       }
     } else if (kind === "assertion") {
       const change = renamed.get(output);
+      if (normalized.has(output)) {
+        for (const fact of [...old, ...current]) fact.key = moveSyntax(fact.check!.call);
+      }
       const shifted = matchAssertions(
         old,
         current,
@@ -1084,7 +1085,130 @@ type Pair = Change & {
   hadTests?: boolean;
   inlined?: boolean;
   uncertainMoves?: Map<string, string>;
+  relocatedChecks?: Map<ts.CallExpression, string>;
 };
+
+function callbackOf(test: ts.CallExpression) {
+  return test.arguments
+    .slice(1)
+    .find(
+      (arg): arg is ts.ArrowFunction | ts.FunctionExpression =>
+        ts.isArrowFunction(arg) || ts.isFunctionExpression(arg),
+    );
+}
+
+// A retained caller can gain a standalone wait. Keep every other statement
+// and guard, and still report the shifted checks as uncertain. This cannot
+// establish a cross-file match or justify removal of a wait.
+function addedWaits(a: ts.CallExpression, b: ts.CallExpression) {
+  const before = callbackOf(a)?.body,
+    after = callbackOf(b)?.body;
+  if (!before || !after) return false;
+  const waits = new Set<ts.Node>();
+  visit(after, (n) => {
+    if (!ts.isExpressionStatement(n) || !ts.isAwaitExpression(n.expression)) return;
+    const call = n.expression.expression;
+    if (
+      !ts.isCallExpression(call) ||
+      call.arguments.length ||
+      !ts.isPropertyAccessExpression(call.expression)
+    )
+      return;
+    if (ts.isIdentifier(call.expression.expression) && !assertion(call)) waits.add(n);
+  });
+  return waits.size > 0 && moveSyntax(before) === moveSyntax(after, waits) && sameEnvironment(a, b);
+}
+
+function sameFactoryTest(a: ts.CallExpression, b: ts.CallExpression, retained = false) {
+  const left = hookContext(a),
+    right = hookContext(b);
+  return (
+    (left.factory || right.factory) &&
+    left.comparable &&
+    right.comparable &&
+    enabledRegistration(a) &&
+    enabledRegistration(b) &&
+    !initializerIssue(a, b) &&
+    ((moveSyntax(a) === moveSyntax(b) && executionKey(a, true) === executionKey(b, true)) ||
+      (retained && addedWaits(a, b)))
+  );
+}
+
+// Compare the called helpers of an exact, active test pair. Count a shared
+// assertion once in the destination inventory regardless of how many tests
+// use it. A lost caller, changed capture or unused copy cannot prove a move.
+type Caller = { call: ts.CallExpression; id: string };
+function relocatedHelpers(
+  files: Pair[],
+  matches: Map<ts.CallExpression, ts.CallExpression>,
+  originals: Map<string, Caller[]>,
+  retained: Map<string, Caller[]>,
+) {
+  if (!matches.size) return;
+  const byPath = new Map(files.map((f) => [f.path, f]));
+  const callers = new Map<ts.FunctionDeclaration, Set<ts.FunctionDeclaration>>();
+  function calls(test: ts.CallExpression) {
+    const functions = new Map<string, ts.FunctionDeclaration>();
+    const callback = callbackOf(test);
+    if (!callback) return functions;
+    visit(callback, (node) => {
+      if (!ts.isCallExpression(node) || !ts.isIdentifier(node.expression) || node.questionDotToken) return;
+      const fixture = calledFixture(node.expression);
+      if (fixture) functions.set(fixture.key, fixture.fn);
+    });
+    return functions;
+  }
+  for (const [a, b] of matches) {
+    const targets = calls(b);
+    for (const [key, fn] of calls(a)) {
+      const target = targets.get(key);
+      if (
+        !target ||
+        fn.getSourceFile() !== a.getSourceFile() ||
+        target.getSourceFile().fileName === fn.getSourceFile().fileName
+      )
+        continue;
+      const destinations = callers.get(fn) ?? new Set();
+      destinations.add(target);
+      callers.set(fn, destinations);
+    }
+  }
+  const sources = new Set([...callers.keys()].map((fn) => fn.getSourceFile()));
+  for (const [id, group] of originals) {
+    for (const { call } of group) {
+      if (!sources.has(call.getSourceFile()) || matches.has(call)) continue;
+      const uses = [...calls(call).values()].filter((fn) => callers.has(fn));
+      if (!uses.length) continue;
+      const next = retained.get(id);
+      const other = next?.[0]?.call;
+      if (group.length === 1 && next?.length === 1 && other && sameFactoryTest(call, other, true)) continue;
+      for (const fn of uses) callers.delete(fn);
+    }
+  }
+  function checks(fn: ts.FunctionDeclaration) {
+    const found: ts.CallExpression[] = [];
+    visit(fn, (n) => {
+      if (ts.isCallExpression(n) && assertion(n)) found.push(n);
+    });
+    return found;
+  }
+  for (const [fn, targets] of callers) {
+    if (targets.size !== 1) continue;
+    const target = [...targets][0]!;
+    const from = byPath.get(fn.getSourceFile().fileName);
+    const to = byPath.get(target.getSourceFile().fileName);
+    if (!from || !to || to.before !== undefined) continue;
+    const prior = checks(fn),
+      current = checks(target);
+    if (!prior.length || current.length !== prior.length) continue;
+    for (const check of prior) from.moved.add(check);
+    for (const check of current) {
+      to.moved.add(check);
+      (to.possible ??= new Set()).add(check);
+      (to.relocatedChecks ??= new Map()).set(check, target.name!.text);
+    }
+  }
+}
 
 // A different spelling of a path is a hint. Only compare edited files as one
 // when they share a unique registration with the same execution environment.
@@ -1156,7 +1280,7 @@ function pairs(changes: Change[], standalone = false): Pair[] {
       const text = change[side];
       if (text !== undefined && isSource(change.path)) texts.set(change.path, text);
     }
-    return new HookSources(texts, candidate, support);
+    return new HookSources(texts, candidate, support, standalone);
   }
   const beforeFiles = sources("before"),
     afterFiles = sources("after");
@@ -1350,6 +1474,7 @@ function pairs(changes: Change[], standalone = false): Pair[] {
     }
   }
   const destinations = fresh.indexBodies();
+  const factoryMatches = new Map<ts.CallExpression, ts.CallExpression>();
   for (const [body, from] of gone.indexBodies()) {
     const to = destinations.get(body);
     if (!from || !to || initializerIssue(from.call, to.call)) continue;
@@ -1359,6 +1484,8 @@ function pairs(changes: Change[], standalone = false): Pair[] {
       (from.file === to.file || !enabledRegistration(from.call) || !enabledRegistration(to.call))
     )
       continue;
+    if (possible && (hookContext(from.call).factory || hookContext(to.call).factory))
+      factoryMatches.set(from.call, to.call);
     move(from, to, [], possible);
   }
   // A split can both relocate a test and remove a check. Require a unique
@@ -1397,6 +1524,14 @@ function pairs(changes: Change[], standalone = false): Pair[] {
   for (const c of old) {
     const context = hookContext(c.call);
     const moved = c.file.moved.has(c.call);
+    const same = fresh.ids.get(c.id);
+    if (
+      standalone &&
+      same?.length === 1 &&
+      gone.ids.get(c.id)!.length === 1 &&
+      sameFactoryTest(c.call, same[0]!.call)
+    )
+      factoryMatches.set(c.call, same[0]!.call);
     if (context.installers.length) {
       const retained = fresh.ids.get(c.id);
       const current = retained?.[0]?.call;
@@ -1428,6 +1563,7 @@ function pairs(changes: Change[], standalone = false): Pair[] {
     }
     if (detail) (c.file.uncertainMoves ??= new Map()).set(c.scope, detail);
   }
+  relocatedHelpers(files, factoryMatches, gone.ids, fresh.ids);
   for (const file of files) {
     file.old ??= beforeFiles.cached(file.previous?.path ?? file.path);
     file.next ??= afterFiles.cached(file.path);
@@ -1547,14 +1683,20 @@ export function evidence(
     const a = pair.old ?? parseSource(pair.previous?.path ?? path, pair.previous?.before ?? before ?? "");
     const b = pair.next ?? parseSource(path, after ?? "");
     const reporters = map.standalone?.reporters;
+    const afterSupport = pair.relocatedChecks
+      ? {
+          helpers: new Map([...(support?.after.helpers ?? []), ...pair.relocatedChecks]),
+          tables: support?.after.tables ?? new Map(),
+        }
+      : support?.after;
     const left = collect(a, pair.moved, support?.before, reporters),
-      right = collect(b, pair.moved, support?.after, reporters);
+      right = collect(b, pair.moved, afterSupport, reporters);
     // Reservation removes exact moves from the finding comparison only. The
     // source and destination still contribute their actual tree inventories.
     const full = (source: ts.SourceFile, parts: Parts) =>
       inventory(
         pair.moved.size
-          ? collect(source, new Set(), source === a ? support?.before : support?.after, reporters)
+          ? collect(source, new Set(), source === a ? support?.before : afterSupport, reporters)
           : parts,
       );
     const incomplete = [a, b].some(
@@ -1576,8 +1718,7 @@ export function evidence(
         stats.assertions.preserved = stats.after.assertions - inventory(right).assertions;
       if (pair.possible) {
         stats.assertions.uncertain =
-          stats.after.assertions -
-          inventory(collect(b, pair.possible, support?.after, reporters)).assertions;
+          stats.after.assertions - inventory(collect(b, pair.possible, afterSupport, reporters)).assertions;
         stats.assertions.preserved -= stats.assertions.uncertain;
       }
       stats.assertions.removed += pair.notes.filter((e) => e.kind === "assertion-removed").length;

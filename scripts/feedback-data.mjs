@@ -117,6 +117,23 @@ export function summarize(report, review) {
         increment(stats.setupReasons, setupReason(f.review?.reason ?? ""));
     }
   }
+  if (report.flow) {
+    // The weekly breakdown, observation dates and factory names stay local.
+    const { overall, coverage } = report.flow;
+    const { debt, lines, tests, coChange, exports, duplication, formatting, survival } = overall;
+    stats.flow = {
+      debt,
+      lines,
+      tests,
+      coChange,
+      exports,
+      duplication,
+      formatting,
+      survival,
+      missingSources: coverage.peakMissingSources,
+      unavailableFiles: coverage.unavailable,
+    };
+  }
   return stats;
 }
 

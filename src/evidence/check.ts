@@ -154,7 +154,8 @@ function extra({ path, before, after }: Change, edits: Edit[]) {
     const existing = new Set(exportNames(parseSource(path, before ?? "")).map((s) => s.name));
     const source = parseSource(path, after);
     for (const { name, node } of exportNames(source)) {
-      if (existing.has(name)) continue;
+      // A parser recovery node can have an empty identifier.
+      if (!name || existing.has(name)) continue;
       existing.add(name);
       edits.push({
         kind: "new-export",

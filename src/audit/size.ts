@@ -14,7 +14,11 @@ export function sizeBand(lines: number) {
 // Query the exact landing SHAs already selected. No date filtering, checkout,
 // text conversion or branch-by-branch recounting. NUL delimits even unusual
 // paths. An unmeasurable file makes the whole landing's size unknown.
-export function changeSizes(repo: string, commits: string[]) {
+export function changeSizes(
+  repo: string,
+  commits: string[],
+  perFile?: (commit: string, path: string, added: number | null, deleted: number | null) => void,
+) {
   const results = new Map<string, ChangeSize>();
   for (let i = 0; i < commits.length; i += 1000) {
     const batch = commits.slice(i, i + 1000).map((c) => gitSha.parse(c));
@@ -65,6 +69,12 @@ export function changeSizes(repo: string, commits: string[]) {
       }
       const match = /^\n?(\d+|-)\t(\d+|-)\t/.exec(field);
       requireThat(sha && match, "invalid-audit-numstat");
+      perFile?.(
+        sha,
+        field.slice(match[0].length),
+        match[1] === "-" ? null : Number(match[1]),
+        match[2] === "-" ? null : Number(match[2]),
+      );
       if (match[1] === "-" || match[2] === "-") measurable = false;
       else {
         added += Number(match[1]);

@@ -52,10 +52,13 @@ Use the [history audit](docs/audit.md) to see which commits introduced evidence 
 ~~~sh
 npm run --silent audit -- --repo /path/to/project --since 2d
 npm run --silent audit -- --repo /path/to/project --review --top 10 --html > week.html
+npm run --silent audit -- --repo /path/to/project --since 8w --flow --summary > weekly.json
 npm run --silent audit -- --repo /path/to/project --from 2026-12-11 --to 2026-12-12 --html > audit.html
 ~~~
 
 The audit reads local first-parent history and compares every commit with its first parent. It also shows [net changes between the endpoint trees](docs/audit.md#net-change-and-historical-events). The offline HTML report filters by area, time, author, commit, file, test, rule, severity and status. Use `--json` for data or `--all` for complete text. A completed audit exits zero by default. A flag calls for review and does not block a merge.
+
+Use [weekly flow](docs/flow.md) to see how much code survives, which debt signals were removed and where product changes landed alongside weaker tests. Add `--flow` to an HTML audit for a factory filter. Use `--summary` with any full audit for compact JSON. This output includes local identifiers.
 
 For [project feedback](docs/feedback.md), run `npm run pack:feedback` to produce `reports/feedback-kit.zip`. Recipients can compare two checker builds offline, review a sample privately and return aggregate counts without sending their source or commit details.
 

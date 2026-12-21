@@ -286,6 +286,55 @@ function review() {
     const items = Object.entries(counts ?? {}).filter(([, n]) => n);
     if (items.length) table([title, "Current findings"], items);
   }
+  if (current.flow) {
+    const {
+      debt,
+      lines,
+      tests,
+      coChange,
+      exports,
+      duplication,
+      survival,
+      missingSources,
+      unavailableFiles,
+    } = current.flow;
+    add(audit, "h3", "Flow and rework");
+    table(
+      ["Measure", "Current period"],
+      [
+        ["Product lines added", lines.productAdded],
+        ["Test lines added", lines.testAdded],
+        ["Product lines added without a test change in the same package", lines.withoutTests],
+        ["Debt signals introduced", debt.introduced],
+        ["Debt signals removed", debt.removed],
+        ["Net debt signals", debt.delta],
+        ["Landings with co-change weakening", coChange.landings],
+        ["New exports with no observed relative importer", exports.noImporter],
+        ["Exports with unknown usage", exports.unknown],
+        ["Duplicate blocks added", duplication.added],
+        ["Landings with unknown duplication", duplication.unknownLandings],
+        ["Mocks per changed test file", tests.mocksPerFile],
+      ],
+    );
+    table(
+      ["Follow-up", "Mature landings", "Measured", "Originated lines", "Retained lines", "Lost over half"],
+      survival.map((h) => [
+        h.days + " days",
+        h.mature,
+        h.measured,
+        h.originated,
+        h.retained,
+        h.lostMajority,
+      ]),
+    );
+    add(
+      audit,
+      "p",
+      "Only mature landings with readable history contribute to line survival. A later pinned head can provide follow-up for an earlier cohort.",
+    );
+    if (missingSources || unavailableFiles)
+      add(audit, "p", "Incomplete source or line history limits these measurements.");
+  }
   const follow = current.outcomes;
   if (follow) {
     add(audit, "h3", "Outcomes · " + num(follow.days) + " days");
