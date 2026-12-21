@@ -3,6 +3,7 @@ dist/
 coverage/
 .work/
 reports/
+/unslop-feedback/
 .stryker-tmp/
 *.tsbuildinfo
 *.log

@@ -32,6 +32,8 @@ npm run --silent audit -- --repo /path/to/project --from 2026-12-11 --to 2026-12
 
 The audit reads local first-parent history and compares every commit with its first parent. It also shows [net changes between the endpoint trees](docs/audit.md#net-change-and-historical-events). The offline HTML report filters by area, time, author, commit, file, test, rule, severity and status. Use `--json` for data or `--all` for complete text. A completed audit exits zero by default. A flag calls for review and does not block a merge.
 
+For [project feedback](docs/feedback.md), run `npm run pack:feedback` to produce `reports/feedback-kit.zip`. Recipients can compare two checker builds offline, review a sample privately and return aggregate counts without sending their source or commit details.
+
 Both local commands support [Solid, Rstest and Biome](docs/evidence.md#solid-rstest-and-biome). The [roadmap](docs/roadmap.md) links to regression cases and [reproducible upstream audits](docs/p0-validation.md).
 
 Use [weekly review](docs/weekly-review.md) to rank distinct commits, inspect possible migrations separately and compare periods. Pass `--after` with the previous head and `--head` with the current one for a repeatable range. The [evaluation guide](docs/evaluation.md) covers blind review and equal-time comparisons. The [P1 validation notes](docs/p1-validation.md) record the pinned replays and limits.
