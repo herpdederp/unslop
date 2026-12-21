@@ -105,6 +105,27 @@ test("T8.solo · only ordinary human evidence with a separate summary, signed ed
       unavailability: "No second reviewer available",
     });
     await set();
+    const independentPacket = async () => {
+      const status = (await run("20", { action: "status", execution })) as {
+        approvals: { edit: string; purpose: string; packet: string }[];
+        waiting?: string[];
+      };
+      const purpose = "evidence/" + digest(ctx.extra.declared[0]);
+      assert.deepEqual(status.approvals, [{ edit, purpose, packet: reviewPacket(s, b, purpose) }]);
+      return status;
+    };
+    const initial = await independentPacket();
+    const pending = await loadJob(db.j, execution);
+    pending.last = decide(s, ctx, key);
+    await db.j.save(stream(execution), "awaiting-evidence", pending, t0);
+    assert.ok((await independentPacket()).waiting?.includes("evidence-approval/" + edit));
+    ctx.extra.declared[0]!.reason = "The title now includes the approved revision";
+    await set();
+    const changed = await independentPacket();
+    assert.notEqual(initial.approvals[0]!.packet, changed.approvals[0]!.packet);
+    assert.equal(changed.waiting, undefined);
+    ctx.extra.declared[0]!.reason = "Approved text correction";
+    await set();
     await assert.rejects(run("10", consent()), /ineligible/);
     ctx.extra.solo[0]!.summary = ref;
     await set();

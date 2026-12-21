@@ -178,7 +178,12 @@ function period(report: Period, selected?: Commit[]) {
     uncertain,
     dynamic,
     contextual,
-    partial: !!report.shallowBoundary || (!filtered && e.incomplete) || skipped > 0 || files.size > 0,
+    partial:
+      !!report.shallowBoundary ||
+      (!filtered && e.incomplete) ||
+      skipped > 0 ||
+      files.size > 0 ||
+      commits.some((c) => c.counts.incomplete),
     ...(report.shallowBoundary && { shallowBoundary: report.shallowBoundary }),
     gaps: e.gaps,
   };
@@ -192,9 +197,12 @@ function reason(f: AuditFinding, concentrated: boolean) {
     return [25, "Check whether this new or ambiguous registration changes existing coverage."] as const;
   }
   if (f.kind === "matcher-widened") return [90, "A check now accepts a wider result."] as const;
+  if (f.kind === "assertion-swallowed")
+    return [90, "An error handler can hide a failed assertion."] as const;
   if (f.kind === "test-deletion" && concentrated)
     return [85, "At least half of the file’s tests disappeared without a complete match."] as const;
   if (f.kind === "parameter-rows-removed") return [80, "A literal table lost cases."] as const;
+  if (f.kind === "property-runs-reduced") return [80, "A property test now uses fewer trials."] as const;
   if (losses.has(f.kind)) return [70, "An original test or assertion has no matched replacement."] as const;
   if (f.kind === "literal-assertion") return [60, "An assertion checks a literal value."] as const;
   if (f.kind === "runner-tamper" || f.kind === "runner")
@@ -213,7 +221,7 @@ function entry(c: Commit, github?: string) {
       f.path,
       f.output,
       losses.has(f.kind) ? "loss" : f.kind,
-      f.kind === "matcher-widened" ? f.review?.subject : undefined,
+      f.kind === "matcher-widened" || f.kind === "assertion-swallowed" ? f.review?.subject : undefined,
     ]),
   );
   let directRemovals = 0;

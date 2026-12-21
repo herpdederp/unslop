@@ -4,6 +4,8 @@ import { digest, distinct, gitSha, hash, id, nonce, reason, requireThat } from "
 const rule = z.enum([
   "test-deletion",
   "assertion-removed",
+  "assertion-swallowed",
+  "property-runs-reduced",
   "matcher-widened",
   "disabled-test",
   "runtime-skip",

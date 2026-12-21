@@ -3,9 +3,11 @@ import { covers, digest, distinct, parseManifest, reason, requireThat, unique } 
 import { builtinProtected, type RiskMap, type Spec } from "../policy.js";
 import {
   assertion,
+  helperReplacement,
   literalSubject,
   matcherDirection,
   preservesMatcher,
+  trialChange,
   type Assertion,
 } from "./assertions.js";
 import {
@@ -21,6 +23,10 @@ import {
   skipKey,
 } from "./execution.js";
 import { HookSources, moveSyntax } from "./hook-setup.js";
+import { swallowedFailure } from "./failure-handling.js";
+import { testReturn } from "./test-branches.js";
+import { checkedLoop, filteredTable, literalTable, missingRows } from "./test-tables.js";
+import { testSupport, type TestLookup, type TestSupport } from "./test-support.js";
 import { changesState, testExtension, type Extension } from "./renames.js";
 import { parameterTable, runtimeSkip, rstestUtility } from "./rstest.js";
 import { emptyChanges, emptyCounts, type AssertionChanges, type FileEvidence } from "./counts.js";
@@ -51,6 +57,7 @@ export type Edit = {
   advisory?: true;
   testData?: true;
   argumentFixture?: true;
+  rowDigest?: string;
 };
 export type Declared = { edit: string; reason: string };
 export type Routed = Edit & {
@@ -113,6 +120,13 @@ type Fact = {
   value: string;
   line: number;
   check?: Assertion;
+  detail?: Review;
+  swallowed?: boolean;
+  imported?: boolean;
+  rows?: ts.ArrayLiteralExpression;
+  filtered?: boolean;
+  loop?: string;
+  indirect?: boolean;
   test?: ts.CallExpression;
   viaHelper?: boolean;
   testData?: boolean;
@@ -126,6 +140,74 @@ type Rules = Pick<RiskMap, "protected" | "snapshots"> & {
 // `directory` marks a link or submodule, which can stand where a directory was.
 export type Change = { path: string; before?: string; after?: string; directory?: boolean };
 const lineOf = (n: ts.Node) => n.getSourceFile().getLineAndCharacterOfPosition(n.getStart()).line + 1;
+
+function registrationRows(call: ts.CallExpression): Fact {
+  const table = parameterTable(call);
+  return {
+    key: table ? syntaxKey(table.source) : "single",
+    value: !table ? "1" : table.rows === null ? "dynamic" : String(table.rows),
+    line: lineOf(table?.source ?? call),
+    rows: table && ts.isArrayLiteralExpression(table.source) ? table.source : undefined,
+    filtered: table && filteredTable(table.source),
+    indirect: table && table.source.pos < call.pos,
+  };
+}
+
+function reviewed(detail: Review, callers?: string[]): Review {
+  if (!callers?.length) return detail;
+  const list = callers
+    .slice(0, 3)
+    .map((name) => JSON.stringify(name))
+    .join(", ");
+  return {
+    ...detail,
+    reason:
+      detail.reason +
+      " Used by " +
+      list +
+      (callers.length > 3 ? " and " + (callers.length - 3) + " other scopes" : "") +
+      ".",
+  };
+}
+
+function rowEdit(path: string, output: string, was: Fact, next: Fact, callers?: string[]) {
+  const reduced = Number(was.value) > Number(next.value);
+  const edit: Edit = {
+    path,
+    output,
+    kind: reduced ? "parameter-rows-removed" : "parameter-rows",
+    before: was.value,
+    after: next.value,
+    side: "after",
+    line: next.line,
+    ...(was.indirect || next.indirect || callers || was.loop
+      ? { rowDigest: digest([was.key, next.key]) }
+      : {}),
+    ...(!reduced ? { advisory: true } : {}),
+  };
+  // Reordering or editing the surviving rows does not restore a lost case.
+  anchors.set(edit, reduced ? was.key : next.key);
+  reviews.set(
+    edit,
+    reviewed(
+      {
+        confidence: reduced ? "direct" : "contextual",
+        reason: next.filtered
+          ? "A filter now selects test inputs. The remaining row count depends on its predicate."
+          : "Parameter rows changed from " +
+            was.value +
+            " to " +
+            next.value +
+            "." +
+            (was.rows && next.rows ? missingRows(was.rows, next.rows) : ""),
+        beforeLine: was.line,
+        afterLine: next.line,
+      },
+      callers,
+    ),
+  );
+  return edit;
+}
 
 function discardsError(clause: ts.CatchClause) {
   if (!clause.block.statements.length) return false;
@@ -148,9 +230,11 @@ function positiveTimeout(arg: ts.Expression, key?: string) {
   return Number.isSafeInteger(duration) && duration > 0 && duration <= 2147483647;
 }
 
-function collect(file: ts.SourceFile, moved: Set<ts.CallExpression>) {
+function collect(file: ts.SourceFile, moved: Set<ts.CallExpression>, support?: TestSupport["before"]) {
   const parts: Parts = new Map();
   const inTest = isTest(file.fileName);
+  const production =
+    !inTest && !support?.helpers.size && !/\.(?:config|setup)\.[cm]?[jt]sx?$/i.test(file.fileName);
   const helpers = inTest ? helperOwners(file) : undefined;
   const verified = new Set<ts.CallExpression>();
   const settings = new Map<string, ts.Expression>();
@@ -175,6 +259,13 @@ function collect(file: ts.SourceFile, moved: Set<ts.CallExpression>) {
   }
   for (const { output, value, line } of suppressions(file))
     push("suppression", output, { value, key: value, line });
+  for (const [name, rows] of support?.tables ?? [])
+    push("support-rows", name, {
+      key: syntaxKey(rows),
+      value: String(rows.elements.length),
+      line: lineOf(rows),
+      rows,
+    });
   function walk(node: ts.Node, owner?: ts.CallExpression) {
     const add = (kind: string, target: ts.Node = node, key?: string, annotation?: Fact["annotation"]) =>
       push(kind, testScope(node) || "<file>", {
@@ -194,20 +285,39 @@ function collect(file: ts.SourceFile, moved: Set<ts.CallExpression>) {
     )
       add("cast");
     if (ts.isCatchClause(node) && discardsError(node)) add("silent-catch");
+    if (owner && ts.isForOfStatement(node)) {
+      const rows = literalTable(node.expression);
+      const filtered = filteredTable(node.expression);
+      const loop = (rows || filtered) && checkedLoop(node);
+      if (loop)
+        push("loop-rows", testScope(owner), {
+          key: JSON.stringify([loop, syntaxKey(rows ?? node.expression)]),
+          value: rows ? String(rows.elements.length) : "dynamic",
+          line: lineOf(rows ?? node.expression),
+          loop,
+          filtered,
+          rows,
+        });
+    }
+    if (production && !owner && (ts.isIfStatement(node) || ts.isConditionalExpression(node))) {
+      const branch = testReturn(node);
+      if (branch)
+        push("test-only-branch", "<file>", {
+          key: branch.key,
+          value: branch.key,
+          line: lineOf(node),
+          detail: { confidence: "contextual", reason: branch.reason, afterLine: lineOf(node) },
+        });
+    }
     if (ts.isCallExpression(node)) {
       if (moved.has(node)) return;
       const expression = node.expression.getText(file);
       const test = testName(node);
       const utility = rstestUtility(node);
       if (test) {
-        const table = parameterTable(node);
         // A plain registration is one case when comparing it to a table.
         // Keep suite and test tables separate even if they share a title.
-        push(test.group ? "suite-rows" : "parameter-rows", testScope(node), {
-          key: table ? syntaxKey(table.source) : "single",
-          value: !table ? "1" : table.rows === null ? "dynamic" : String(table.rows),
-          line: lineOf(table?.source ?? node),
-        });
+        push(test.group ? "suite-rows" : "parameter-rows", testScope(node), registrationRows(node));
         if (!test.group) {
           owner = node;
           push("test", testScope(node), {
@@ -244,15 +354,51 @@ function collect(file: ts.SourceFile, moved: Set<ts.CallExpression>) {
       const skip = playwrightSkip(node);
       if (skip || (owner && runtimeSkip(node, owner)))
         add("runtime-skip", node, skipKey(node), skip === "conditional" ? "conditional" : undefined);
-      if (inTest || owner) {
+      const external = support?.helpers.get(node);
+      if (inTest || owner || external) {
         const check = assertion(node);
         if (check) {
           const caller = helpers?.get(node);
           if (caller && moved.has(caller)) return;
           const testOwner = owner ?? caller;
           if (testOwner) verified.add(testOwner);
-          push("assertion", testScope(testOwner ?? node) || "<file>", {
-            key: syntaxKey(node),
+          const scope = testScope(testOwner ?? node) || external || "<file>";
+          const key = syntaxKey(node);
+          const failure = swallowedFailure(node);
+          // Outside test paths only the outer matcher is in the helper
+          // index. Its inner expect() still has to validate the subject.
+          if (external && !owner && !inTest && check.literal)
+            push("literal-assertion", scope, {
+              key,
+              value: node.getText(file),
+              line: lineOf(node),
+              detail: {
+                confidence: "direct",
+                reason: "The helper checks a literal value instead of its input.",
+              },
+            });
+          if (failure) {
+            push("assertion-swallowed", scope, {
+              key,
+              value: node.getText(file),
+              line: lineOf(failure.handler),
+              detail: {
+                confidence: "direct",
+                reason:
+                  "The " +
+                  failure.kind +
+                  " prevents the assertion on line " +
+                  lineOf(node) +
+                  " from reporting a failure.",
+                subject: check.subjectLabel,
+                afterLine: lineOf(node),
+              },
+            });
+          }
+          push("assertion", scope, {
+            key,
+            swallowed: !!failure,
+            imported: !!external,
             value: node.getText(file),
             line: lineOf(node),
             check,
@@ -526,7 +672,11 @@ function inventory(parts: Parts) {
   for (const [key, items] of parts) {
     if (key.startsWith('["assertion",')) counts.assertions += items.length;
     if (key.startsWith('["runtime-skip",')) counts.runtimeSkips += items.length;
-    if (key.startsWith('["parameter-rows",') || key.startsWith('["suite-rows",')) {
+    if (
+      key.startsWith('["parameter-rows",') ||
+      key.startsWith('["suite-rows",') ||
+      key.startsWith('["support-rows",')
+    ) {
       for (const item of items) {
         if (item.key === "single") continue;
         if (item.value === "dynamic") counts.dynamicTables++;
@@ -593,6 +743,7 @@ function matchAssertions(
   pair((a, b) => a.key === b.key);
   pair((a, b) => preservesMatcher(a.check!, b.check!));
   pair((a, b) => !!a.check!.subject && a.check!.subject === b.check!.subject);
+  pair((a, b) => !!a.imported && !!b.imported && helperReplacement(a.check!, b.check!));
   // A direct substitution with a constant already has a literal-assertion
   // blocker. Keep its original subject visible without charging a second loss.
   pair((a, b) => b.check!.literal && a.check!.matcher === b.check!.matcher && position(a) === position(b));
@@ -619,7 +770,21 @@ function matchAssertions(
     shifted ||= moved;
     last = i;
     if (was.key === next.key) {
-      tally[moved || changedSetup ? "uncertain" : "preserved"]++;
+      if (!was.swallowed && next.swallowed) tally.loosened++;
+      else tally[moved || changedSetup || was.swallowed !== next.swallowed ? "uncertain" : "preserved"]++;
+      continue;
+    }
+    const trials = trialChange(check, next.check!);
+    if (trials) {
+      const classification = trials.classification;
+      tally[classification]++;
+      if (classification !== "preserved")
+        emit(classification === "loosened" ? "property-runs-reduced" : "property-runs-changed", was, next, {
+          ...where,
+          classification,
+          confidence: classification === "uncertain" ? "contextual" : "direct",
+          reason: trials.reason,
+        });
       continue;
     }
     const relation = matcherDirection(check, next.check!);
@@ -645,7 +810,14 @@ function matchAssertions(
   return shifted;
 }
 
-function compare(path: string, a: Parts, b: Parts, file: FileEvidence, sourcePath = path) {
+function compare(
+  path: string,
+  a: Parts,
+  b: Parts,
+  file: FileEvidence,
+  sourcePath = path,
+  support?: TestSupport,
+) {
   const { edits, renamed } = testMoves(path, a, b, sourcePath);
   const setup = new Set<string>();
   const affected: { scope: string; line: number; reason: string }[] = [];
@@ -678,11 +850,24 @@ function compare(path: string, a: Parts, b: Parts, file: FileEvidence, sourcePat
         side: after ? "after" : "before",
         ...(after?.testData ? { testData: true } : {}),
         ...(after?.fixture && after.fixture === before?.fixture ? { argumentFixture: true } : {}),
-        ...(["silent-catch", "test-without-assertion", "parameter-rows", "test-setup-changed"].includes(tag)
+        ...([
+          "silent-catch",
+          "test-without-assertion",
+          "parameter-rows",
+          "test-setup-changed",
+          "test-only-branch",
+          "assertion-swallowed",
+          "property-runs-changed",
+        ].includes(tag)
           ? { advisory: true }
           : {}),
       };
-      const anchor = ["assertion-removed", "matcher-widened", "expectation-changed"].includes(tag)
+      const anchor = [
+        "assertion-removed",
+        "matcher-widened",
+        "expectation-changed",
+        "property-runs-reduced",
+      ].includes(tag)
         ? before
         : (after ?? before);
       if (anchor) anchors.set(edit, anchor.key);
@@ -697,7 +882,7 @@ function compare(path: string, a: Parts, b: Parts, file: FileEvidence, sourcePat
           edit,
           "Playwright applies a runtime condition. Verify which environments still execute the check.",
         );
-      if (detail) reviews.set(edit, detail);
+      if (detail) reviews.set(edit, reviewed(detail, support?.callers.get(output)));
       edits.push(edit);
     };
     if (kind === "test") {
@@ -711,15 +896,27 @@ function compare(path: string, a: Parts, b: Parts, file: FileEvidence, sourcePat
             : "The file lost declarations and this test has no matched replacement.",
         });
       }
-    } else if (kind === "parameter-rows" || kind === "suite-rows") {
-      for (const [i, was] of removed.entries()) {
-        const next = added[i];
+    } else if (
+      kind === "parameter-rows" ||
+      kind === "suite-rows" ||
+      kind === "loop-rows" ||
+      kind === "support-rows"
+    ) {
+      const offerings = Map.groupBy(added, (f) => f.loop);
+      for (const was of removed) {
+        const next = offerings.get(was.loop)?.shift();
+        if (!next && kind === "support-rows") {
+          emit("parameter-rows", was, undefined, {
+            confidence: "contextual",
+            beforeLine: was.line,
+            reason:
+              "The imported table had " +
+              was.value +
+              " rows. Its new size cannot be determined statically.",
+          });
+        }
         if (!next) continue;
-        const reduced = Number(was.value) > Number(next.value);
-        emit(reduced ? "parameter-rows-removed" : "parameter-rows", was, next, {
-          confidence: reduced ? "direct" : "contextual",
-          reason: "Parameter rows changed from " + was.value + " to " + next.value + ".",
-        });
+        edits.push(rowEdit(path, output, was, next, support?.callers.get(output)));
       }
     } else if (kind === "assertion") {
       const change = renamed.get(output);
@@ -745,7 +942,7 @@ function compare(path: string, a: Parts, b: Parts, file: FileEvidence, sourcePat
           affected.push({ scope: output, line: current[0]!.line, reason });
       }
     } else {
-      for (const [i, now] of added.entries()) emit(kind, removed[i], now);
+      for (const [i, now] of added.entries()) emit(kind, removed[i], now, now.detail);
       if (kind === "runner") for (const was of removed.slice(added.length)) emit(kind, was);
     }
   }
@@ -1016,6 +1213,11 @@ function pairs(changes: Change[]): Pair[] {
           "The test moved with the same setup and actions. Missing checks are reported at their original lines.",
       });
     to.file.notes.push(edit);
+    // The calls can be identical while a named table outside them shrinks.
+    // Reserved moves bypass collect(), so compare their inputs here too.
+    const prior = registrationRows(from.call),
+      current = registrationRows(to.call);
+    if (prior.key !== current.key) to.file.notes.push(rowEdit(to.file.path, to.scope, prior, current));
     for (const { key, check } of lost) {
       const line = lineOf(check.call);
       const loss: Edit = {
@@ -1127,10 +1329,18 @@ export function protectedPath(
   );
 }
 
-export function evidenceBatch(changes: Change[], map: Rules) {
+export function evidenceBatch(changes: Change[], map: Rules, lookup?: TestLookup) {
   const files = pairs(changes);
+  const support = testSupport(files, lookup);
   const results = new Map(
-    files.map((pair) => [pair.path, evidence(pair.path, pair.before, pair.after, map, pair)]),
+    files.map((pair) => {
+      const inputs = support.get(pair.path);
+      const entry = {
+        ...evidence(pair.path, pair.before, pair.after, map, pair, inputs),
+        affected: inputs?.affected,
+      };
+      return [pair.path, entry] as const;
+    }),
   );
   // A scoped scan may select just the deleted path. Return losses to their
   // original file even though the comparison ran at the destination.
@@ -1154,6 +1364,7 @@ export function evidence(
   after: string | undefined,
   map: Rules,
   pair = pairs([{ path, before, after }])[0]!,
+  support?: TestSupport,
 ) {
   const edits: Edit[] = [...pair.notes];
   if (before === after) return { edits, warnings: [] as string[] };
@@ -1192,12 +1403,16 @@ export function evidence(
   if (isSource(path)) {
     const a = pair.old ?? parseSource(pair.previous?.path ?? path, pair.previous?.before ?? before ?? "");
     const b = pair.next ?? parseSource(path, after ?? "");
-    const left = collect(a, pair.moved),
-      right = collect(b, pair.moved);
+    const left = collect(a, pair.moved, support?.before),
+      right = collect(b, pair.moved, support?.after);
     // Reservation removes exact moves from the finding comparison only. The
     // source and destination still contribute their actual tree inventories.
     const full = (source: ts.SourceFile, parts: Parts) =>
-      inventory(pair.moved.size ? collect(source, new Set()) : parts);
+      inventory(
+        pair.moved.size
+          ? collect(source, new Set(), source === a ? support?.before : support?.after)
+          : parts,
+      );
     const incomplete = [a, b].some(
       (source) =>
         !!(source as ts.SourceFile & { parseDiagnostics?: readonly ts.Diagnostic[] }).parseDiagnostics
@@ -1216,7 +1431,7 @@ export function evidence(
       if (pair.moved.size)
         stats.assertions.preserved = stats.after.assertions - inventory(right).assertions;
       stats.assertions.removed += pair.notes.filter((e) => e.kind === "assertion-removed").length;
-      edits.push(...compare(path, left, right, stats, pair.previous?.path));
+      edits.push(...compare(path, left, right, stats, pair.previous?.path, support));
       // The source already contributes the base inventory.
       if (pair.previous) stats.before = emptyCounts();
       if (isTest(path) && after === undefined && !pair.hadTests && !pair.inlined) file("test-deletion");
@@ -1241,6 +1456,8 @@ export function evidence(
       stats.after.tests ||
       stats.before.assertions ||
       stats.after.assertions ||
+      support?.before.tables.size ||
+      support?.after.tables.size ||
       /\.type-tests\.tsx?$/i.test(path)
     )
       counts = stats;

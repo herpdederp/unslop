@@ -1,4 +1,5 @@
 import ts from "typescript";
+import { literalTable } from "./test-tables.js";
 import {
   contextOwner,
   frameworkName,
@@ -165,24 +166,6 @@ export function configNote(path: string, before?: string, after?: string) {
   return;
 }
 
-// Count only literal table boundaries. A spread, sparse array, reference, or
-// malformed template cannot establish how many rows reach the runner.
-function literalRows(table: ts.Expression) {
-  while (
-    ts.isParenthesizedExpression(table) ||
-    ts.isAsExpression(table) ||
-    ts.isTypeAssertionExpression(table) ||
-    ts.isSatisfiesExpression(table)
-  )
-    table = table.expression;
-  if (
-    !ts.isArrayLiteralExpression(table) ||
-    table.elements.some((row) => ts.isSpreadElement(row) || ts.isOmittedExpression(row))
-  )
-    return null;
-  return table.elements.length;
-}
-
 function templateRows(template: ts.TemplateLiteral) {
   if (!ts.isTemplateExpression(template)) return null;
   // Replace each interpolation with one cell, even if it spans several lines.
@@ -210,9 +193,10 @@ export function parameterTable(call: ts.CallExpression) {
         if (ts.isTaggedTemplateExpression(fn))
           return { source: fn.template, rows: templateRows(fn.template) };
         const source = fn.arguments[0];
+        const table = source && fn.arguments.length === 1 ? literalTable(source) : undefined;
         return {
-          source: source ?? fn,
-          rows: source && fn.arguments.length === 1 ? literalRows(source) : null,
+          source: table ?? source ?? fn,
+          rows: table?.elements.length ?? null,
         };
       }
       fn = member;

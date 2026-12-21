@@ -6,7 +6,7 @@ import { emittedDeclarations } from "../src/analysis/emitted.js";
 import { changedDuplicates } from "../src/analysis/duplicates.js";
 import { requestImprovements } from "../src/line/advice.js";
 import { analyze } from "../src/analysis/diff.js";
-import { decide, authority, bundle } from "../src/line/verdict.js";
+import { decide, authority, bundle, evidencePurpose } from "../src/line/verdict.js";
 import { approveSpec, freeze, landed, recordApproval } from "../src/line/lifecycle.js";
 import {
   addressObjection,
@@ -216,13 +216,42 @@ test("T3.evidence · declaration, approval and independent evidence have distinc
   assert.equal(decide(s, ctx, key).proposed, "blocked");
   ctx.extra.declared = [{ edit: edit.id, reason: "Porting code" }];
   assert.equal(decide(s, ctx, key).proposed, "awaiting-evidence");
-  ctx.reviews = [approve(s, b, "10", "evidence/" + edit.id)];
+  ctx.reviews = [approve(s, b, "10", evidencePurpose(ctx.extra.declared[0]!))];
   assert.equal(decide(s, ctx, key).proposed, "awaiting-evidence");
-  ctx.reviews = [approve(s, b, "21", "evidence/" + edit.id)];
+  ctx.reviews = [approve(s, b, "21", evidencePurpose(ctx.extra.declared[0]!))];
   assert.equal(decide(s, ctx, key).proposed, "would-merge");
   ctx.reviews[0]!.commit_id = "a".repeat(40);
   assert.equal(decide(s, ctx, key).proposed, "awaiting-evidence");
 });
+test("a changed justification needs a fresh independent approval for just that edit", async () => {
+  const s = enrolled();
+  const { b, ctx } = await candidate(
+    s,
+    { "src/a.ts": "run();", "src/b.ts": "other();" },
+    { "src/a.ts": "// @ts-ignore\nrun();", "src/b.ts": "// @ts-ignore\nother();" },
+  );
+  const edits = decide(s, ctx, key).edits;
+  assert.equal(edits.length, 2);
+  ctx.extra.declared = edits.map((e) => ({ edit: e.id, reason: "Porting code" }));
+  const signAll = () => {
+    const reviews = ctx.extra.declared.map((d) => approve(s, b, "21", "evidence/" + digest(d)));
+    ctx.reviews = [{ ...reviews[0]!, body: reviews.map((r) => r.body).join("\n") }];
+  };
+  ctx.reviews = [approve(s, b, "21", "evidence/" + edits[0]!.id)];
+  assert.deepEqual(decide(s, ctx, key).approved, {});
+  signAll();
+  assert.equal(decide(s, ctx, key).proposed, "would-merge");
+  ctx.extra.declared.reverse();
+  assert.equal(decide(s, ctx, key).proposed, "would-merge");
+  const changed = ctx.extra.declared[0]!;
+  changed.reason = "Generated interface replaced";
+  const stale = decide(s, ctx, key);
+  assert.deepEqual(stale.waiting, ["evidence-approval/" + changed.edit]);
+  assert.deepEqual(stale.approved, { [edits[0]!.id]: "21" });
+  signAll();
+  assert.equal(decide(s, ctx, key).proposed, "would-merge");
+});
+
 test("T8.gate · sponsor, unenrolled peer, packet edits, concurrent holds, withdrawal and old-policy landing", async () => {
   const s = enrolled(3, policy("full"));
   const { c, ctx, b } = await candidate(s, {}, { "AGENTS.md": "new rules" });

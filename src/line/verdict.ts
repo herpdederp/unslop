@@ -50,6 +50,11 @@ export function reviewPacket(s: State, b: Binding, purpose: string) {
     assignments,
   });
 }
+// Bind each independent approval to the exact rationale it covers. A
+// separate declaration can change without invalidating the other packets.
+export function evidencePurpose({ edit, reason }: Evidence["declared"][number]) {
+  return "evidence/" + digest({ edit, reason });
+}
 export function soloPacket(s: State, b: Binding, extra: Evidence, edit: string) {
   const self = extra.solo.find((item) => item.edit === edit);
   const declared = extra.declared.find((item) => item.edit === edit);
@@ -223,7 +228,7 @@ export function decide(s: State, ctx: Context, key: string) {
   for (const edit of edits) {
     if (edit.bucket === "undeclared") blocked.push("undeclared/" + edit.id);
     if (edit.bucket !== "declared") continue;
-    const reviewer = approval("evidence/" + edit.id, true);
+    const reviewer = approval(evidencePurpose({ edit: edit.id, reason: edit.reason! }), true);
     if (reviewer) approved[edit.id] = reviewer;
     else {
       const self = extra.solo.find((k) => k.edit === edit.id);
@@ -250,7 +255,10 @@ export function decide(s: State, ctx: Context, key: string) {
   const duplicates = records.build?.checks.find((c) => c.check === "duplicates")?.detail;
   const duplicateHits = Array.isArray(duplicates) && duplicates.length > 0;
   const risk = duplicateHits || extra.properties.some((p) => p.raise) ? "High" : maxRisk(a.classes);
-  const behavior = verifyBehavior(s, c, b, a, records, extra, approval, risk);
+  const authorized = new Set(
+    edits.filter((e) => e.bucket === "pre-approved" || approved[e.id]).map((e) => e.id),
+  );
+  const behavior = verifyBehavior(s, c, e, a, records, extra, approval, risk, authorized);
   waiting.push(...behavior.waiting);
   blocked.push(...behavior.blocked);
   manual.push(...behavior.manual);

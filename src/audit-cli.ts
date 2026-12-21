@@ -37,6 +37,7 @@ const usage = [
   "These options enable --factories. Shifts are advisory. --attribution-only skips content checks (text or JSON).",
   "Use --outcomes for an independent event feed or --git-outcomes for explicit later Git references.",
   "--github-outcomes reads a local snapshot of merged PRs and issues for provisional review links.",
+  "PR exports with title, body and lastEditedAt also check test-addition claims by exact merge SHA.",
   "Set --to to end the landing cohort. Pin --head through the end of follow-up for Git and GitHub.",
   "Use --all for every finding in text, --json for data or --html for a standalone report.",
   "By default a completed report exits 0. --fail-on-open exits 1 on outstanding blockers.",
@@ -252,6 +253,23 @@ function readable(report: AuditReport, all: boolean) {
   lines.push("Profile " + report.profileDigest + " · Rules " + report.ruleset);
   if (report.after) lines.push("Exclusive base " + report.after + " → inclusive head " + report.head);
   if (report.review) lines.push(...reviewText(report.review));
+  if (report.testClaims) {
+    const { supported, discrepancies, unknown, items } = report.testClaims;
+    lines.push(
+      "Test addition claims · " +
+        supported +
+        " supported · " +
+        discrepancies +
+        " discrepancies · " +
+        unknown +
+        " unknown",
+    );
+    for (const item of items)
+      if (all || item.status !== "supported")
+        lines.push(
+          "  PR #" + item.pr + " · " + item.commit.slice(0, 12) + " · " + item.status + " · " + item.reason,
+        );
+  }
   if (s.skipped) lines.push("Partial coverage. See --json or --html for omitted paths.");
   if (report.shallowBoundary) lines.push(shallowNote(report.shallowBoundary));
   const net = report.endpoints;

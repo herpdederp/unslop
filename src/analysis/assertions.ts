@@ -1,4 +1,5 @@
 import ts from "typescript";
+import { promiseMatcher } from "./failure-handling.js";
 import { contextOwner, frameworkName, lexicalBinding, syntaxKey, visit } from "./syntax.js";
 
 function unwrap(n: ts.Expression): ts.Expression {
@@ -48,6 +49,14 @@ const broad =
   /^(?:toBeTruthy|toBeFalsy|toBeDefined|toBeGreaterThan(?:OrEqual)?|toBeLessThan(?:OrEqual)?|toMatch|toMatchObject|toContain(?:Equal)?|toBeCloseTo|toBeTypeOf|ok)$/;
 
 export function assertion(call: ts.CallExpression) {
+  // Chaining a rejection handler does not add a second assertion.
+  if (
+    ts.isPropertyAccessExpression(call.expression) &&
+    call.expression.name.text === "catch" &&
+    ts.isCallExpression(call.expression.expression) &&
+    promiseMatcher(call.expression.expression)
+  )
+    return;
   let root: ts.Expression = call.expression;
   const members: string[] = [];
   let subject: ts.Expression | undefined;
@@ -58,6 +67,12 @@ export function assertion(call: ts.CallExpression) {
   }
   if (!ts.isIdentifier(root)) return;
   let name = frameworkName(root);
+  const property =
+    !call.questionDotToken &&
+    !subject &&
+    ((name === "fast-check" && members.length === 1 && members[0] === "assert") ||
+      (name === "fast-check.assert" && !members.length));
+  if (property) name = "assert";
   if (members.at(-1) === "expect" && contextOwner(root)) {
     members.pop();
     name = "expect";
@@ -82,9 +97,11 @@ export function assertion(call: ts.CallExpression) {
   return {
     call,
     matcher,
+    property,
     wildcards,
     // Name simple subjects without putting argument values or literals in reports.
     subjectLabel: subject && subjectName(subject),
+    expression: subject,
     literal: !!subject && isLiteral(subject),
     subject: subject && syntaxKey(subject),
     argument: call.arguments[0],
@@ -114,6 +131,66 @@ function numericBound(value: ts.Expression | undefined) {
     }
   }
   return;
+}
+
+// A runner can override the default number of trials. Never substitute a
+// guessed default for absent, spread, computed or invalid settings.
+function trialSettings(check: Assertion) {
+  const args = check.call.arguments;
+  if (args.length !== 2) return;
+  const options = unwrap(args[1]!);
+  if (!ts.isObjectLiteralExpression(options)) return;
+  const other = new Map<string, string>();
+  let trials: number | undefined;
+  for (const prop of options.properties) {
+    if (!ts.isPropertyAssignment(prop) || !(ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name)))
+      return;
+    const name = prop.name.text;
+    if (name === "numRuns") {
+      const n = numericBound(prop.initializer);
+      if (trials !== undefined || n === undefined || !Number.isSafeInteger(n) || n <= 0) return;
+      trials = n;
+    } else {
+      if (other.has(name)) return;
+      other.set(name, syntaxKey(prop.initializer));
+    }
+  }
+  return { trials, other };
+}
+
+export function trialChange(a: Assertion, b: Assertion) {
+  if (!a.property || !b.property || !a.subject || a.subject !== b.subject) return;
+  const left = trialSettings(a),
+    right = trialSettings(b);
+  if (
+    left?.trials === undefined ||
+    right?.trials === undefined ||
+    left.other.size !== right.other.size ||
+    [...left.other].some(([key, value]) => right.other.get(key) !== value)
+  ) {
+    return {
+      classification: "uncertain" as const,
+      reason:
+        "The property is unchanged. Its run budget or other settings cannot be compared in isolation.",
+    };
+  }
+  const before = left.trials,
+    after = right.trials;
+  const classification =
+    before === after
+      ? ("preserved" as const)
+      : before > after
+        ? ("loosened" as const)
+        : ("tightened" as const);
+  return {
+    classification,
+    reason:
+      "The fast-check numRuns budget changed from " +
+      before +
+      " to " +
+      after +
+      " trials for the same property.",
+  };
 }
 
 // "Once" constrains the number of calls. "With" also constrains a complete
@@ -223,6 +300,98 @@ function receiver(call: ts.CallExpression) {
   )
     return syntaxKey(target);
   return;
+}
+
+// A catch that only captures a rejected operation can be written as a
+// rejects matcher. Require the same call, capture binding and expectation.
+function capturedOperation(error: ts.Expression) {
+  if (!ts.isIdentifier(error)) return;
+  const binding = lexicalBinding(error);
+  if (!binding || !ts.isVariableDeclaration(binding) || binding.initializer) return;
+  const block = binding.parent.parent.parent;
+  if (!ts.isBlock(block)) return;
+  for (const statement of block.statements) {
+    if (statement.end > error.pos || !ts.isTryStatement(statement) || statement.finallyBlock) continue;
+    const handler = statement.catchClause;
+    const operation = statement.tryBlock.statements[0];
+    const save = handler?.block.statements[0];
+    if (
+      !handler?.variableDeclaration ||
+      handler.block.statements.length !== 1 ||
+      statement.tryBlock.statements.length !== 1 ||
+      !operation ||
+      !ts.isExpressionStatement(operation) ||
+      !ts.isAwaitExpression(operation.expression) ||
+      !save ||
+      !ts.isExpressionStatement(save)
+    )
+      continue;
+    const expr = save.expression;
+    if (
+      ts.isBinaryExpression(expr) &&
+      expr.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+      ts.isIdentifier(expr.left) &&
+      lexicalBinding(expr.left) === binding &&
+      ts.isIdentifier(expr.right) &&
+      lexicalBinding(expr.right) === handler.variableDeclaration
+    )
+      return syntaxKey(operation.expression.expression);
+  }
+  return;
+}
+
+// Imported helpers are frequently refactored. These pairings still require
+// review and never establish equivalence or preservation.
+export function helperReplacement(a: Assertion, b: Assertion) {
+  if (!a.expression || !b.expression || a.negated || b.negated) return false;
+  const before = unwrap(a.expression),
+    after = unwrap(b.expression);
+  const same =
+    a.matcher === b.matcher &&
+    a.call.arguments.length === b.call.arguments.length &&
+    a.call.arguments.every((arg, i) => syntaxKey(arg) === syntaxKey(b.call.arguments[i]!));
+  if (
+    same &&
+    ts.isPropertyAccessExpression(before) &&
+    ts.isPropertyAccessExpression(after) &&
+    before.name.text === after.name.text &&
+    ts.isCallExpression(before.expression) &&
+    ts.isCallExpression(after.expression)
+  )
+    return true;
+  const member = b.call.expression;
+  if (
+    !ts.isAwaitExpression(b.call.parent) ||
+    !ts.isPropertyAccessExpression(member) ||
+    !ts.isPropertyAccessExpression(member.expression) ||
+    member.expression.name.text !== "rejects"
+  )
+    return false;
+  const field = ts.isPropertyAccessExpression(before) ? before : undefined;
+  const operation = capturedOperation(field ? unwrap(field.expression) : before);
+  if (!operation) return false;
+  let value = after;
+  if (ts.isIdentifier(value)) {
+    const decl = lexicalBinding(value);
+    if (
+      !decl ||
+      !ts.isVariableDeclaration(decl) ||
+      !decl.initializer ||
+      !ts.isVariableDeclarationList(decl.parent) ||
+      !(decl.parent.flags & ts.NodeFlags.Const)
+    )
+      return false;
+    value = decl.initializer;
+  }
+  if (operation !== syntaxKey(value)) return false;
+  if (!field) return same;
+  return (
+    a.matcher === "toBe" &&
+    !!a.argument &&
+    b.matcher === "toMatchObject" &&
+    !!b.argument &&
+    fields(b.argument)?.get(field.name.text) === syntaxKey(a.argument)
+  );
 }
 
 // Test for implication in both directions before applying the generic

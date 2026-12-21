@@ -81,6 +81,16 @@ export const regressionFixture = z.strictObject({
   test: z.string().min(1),
 });
 export type RegressionFixture = z.infer<typeof regressionFixture>;
+export function readRegressionRun(value: unknown) {
+  const run = output.extend({ compiled: z.boolean() }).parse(value);
+  if (!run.compiled) return;
+  const report = suite.parse(run.events);
+  return {
+    code: run.code,
+    report,
+    files: report.testResults.map((file) => ({ ...file, path: relative(file.name) })),
+  };
+}
 export type Regression = {
   fixture: string;
   check: string;

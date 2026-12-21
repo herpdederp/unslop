@@ -83,6 +83,7 @@ ${weekly?.styles ?? ""}
 <h1>${weekly ? "Weekly evidence review" : "Evidence audit"}</h1>
 <p id="range"></p><p class="muted" id="volume"></p>
 <details id="identity"><summary>Revisions and settings</summary></details>
+<details id="test-claims" hidden><summary>Test addition claims</summary></details>
 ${weekly?.panel ?? ""}
 <section id="stats" aria-label="Quick filters"></section>
 <p class="muted" id="summary"></p>
@@ -150,6 +151,19 @@ const link=(root,label,path)=>{
 if(report.github)document.title=report.github+' · Unslop evidence audit';
 link(el('head'),(report.github||'First parent')+' · '+short(report.head),'commit/'+report.head);
 el('range').textContent=date(report.from)+' – '+date(report.to)+' UTC';
+if(report.testClaims){
+ const panel=el('test-claims'),claims=report.testClaims;
+ panel.hidden=false;
+ panel.querySelector('summary').textContent+=' · '+num(claims.supported)+' supported · '+num(claims.discrepancies)+' discrepancies · '+num(claims.unknown)+' unknown';
+ onExpand(panel,()=>{
+  for(const item of claims.items){
+   const row=add(panel,'p','');
+   link(row,'PR #'+item.pr,'pull/'+item.pr);
+   row.append(' · ');link(row,short(item.commit),'commit/'+item.commit);
+   row.append(' · '+item.status+' · '+item.reason);
+  }
+ });
+}
 for(const [label,value] of [['Exclusive base',report.after],['Head',report.head],['Profile',report.profileDigest],['Rules',report.ruleset]])if(value)add(el('identity'),'code',label+' · '+value).style.display='block';
 const stillOpen=commits.filter(c=>c.findings.some(f=>f.severity==='blocking'&&f.status==='outstanding')).length;
 el('volume').textContent=num(s.paths)+' changed paths · '+num(s.blocked)+' commits with blockers ('+num(stillOpen)+' still flagged) · '+num(s.informationalOnly)+' with information only · '+num(s.noFindings)+' without findings';

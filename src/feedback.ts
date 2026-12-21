@@ -1,7 +1,8 @@
 import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { z } from "zod";
-import { evidence } from "./analysis/evidence.js";
+import { evidenceBatch } from "./analysis/evidence.js";
+import { treeTests } from "./analysis/test-support.js";
 import { filePath, gitSha, paths, requireThat, validTree, type Tree } from "./core.js";
 import { editRules, type RiskMap } from "./policy.js";
 import { git, readTree, textOf } from "./source.js";
@@ -45,7 +46,12 @@ export async function editFeedback(root: string, file?: string, policy?: RiskMap
   const before = readTree(root, gitSha.parse(settings.tree)).files;
   const tree = workingTree(root);
   const touched = paths(before, tree).filter((p) => !file || p === filePath.parse(file));
-  const changes = touched.map((path) => ({ path, ...evidence(path, before[path], tree[path], rules) }));
+  const batch = evidenceBatch(
+    touched.map((path) => ({ path, before: before[path], after: tree[path] })),
+    rules,
+    treeTests(before, tree),
+  );
+  const changes = touched.map((path) => ({ path, ...batch.get(path)! }));
   const current = await inspect(tree, rules, before["tsconfig.json"], file ? [file] : undefined);
   const { findings } = ratchet(current.findings, rules.baseline);
   const edits = changes.flatMap((c) => c.edits);

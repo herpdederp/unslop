@@ -6,6 +6,7 @@ import { loadProfile } from "./profile.js";
 import { logFindings } from "./log.js";
 import { workingChanges } from "./worktree.js";
 import { relatedChanges } from "./context.js";
+import { gitTests } from "./test-context.js";
 
 export function scan(options: {
   repo: string;
@@ -32,7 +33,8 @@ export function scan(options: {
           .parse(JSON.parse(readFileSync(options.declarations, "utf8")));
   const { root, base, changes } = workingChanges(options.repo, options.base, options.file);
   const partial = !!options.file?.length;
-  let report = checkEvidence(changes, declarations, partial, protect, { unprotect });
+  const lookup = gitTests(root)(base, partial);
+  let report = checkEvidence(changes, declarations, partial, protect, { unprotect, lookup });
   if (
     partial &&
     report.findings.some((f) =>
@@ -48,7 +50,7 @@ export function scan(options: {
   ) {
     const related = relatedChanges(root, base, changes);
     if (related.length)
-      report = checkEvidence(changes, declarations, true, protect, { related, unprotect });
+      report = checkEvidence(changes, declarations, true, protect, { related, unprotect, lookup });
   }
   const log = options.log ? logFindings(options.log, root, base, report, options.task) : undefined;
   return { root, changes, report: { base, profileDigest, ...report, log } };

@@ -246,6 +246,9 @@ export class Controller {
       "frozen-evidence",
     );
     routeEvidence(job.analysis.edits, c.spec, evidence.declared);
+    // A cached decision can describe approval of the previous rationale.
+    // Recompute it on the next step, even if its waiting list is identical.
+    if (digest(job.extra) !== digest(evidence)) delete job.last;
     job.extra = evidence;
     await j.save(stream(execution), "evidence", job, at);
   }

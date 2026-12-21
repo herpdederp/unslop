@@ -5,7 +5,8 @@ import { z } from "zod";
 import { LineError } from "./core.js";
 import { explain, protectGlobs } from "./evidence/check.js";
 import { scan } from "./evidence/scan.js";
-import { selectable } from "./evidence/worktree.js";
+import { selectable, worktreeRoot } from "./evidence/worktree.js";
+import { logStop } from "./evidence/log.js";
 
 // Claude Code and Codex send these events as they are. Copilot stamps each event
 // and adds its own name for the tool result and the stop reason.
@@ -20,6 +21,8 @@ const event = z.discriminatedUnion("hook_event_name", [
   }),
   z.object({
     hook_event_name: z.literal("Stop"),
+    session_id: z.unknown().optional(),
+    sessionId: z.unknown().optional(),
     cwd: z.string().min(1),
     stop_hook_active: z.boolean().optional(),
     stop_reason: z.unknown().optional(),
@@ -82,7 +85,7 @@ const failure = (error: unknown) =>
   (error instanceof LineError ? error.code : "invalid input or unavailable files");
 
 type Check = { name: string; program: string; args: string[] };
-function run(root: string, step: Check) {
+function run(root: string, step: Check): string | { interrupted: string } | undefined {
   const result = spawnSync(step.program, step.args, {
     cwd: root,
     encoding: "utf8",
@@ -93,7 +96,8 @@ function run(root: string, step: Check) {
   });
   if (result.status === 0) return;
   const error = result.error?.message ?? (result.stderr + "\n" + result.stdout).trim().slice(-1800);
-  return step.name + " failed. " + (error || "Run this check locally to inspect its output.");
+  const message = step.name + " failed. " + (error || "Run this check locally to inspect its output.");
+  return result.error || result.status === null ? { interrupted: message } : message;
 }
 
 // Run installed product tools only. The Windows shell receives a fixed command,
@@ -120,11 +124,44 @@ function checks(root: string, base: string, full: boolean): Check[] {
   ];
 }
 
-export function handleHook(input: unknown, env = process.env, execute = run) {
+type Reply =
+  | { decision: "block"; reason: string }
+  | { systemMessage?: string }
+  | { additionalContext: string }
+  | { warning: string }
+  | { hookSpecificOutput: { hookEventName: "PostToolUse"; additionalContext: string } };
+export function handleHook(input: unknown, env = process.env, execute = run): Reply {
   const e = event.parse(named(input));
   const stopping = e.hook_event_name === "Stop";
+  const observation = env.UNSLOP_OBSERVE_LOG;
+  const session = stopping
+    ? [e.session_id, e.sessionId, env.UNSLOP_SESSION].find(
+        (s): s is string => typeof s === "string" && !!s.trim(),
+      )
+    : undefined;
+  // Observation is an explicit, silent alternative to enforcement. Leave
+  // tool calls and recursive stops out of the interruption denominator.
+  if (observation && !stopping) return {};
+  function record(
+    root: string | undefined,
+    status: Parameters<typeof logStop>[3],
+    checks: Parameters<typeof logStop>[4],
+    rules: string[] = [],
+  ) {
+    try {
+      logStop(observation!, root ?? worktreeRoot(e.cwd), session, status, checks, rules);
+      return {};
+    } catch (error) {
+      return {
+        systemMessage:
+          "Unslop could not record this stop. " +
+          (error instanceof LineError ? error.code : "Check the observation log."),
+      };
+    }
+  }
+  if (observation && stopping && e.stop_hook_active) return record(undefined, "guarded", "unavailable");
   const copilot = e.timestamp !== undefined && (stopping ? e.stop_reason : e.tool_result) !== undefined;
-  const respond = (message: string, blocking: boolean) => {
+  const respond = (message: string, blocking: boolean): Reply => {
     if (!message) return {};
     // Copilot cannot block after an edit. It appends this context to the result.
     if (copilot && !stopping) return { additionalContext: message };
@@ -171,7 +208,11 @@ export function handleHook(input: unknown, env = process.env, execute = run) {
     }
     const { root, report, changes } = checked;
     const messages = [explain(report), unchecked];
+    const rules = report.findings
+      .filter((f) => f.severity === "blocking" && !f.declared)
+      .map((f) => f.kind);
     let blocked = mayBlock && report.blocking > 0;
+    let incomplete = report.counts.incomplete;
     if (stopping && changes.length && env.UNSLOP_SKIP_PROJECT_CHECKS !== "1") {
       const full = changes.some(
         (c) =>
@@ -183,13 +224,29 @@ export function handleHook(input: unknown, env = process.env, execute = run) {
       for (const step of checks(root, report.base, full)) {
         const failure = execute(root, step);
         if (failure) {
-          messages.push(failure);
+          rules.push(
+            step.name === "Vitest"
+              ? "project-tests"
+              : step.name === "tsc"
+                ? "project-types"
+                : "project-lint",
+          );
+          if (typeof failure !== "string") incomplete = true;
+          messages.push(typeof failure === "string" ? failure : failure.interrupted);
           blocked = true;
         }
       }
     }
+    if (observation)
+      return record(
+        root,
+        incomplete ? "incomplete" : "completed",
+        !changes.length ? "unchanged" : env.UNSLOP_SKIP_PROJECT_CHECKS === "1" ? "evidence" : "project",
+        rules,
+      );
     return respond(messages.filter(Boolean).join("\n"), blocked);
   } catch (error) {
+    if (observation) return record(undefined, "incomplete", "unavailable");
     return respond(failure(error), mayBlock);
   }
 }

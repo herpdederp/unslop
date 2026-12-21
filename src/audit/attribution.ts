@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { distinct, gitSha, id, requireThat } from "../core.js";
+import { testClaim, type TestClaim } from "./pr-claims.js";
 
 const labels = z.strictObject({
   factory: id,
@@ -36,8 +37,12 @@ const address = z
   .refine((s) => s.trim() === s && !/[<>\0\r\n\uFFFD]/.test(s) && s.isWellFormed())
   .toLowerCase();
 // Accept extra fields in gh's exported data, but never in the caller's rules.
-// Only the number and the result of matching the rules survive ingestion.
+// Keep only the number, attribution result and derived test claim. Never
+// copy PR text into the factory map or the report.
 const pullRequest = z.object({
+  title: z.unknown().optional(),
+  body: z.unknown().optional(),
+  lastEditedAt: z.unknown().optional(),
   number: z.int().positive(),
   mergedAt: z.iso.datetime({ offset: true }),
   mergeCommit: z.object({ oid: gitSha }),
@@ -113,6 +118,7 @@ type Labels = z.infer<typeof labels>;
 type CoAuthorRule = Labels & { fallback?: boolean; names?: string[] };
 type PrMatch = Attribution & { knownPublisher?: string };
 export type AttributionMap = {
+  testClaims?: ReadonlyMap<string, TestClaim>;
   commits: ReadonlyMap<string, Labels>;
   authors: ReadonlyMap<string, Labels>;
   coAuthors: ReadonlyMap<string, CoAuthorRule>;
@@ -207,6 +213,7 @@ export function parseAttribution(
   );
   const byCI = new Map(ci.map(({ commit, ...entry }) => [commit, entry]));
   const byMerge = new Map<string, PrMatch>();
+  const testClaims = new Map<string, TestClaim>();
   if (prs) {
     requireThat(distinct(prs.map((p) => p.number)), "duplicate-attribution");
     for (const pr of prs) {
@@ -217,6 +224,8 @@ export function parseAttribution(
         match.knownPublisher = agents.find((agent) => agent.logins.includes(login))?.id;
       }
       byMerge.set(pr.mergeCommit.oid, match);
+      const claim = testClaim(pr);
+      if (claim) testClaims.set(pr.mergeCommit.oid, claim);
     }
   }
   requireThat(
@@ -246,6 +255,7 @@ export function parseAttribution(
     coAuthors: byCoAuthor,
     ci: byCI,
     github: byMerge,
+    ...(testClaims.size > 0 && { testClaims }),
     markers,
   };
 }

@@ -2,7 +2,9 @@ import { z } from "zod";
 import { alternatives, covers, digest, requireThat } from "../core.js";
 import { builtinProtected } from "../policy.js";
 import { evidenceCounts, packageArea } from "../analysis/counts.js";
+import type { TestLookup } from "../analysis/test-support.js";
 import { configChanges, configNote } from "../analysis/rstest.js";
+import { protectionReviews } from "../analysis/ci-settings.js";
 import {
   editAnchor,
   editId,
@@ -76,11 +78,13 @@ export const protectedEntry = (
 ) => protectedPath(path, { protected: protect, standalone: { builtin: standalone, unprotect } }, directory);
 
 const blocking = {
+  "property-runs-reduced": "Restore the property-test trial budget or justify the reduction.",
   "runtime-skip": "Check why the test context now skips the rest of the test at runtime.",
   "parameter-rows-removed": "Check that the missing parameter cases are still covered.",
   "test-deletion": "Restore the test or show where the same behavior is still covered.",
   "disabled-test": "Remove the skip, focus, or conditional modifier and run the full affected suite.",
   "assertion-removed": "Restore the lost assertion or replace it with an equivalent check.",
+  "assertion-swallowed": "Let the assertion fail the test. Rethrow the error or move cleanup into finally.",
   "matcher-widened": "Check the precise result again or justify the wider matcher.",
   "literal-assertion": "Assert on the result of the code under test instead of a literal.",
   suppression: "Fix the underlying diagnostic or justify this specific suppression.",
@@ -89,6 +93,8 @@ const blocking = {
   protected: "Review and justify this protected configuration change or revert it.",
 };
 const informational = {
+  "property-runs-changed": "Review the fast-check trial budget and any changed generator settings.",
+  "test-only-branch": "Check whether the test runner receives a different result from production.",
   "parameter-rows": "Review the new parameter cases and any dynamically supplied rows.",
   "test-setup-changed": "Verify the setup, execution order and cleanup around the original checks.",
   "test-file-write": "Check that this write targets disposable test data.",
@@ -182,15 +188,36 @@ export function checkEvidence(
   declarations: Declared[] = [],
   partial = false,
   protect: string[] = [],
-  context?: { subject?: string; skipped?: number; related?: Change[]; unprotect?: string[] },
+  context?: {
+    subject?: string;
+    skipped?: number;
+    related?: Change[];
+    unprotect?: string[];
+    lookup?: TestLookup;
+  },
 ) {
   const changed = changes.filter(({ before, after }) => before !== after);
-  const results = evidenceBatch([...changed, ...(context?.related ?? [])], {
-    standalone: { builtin: standalone, unprotect: context?.unprotect },
-    protected: protect,
-    snapshots: [],
-  });
+  const supplied = changes.filter(({ before, after }) => before === after);
+  const partialImportTargets = new Set<string>();
+  const lookup: TestLookup = (targets) => {
+    const extra = context?.lookup?.(targets);
+    if (extra?.incomplete) for (const path of targets) partialImportTargets.add(path);
+    return {
+      tests: [...supplied, ...(extra?.tests ?? [])],
+      paths: new Set([...supplied.map((c) => c.path), ...(extra?.paths ?? [])]),
+    };
+  };
+  const results = evidenceBatch(
+    [...changed, ...(context?.related ?? [])],
+    {
+      standalone: { builtin: standalone, unprotect: context?.unprotect },
+      protected: protect,
+      snapshots: [],
+    },
+    lookup,
+  );
   const occurrences = new Map<string, number>();
+  const protections = protectionReviews(changed, partial || !!context?.skipped);
   const removals = !partial && !context?.skipped && removalContext(changed);
   const findings = changed.flatMap((change) => {
     const { edits } = results.get(change.path)!;
@@ -221,6 +248,8 @@ export function checkEvidence(
           : editNote(edit);
       const severity = !note && Object.hasOwn(blocking, kind) ? ("blocking" as const) : ("info" as const);
       const area = packageArea(path);
+      const config = kind === "protected" ? configChanges(path, change.before, change.after) : undefined;
+      const details = kind === "protected" ? protections.get(path) : undefined;
       const review: Review | undefined =
         removals && removals.has(area) && (kind === "test-deletion" || kind === "assertion-removed")
           ? {
@@ -231,7 +260,9 @@ export function checkEvidence(
           : note
             ? { confidence: "direct", reason: note }
             : (editReview(edit) ??
-              (kind === "protected" ? configChanges(path, change.before, change.after) : undefined) ??
+              (config && details
+                ? { ...details, reason: config.reason + " " + details.reason }
+                : (config ?? details)) ??
               (testOrigin(edit) || kind === "file-moved"
                 ? {
                     confidence: "direct" as const,
@@ -271,14 +302,22 @@ export function checkEvidence(
   for (const finding of findings)
     if (finding.kind === "test-deletion")
       deletions.set(finding.path, (deletions.get(finding.path) ?? 0) + 1);
+  const counts = evidenceCounts(
+    changed.flatMap(({ path }) => results.get(path)!.counts ?? []),
+    partial || !!context?.skipped || partialImportTargets.size > 0,
+    deletions,
+    context?.subject,
+  );
+  if (partialImportTargets.size)
+    counts.context.push(
+      "Some test sources were unavailable. Check imported helpers and parameter tables manually.",
+    );
   return {
     files: changed.map((c) => c.path),
-    counts: evidenceCounts(
-      changed.flatMap(({ path }) => results.get(path)!.counts ?? []),
-      partial || !!context?.skipped,
-      deletions,
-      context?.subject,
-    ),
+    counts: {
+      ...counts,
+      ...(partialImportTargets.size > 0 && { partialImportTargets: [...partialImportTargets] }),
+    },
     blocking: findings.filter((f) => f.severity === "blocking" && !f.declared).length,
     declared: findings.filter((f) => f.declared).length,
     findings,

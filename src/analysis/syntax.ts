@@ -165,6 +165,10 @@ export function lexicalBinding(id: ts.Identifier, from: ts.Node = id.parent) {
   return;
 }
 function frameworkExport(module: string, name: string) {
+  if (module === "fast-check") {
+    if (name === "assert") return "fast-check.assert";
+    if (name === "*" || name === "default") return "fast-check";
+  }
   if (/^(?:node:)?assert(?:\/strict)?$/.test(module)) return "assert";
   if ((module === "node:test" || module === "@playwright/test") && name === "default") return "test";
   if (/^(?:vitest|@jest\/globals|node:test|@playwright\/test|@rstest\/core|chai)$/.test(module))

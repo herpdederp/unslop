@@ -90,7 +90,7 @@ import { probeTrend, type Probe } from "../line/metrics.js";
 import { observation } from "../line/baseline.js";
 import { measurements, recordObservation, verifyMeasurements } from "./measurements.js";
 import { lineReport, retainedBundle } from "./reports.js";
-import { reviewPacket, soloPacket } from "../line/verdict.js";
+import { evidencePurpose, reviewPacket, soloPacket } from "../line/verdict.js";
 import { advisorStep, policySchema, specSchema } from "../policy.js";
 import { selectionSchema, type Proof } from "../trim/selector.js";
 import { inventoryGap, recordDecoys, resumeTrims, scoreDecoys, shadowReport } from "../trim/decoys.js";
@@ -577,7 +577,6 @@ export class Operations {
         const b = job.execution.binding,
           v = job.extra;
         const purposes = [
-          ...v.declared.map((d) => "evidence/" + d.edit),
           ...v.manual.map((m) => "human/" + digest(m)),
           ...Object.entries(v.evidenceTests).map(([check, test]) => "test-map/" + digest({ check, test })),
           ...v.waivers.map((x) => "waive/" + digest(x)),
@@ -585,13 +584,18 @@ export class Operations {
         ];
         return {
           ...status,
-          edits: job.analysis.edits.map((e) => ({
-            id: editId(e),
-            path: e.path,
-            kind: e.kind,
-            output: e.output,
-          })),
-          approvals: purposes.map((purpose) => ({ purpose, packet: reviewPacket(s, b, purpose) })),
+          rewrites: job.last?.behavior.rewrites,
+          edits: job.analysis.edits.map((e) => {
+            const id = editId(e);
+            return { id, path: e.path, kind: e.kind, output: e.output, review: job.analysis.reviews?.[id] };
+          }),
+          approvals: [
+            ...v.declared.map((d) => {
+              const purpose = evidencePurpose(d);
+              return { edit: d.edit, purpose, packet: reviewPacket(s, b, purpose) };
+            }),
+            ...purposes.map((purpose) => ({ purpose, packet: reviewPacket(s, b, purpose) })),
+          ],
           solo: v.solo
             .filter((x) => v.declared.some((d) => d.edit === x.edit))
             .map((x) => ({ edit: x.edit, packet: soloPacket(s, b, v, x.edit) })),
@@ -634,6 +638,7 @@ export class Operations {
           context: c.intent,
           spec: c.spec,
           analysis: job.analysis,
+          rewrites: job.last?.behavior.rewrites,
           evidence: job.extra,
           gateReview,
         };

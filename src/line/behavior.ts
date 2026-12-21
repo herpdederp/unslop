@@ -1,8 +1,9 @@
 import { z } from "zod";
 import { digest, distinct, githubId, gitSha, hash, id, reason, type Risk } from "../core.js";
 import type { Analysis } from "../analysis/diff.js";
+import { assessRewrites } from "../analysis/rewrites.js";
 import { mutationSummary, type MutationSummary, type Run } from "../analysis/mutation.js";
-import type { Binding, Records } from "../records/contract.js";
+import type { Execution, Records } from "../records/contract.js";
 import type { Regression } from "../worker/suite.js";
 import { authors, type Change, type State } from "./state.js";
 
@@ -49,13 +50,15 @@ type Mapping = {
 export function verifyBehavior(
   s: State,
   c: Change,
-  b: Binding,
+  execution: Execution,
   analysis: Analysis,
   records: Records,
   extra: Evidence,
   approval: Approval,
   risk: Risk,
+  approvedEdits: ReadonlySet<string>,
 ) {
+  const b = execution.binding;
   const blocked: string[] = [],
     waiting: string[] = [],
     manual: string[] = [],
@@ -64,6 +67,17 @@ export function verifyBehavior(
   const build = records.build?.checks ?? [],
     suite = build.find((c) => c.check === "suite");
   const scenario = records.verify?.checks.find((c) => c.check === "holdout");
+  const rewrites = assessRewrites(
+    analysis.rewrites ?? [],
+    b,
+    execution.id,
+    suite?.status === "pass" && records.build?.receipt.execution === execution.id
+      ? suite.detail
+      : undefined,
+    approvedEdits,
+  );
+  for (const r of rewrites)
+    if (r.outcome !== "both-pass") findings.push("rewrite-" + r.outcome + "/" + r.test);
   let mutation: MutationSummary | undefined;
   const measure = build.find((c) => c.check === "mutation");
   if (measure?.status === "pass" && measure.detail) {
@@ -138,9 +152,16 @@ export function verifyBehavior(
       const test = direct ?? custom;
       if (test) {
         const path = test.split(" > ")[0]!;
-        const changed = analysis.changed.includes(path);
+        // A previously authored test can now run with the candidate's
+        // assertion helper or parameter data, including a suite's table.
+        const changed = analysis.changed.includes(path) || analysis.tests.includes(test);
         const author = changed ? c.author : (s.policy.suite.authors[test] ?? c.author);
         const assessment = mutation?.attribution.find((item) => item.test === test);
+        const rewrite = rewrites.find((r) => r.test === test);
+        const needsIntent = rewrite?.outcome === "changed-intent" && !rewrite.intentApproved;
+        if (needsIntent) waiting.push("rewrite-intent/" + criterion);
+        const unreliable =
+          needsIntent || rewrite?.outcome === "lost-check" || rewrite?.outcome === "unverified";
         mapping.push({
           criterion,
           check,
@@ -153,7 +174,7 @@ export function verifyBehavior(
             suite.status === "pass" &&
             !suite.suite.failed.includes(test),
           independent: !changed && independent(author),
-          unmeasured: changed && (!assessment || assessment.outcome === "unmeasured"),
+          unmeasured: unreliable || (changed && (!assessment || assessment.outcome === "unmeasured")),
         });
       }
       for (const note of extra.manual.filter((m) => m.criterion === criterion && m.check === check)) {
@@ -183,5 +204,5 @@ export function verifyBehavior(
       }
     }
   }
-  return { blocked, waiting, manual, findings, mapping, mutation, regression };
+  return { blocked, waiting, manual, findings, mapping, mutation, regression, rewrites };
 }

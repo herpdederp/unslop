@@ -2,7 +2,7 @@ import { parseArgs } from "node:util";
 import { z } from "zod";
 import { LineError, requireThat } from "./core.js";
 import { explain } from "./evidence/check.js";
-import { review } from "./evidence/log.js";
+import { observations, review } from "./evidence/log.js";
 import { scan } from "./evidence/scan.js";
 
 const usage = [
@@ -11,6 +11,7 @@ const usage = [
   "Repeat --unprotect to omit built-in path matches. Explicit protections take precedence.",
   "Repeat --protect to add repository-relative globs. Quote each pattern and use forward slashes.",
   "evidence review --log FILE",
+  "evidence observations --log FILE",
   "evidence judge --log FILE --id ID --verdict right|wrong [--note TEXT]",
 ].join("\n");
 const string = { type: "string" } as const;
@@ -41,9 +42,12 @@ export function evidenceMain(args: string[]) {
     if (positionals.length) {
       const [action] = positionals;
       requireThat(
-        v.log && positionals.length === 1 && (action === "review" || action === "judge"),
+        v.log &&
+          positionals.length === 1 &&
+          (action === "review" || action === "judge" || action === "observations"),
         "invalid-action",
       );
+      if (action === "observations") return console.log(JSON.stringify(observations(v.log), null, 2));
       requireThat(action !== "judge" || (v.id && v.verdict), "missing-judgment");
       const decision = action === "judge" ? { id: v.id!, verdict: v.verdict!, note: v.note } : undefined;
       return console.log(JSON.stringify(review(v.log, decision), null, 2));

@@ -9,6 +9,7 @@ import type { Task } from "./guest.js";
 import type { Guest } from "./docker.js";
 import { ratchet, type Finding } from "./findings.js";
 import { observeRegression, observeSuite, type RegressionFixture } from "./suite.js";
+import { observeRewrites } from "./rewrites.js";
 import { artifact } from "./verify.js";
 
 const finding = z.object({
@@ -119,7 +120,14 @@ export async function supervise(plan: JobPlan, inputs: BuildInputs, guest: Guest
       (["discover", "suite"] as const).map((action) => guest.run({ ...work, action })),
     );
     const observed = observeSuite(plan.suite!, after, discovery, result);
-    return { status: observed.ok ? "pass" : "fail", suite: observed.report };
+    const rewrites = observed.ok
+      ? await observeRewrites(plan, before, after, changed, map, guest)
+      : undefined;
+    return {
+      status: observed.ok ? "pass" : "fail",
+      suite: observed.report,
+      ...(rewrites && { detail: { rewrites } }),
+    };
   });
   if (plan.required.includes("regression"))
     await observe("regression", async () => {

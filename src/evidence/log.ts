@@ -25,7 +25,15 @@ const verdict = z.strictObject({
   verdict: z.enum(["right", "wrong"]),
   note: reason.optional(),
 });
-const record = z.discriminatedUnion("event", [finding, verdict]);
+const stop = z.strictObject({
+  event: z.literal("stop"),
+  at: z.string(),
+  session: hash.optional(),
+  status: z.enum(["completed", "incomplete", "guarded"]),
+  rules: z.array(z.string().regex(/^[a-z][a-z0-9-]*$/)),
+  checks: z.enum(["project", "evidence", "unchanged", "unavailable"]),
+});
+const record = z.discriminatedUnion("event", [finding, verdict, stop]);
 type Observation = z.infer<typeof finding>;
 
 function ledger(file: string, root?: string) {
@@ -55,9 +63,11 @@ function ledger(file: string, root?: string) {
   requireThat(!text || text.endsWith("\n"), "incomplete-log");
   const seen = new Map<string, Observation>(),
     judged = new Map<string, "right" | "wrong">();
+  const stops: z.infer<typeof stop>[] = [];
   for (const line of text.split("\n").filter(Boolean)) {
     const entry = record.parse(JSON.parse(line));
-    if (entry.event === "finding") seen.set(entry.id, entry);
+    if (entry.event === "stop") stops.push(entry);
+    else if (entry.event === "finding") seen.set(entry.id, entry);
     else {
       requireThat(seen.has(entry.id) && !judged.has(entry.id), "invalid-judgment");
       judged.set(entry.id, entry.verdict);
@@ -66,7 +76,49 @@ function ledger(file: string, root?: string) {
   function append(row: z.infer<typeof record>) {
     appendFileSync(path, JSON.stringify(record.parse(row)) + "\n", { mode: 0o600 });
   }
-  return { seen, judged, append };
+  return { seen, judged, append, stops };
+}
+
+// Findings are deduplicated per task. Stops deliberately are not. Each
+// completed hook invocation is one opportunity to interrupt the user.
+export function logStop(
+  file: string,
+  root: string,
+  session: string | undefined,
+  status: z.infer<typeof stop>["status"],
+  checks: z.infer<typeof stop>["checks"],
+  rules: string[],
+) {
+  ledger(file, root).append({
+    event: "stop",
+    at: new Date().toISOString(),
+    session: session ? digest([root, session]) : undefined,
+    status,
+    checks,
+    rules: status === "completed" ? [...new Set(rules)].sort() : [],
+  });
+}
+
+export function observations(file: string) {
+  const { stops } = ledger(file);
+  const complete = stops.filter((s) => s.status === "completed");
+  const interrupted = complete.filter((s) => s.rules.length);
+  const sessions = (list: typeof stops) =>
+    new Set(list.flatMap((s) => (s.session ? [s.session] : []))).size;
+  const counts = (items: string[]) =>
+    Object.fromEntries([...Map.groupBy(items, (s) => s)].map(([k, v]) => [k, v.length]));
+  return {
+    completed: complete.length,
+    wouldBlock: interrupted.length,
+    interruptionRate: complete.length ? interrupted.length / complete.length : null,
+    sessions: sessions(complete),
+    interruptedSessions: sessions(interrupted),
+    withoutSession: complete.filter((s) => !s.session).length,
+    incomplete: stops.filter((s) => s.status === "incomplete").length,
+    guarded: stops.filter((s) => s.status === "guarded").length,
+    checks: counts(complete.map((s) => s.checks)),
+    rules: counts(complete.flatMap((s) => [...new Set(s.rules)])),
+  };
 }
 
 // A repeat scan of the same edit on the same task counts once. Keep source,

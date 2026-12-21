@@ -19,6 +19,8 @@ export const weakeningKinds: ReadonlySet<string> = new Set([
   "runtime-skip",
   "parameter-rows-removed",
   "assertion-removed",
+  "assertion-swallowed",
+  "property-runs-reduced",
   "matcher-widened",
   "literal-assertion",
 ]);
