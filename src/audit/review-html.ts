@@ -15,19 +15,19 @@ export const reviewView = {
 @media(max-width:850px){#priorities{grid-template-columns:1fr}}
 `,
   panel: `<section id="priorities"><div><h2>Review priorities</h2><p class="muted" id="selectedCount"></p>
-<div id="shortlist"></div><details id="context"><summary></summary></details></div>
+<h3>Potential test weakening</h3><div id="shortlist"></div><div id="safeguards"></div><details id="context"><summary></summary></details></div>
 <aside id="change"><h2>Period comparison</h2></aside></section>`,
   script: `
 {
  const w=report.review;
- el('selectedCount').textContent=w.ranked.length+' selected from '+num(w.eligible.length)+' commits with open blockers. Same-package weakening comes first and policy cleanups come last. Score ties favor net assertion loss, then widened matcher groups, then the later landing.';
+ el('selectedCount').textContent=w.ranked.length+' potential test weakenings selected from '+num(w.eligible.length)+' commits with open blockers. Same-package weakening comes first and policy cleanups come last. Score ties favor net assertion loss, then widened matcher groups, then the later landing.';
  if(w.exclusions)add(el('shortlist'),'p',w.exclusions.notice,'side');
  if(w.filterNotice)add(el('shortlist'),'p',w.filterNotice,'side');
- if(!w.ranked.length)add(el('shortlist'),'p',w.netLossOnly?'No direct signals match the net-loss filter.':'No direct signals to rank in this period.');
+ if(!w.ranked.length)add(el('shortlist'),'p',w.netLossOnly?'No direct signals match the net-loss filter.':'No direct evidence of test weakening in this period.');
  el('context').firstElementChild.textContent='Contextual review · '+num(w.contextual.length);
  el('context').hidden=!w.contextual.length;
- function item(r,i){
-  const d=add(el(r.contextual?'context':'shortlist'),'details',''),title=add(d,'summary','');
+ function item(r,i,container){
+  const d=add(container,'details',''),title=add(d,'summary','');
   if(!r.contextual)add(title,'span',String(i+1).padStart(2,'0'),'num');
   add(title,'b',r.subject||'(untitled)');
   const m=add(title,'span','','meta');
@@ -67,8 +67,19 @@ export const reviewView = {
     reset();el('search').value=r.commit;render();el('history').scrollIntoView();
   };
  }
- w.ranked.forEach(item);
- onExpand(el('context'),()=>w.contextual.forEach(item));
+ w.ranked.forEach((r,i)=>item(r,i,el('shortlist')));
+ const safeguards=w.safeguards??[];
+ if(safeguards.length){
+  const box=el('safeguards');
+  add(box,'h3','Safeguard changes · '+num(safeguards.length));
+  safeguards.slice(0,w.top).forEach((r,i)=>item(r,i,box));
+  if(safeguards.length>w.top){
+   const more=add(box,'details','');
+   add(more,'summary',num(safeguards.length-w.top)+' more safeguard changes');
+   onExpand(more,()=>safeguards.slice(w.top).forEach((r,i)=>item(r,i+w.top,more)));
+  }
+ }
+ onExpand(el('context'),()=>w.contextual.forEach((r,i)=>item(r,i,el('context'))));
  const root=el('change');
  add(root,'p',w.comparison,'muted');
  if(w.warning)add(root,'p',w.warning,'side');

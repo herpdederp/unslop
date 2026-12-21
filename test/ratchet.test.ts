@@ -117,7 +117,7 @@ test("audit tracks each increase against its original allowance and credits subs
     open.commits.map((c) => c.findings[0]?.status),
     ["outstanding", "event", "outstanding"],
   );
-  assert.match(shortlist(open, 1).ranked[0]!.reason, /baseline/i);
+  assert.match(shortlist(open, 1).safeguards[0]!.reason, /baseline/i);
   const paid = run("HEAD");
   assert.equal(paid.summary.blocking.outstanding, 0);
   assert.equal(paid.summary.byKind.ratchet?.resolved, 2);

@@ -128,7 +128,8 @@ function indexBindings(file: ts.SourceFile) {
       const group = n.namedBindings;
       if (group && ts.isNamespaceImport(group)) bind(file, group.name, group);
       else if (group) for (const item of group.elements) bind(file, item.name, item);
-    } else if (ts.isParameter(n)) bind(n.parent, n.name, n);
+    } else if (ts.isImportEqualsDeclaration(n)) bind(n.parent, n.name, n);
+    else if (ts.isParameter(n)) bind(n.parent, n.name, n);
     else if (ts.isVariableDeclaration(n)) {
       const list = n.parent;
       const block = ts.isVariableDeclarationList(list) && list.flags & ts.NodeFlags.BlockScoped;

@@ -36,7 +36,7 @@ const usage = [
   "Audits first-parent landings. Attribution can read merged branch trailers. Defaults to HEAD and the last 48 hours.",
   "Use --after for an exclusive first-parent base instead of dates. --review defaults to 7d.",
   "A duration with explicit --head ends at that commit's time unless --to is supplied.",
-  "--top limits ranked commits and contextual text. JSON and HTML keep the full contextual list.",
+  "--top limits ranked commits and text per section. JSON and HTML keep all safeguard and contextual entries.",
   "--net-loss-only ranks only complete commits with a net decrease in tests.",
   "Review compares the preceding time span or commit count. --previous-after pins its base.",
   "Use full 40-character SHAs and quoted repository-relative globs for review exclusions.",
@@ -290,6 +290,14 @@ function readable(report: AuditReport, all: boolean) {
       s.all.unknown +
       " unknown",
   ];
+  if (s.grouping) {
+    const { openItems, groupedAssertions, groupedDeletions } = s.grouping;
+    lines.push(
+      `Full audit · ${openItems} open review item${openItems === 1 ? "" : "s"} · ` +
+        `${groupedAssertions} assertion removal${groupedAssertions === 1 ? "" : "s"} grouped under ` +
+        `${groupedDeletions} test deletion${groupedDeletions === 1 ? "" : "s"}`,
+    );
+  }
   lines.push("Profile " + report.profileDigest + " · Rules " + report.ruleset);
   if (s.byKind.ratchet) {
     const r = s.ratchets;
@@ -348,12 +356,15 @@ function readable(report: AuditReport, all: boolean) {
   const sample = [...commits].reverse().filter((c) => c.findings.length || (all && c.counts.files.length));
   let shown = 0;
   for (const c of sample) {
+    if (!all && (report.review || shown >= 10)) break;
+    const groups = new Map(c.lossGroups?.map((g) => [g.deletion, g.assertions.length]));
+    const nested = new Set(c.lossGroups?.flatMap((g) => g.assertions));
     const findings = all
       ? c.findings
       : c.findings
-          .filter((f) => f.status === "outstanding" && f.severity === "blocking")
+          .filter((f) => f.status === "outstanding" && f.severity === "blocking" && !nested.has(f.id))
           .slice(0, Math.max(0, 10 - shown));
-    if (!all && (report.review || !findings.length)) continue;
+    if (!all && !findings.length) continue;
     const f = c.factory;
     const label = f
       ? "  [" + (f.id ?? "unassigned: " + f.source) + (f.version ? " " + f.version : "") + "]"
@@ -410,6 +421,9 @@ function readable(report: AuditReport, all: boolean) {
           (f.currentPath ? "  moved to " + f.currentPath : "") +
           (f.resolvedBy ? "  → " + f.resolvedBy.slice(0, 12) : ""),
       );
+      const count = groups.get(f.id);
+      if (count)
+        lines.push(`    Includes ${count} open assertion removal${count === 1 ? "" : "s"} in this test.`);
       if (f.review)
         lines.push(
           "    " +
@@ -425,7 +439,11 @@ function readable(report: AuditReport, all: boolean) {
   else if (shown < s.all.introduced)
     lines.push(
       "",
-      "Showing " + shown + " recent outstanding blockers. Use --all, --html or --json for the full report.",
+      "Showing " +
+        shown +
+        " recent " +
+        (s.grouping ? "open review items" : "outstanding blockers") +
+        ". Use --all, --html or --json for the full report.",
     );
   lines.push("Resolved means the signal disappeared on recheck. Confirm the behavior in review.");
   return lines
