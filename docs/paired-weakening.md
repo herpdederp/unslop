@@ -35,6 +35,27 @@ The main study had no safeguard-only edits and no matching additive-field cases.
 
 Use these cases for regression testing. Reserve fresh source revisions and repositories for independent evaluation.
 
+## Follow-up on local variables, required values and identity
+
+**Only the local-variable change was retained.** It separated 23 of the 30 pairs. The value and identity experiments introduced [false alarms on stronger or equivalent checks](weakening-challenges.md). We also compared the changes on [historical test edits](historical-weakening.md).
+
+We compared the merged P1 implementation at `55c9286` with each change enabled in isolation and then together. The test-only histories and case labels were unchanged. The cases informed the design of the rules, so these are development results.
+
+| Enabled changes | Weak edits flagged | Controls flagged | Correct pairs | Weak edits / filled slots |
+| --- | ---: | ---: | ---: | ---: |
+| Merged P1 baseline | 26 | 21 | 9 | 22 / 30 |
+| Local variables alone | 26 | 4 | 23 | 24 / 28 |
+| Call arguments and property values alone | 28 | 21 | 9 | 23 / 30 |
+| Reference identity alone | 28 | 21 | 9 | 24 / 30 |
+| Local variables and required values | 28 | 4 | 24 | 26 / 29 |
+| All three | 30 | 4 | 26 | 27 / 30 |
+
+All 17 newly correct pairs were gains. Four retained controls still drew blockers. One checks a field separately, one uses a loop, one replaces strict equality with deep equality, and one changes two assertions together. A control only needs to catch the injected fault. Strict equality, for example, may protect other behavior as well.
+
+Six additional targeted pairs used four projects outside the original six. We executed the same verification matrix twice on selected tests and scored the full test-file changes with the standalone detector. The baseline separated none, and the combined detector separated all six. Selection favored the exact kinds of change under study, so the result measures transfer to different code. The frequency of these patterns remains unknown.
+
+Both full audits of 1,122 first-parent commits across 11 projects produced the same 8,146 outstanding blockers in 380 commits. All 19 windows retained the same top five and top twenty. Both versions skipped 85 binary and 20 oversized changes. The improvement on controlled examples has yet to translate into an observed change in historical review decisions.
+
 ## Replay a verified collection
 
 From the checkout root, run the following with a local experiment Git repository and its matching private study directory.

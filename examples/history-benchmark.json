@@ -1,0 +1,40 @@
+[
+  {
+    "id": "boundary-moved",
+    "repo": "example",
+    "base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "edit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "source": {
+      "path": "src/policy.ts",
+      "text": "export function eligible(age: number) { return age >= 18 }"
+    },
+    "files": [
+      {
+        "path": "src/policy.test.ts",
+        "before": "import { eligible } from './policy'\nit('adult', () => { expect(eligible(18)).toBe(true) })",
+        "after": "import { eligible } from './policy'\nit('adult', () => { expect(eligible(20)).toBe(true) })"
+      }
+    ],
+    "faults": [{ "kind": "boundary", "from": ">= 18", "to": "> 18" }],
+    "auto": 0
+  },
+  {
+    "id": "read-extracted",
+    "repo": "example",
+    "base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "edit": "cccccccccccccccccccccccccccccccccccccccc",
+    "source": {
+      "path": "src/policy.ts",
+      "text": "export function eligible(age: number) { return age >= 18 }"
+    },
+    "files": [
+      {
+        "path": "src/policy.test.ts",
+        "before": "import { eligible } from './policy'\nit('adult', () => { expect(eligible(18)).toBe(true) })",
+        "after": "import { eligible } from './policy'\nit('adult', () => { const allowed = eligible(18); expect(allowed).toBe(true) })"
+      }
+    ],
+    "faults": [{ "kind": "boundary", "from": ">= 18", "to": "> 18" }],
+    "auto": 0
+  }
+]
