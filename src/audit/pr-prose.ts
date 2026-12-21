@@ -1,30 +1,52 @@
+import { hostPattern } from "./github-host.js";
+
 const uncertain =
   /\b(?:not|never|no|without|example|sample|unrelated|unconfirmed|hypothetical|pre[- ]?existing|predates?|before|already|possible|possibly|might|could|would|if|suspect(?:ed)?|ruled out|unlikely|unaffected|maybe|perhaps)\b/i;
 
 // Keep prose around inline identifiers. Never search inside code, link text
 // or an arbitrary URL for otherwise plausible references. For a Markdown
 // link the destination must identify the same PR as any number in its label.
-function prose(line: string) {
+export function linksFor(hostname = "github.com") {
+  return {
+    root: "https://" + hostname,
+    reference: hostPattern(reference, hostname),
+    markdown: hostPattern(
+      /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(pull\/[1-9]\d{0,14}|commit\/[a-f0-9]{40})$/i,
+      hostname,
+    ),
+    angle: hostPattern(/<(https:\/\/github\.com\/[^\s<>]+)>/gi, hostname),
+    closing: hostPattern(
+      /^(?:[-*] )?(?:fix(?:es|ed)?|clos(?:e|es|ed)|resolv(?:e|es|ed))[: ]+(?:(?:([\w.-]+\/[\w.-]+))?#|https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/)([1-9]\d{0,14})[.!]?$/i,
+      hostname,
+    ),
+  };
+}
+type Links = ReturnType<typeof linksFor>;
+
+function prose(line: string, links: Links) {
   return line
     .replace(/(?<!\x60)(\x60{1,2})(?!\x60)[^\x60]+\1(?!\x60)/g, "…")
     .replace(/\[([^\]\[]*)\]\(([^()\s]+)\)/g, (_, label: string, href: string) => {
-      const url = href.startsWith("/") ? "https://github.com" + href : href;
-      const local =
-        /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(pull\/[1-9]\d{0,14}|commit\/[a-f0-9]{40})$/i.exec(url);
+      const url = href.startsWith("/") ? links.root + href : href;
+      const local = links.markdown.exec(url);
       if (!local || uncertain.test(label) || /["“”‘’'…?/]|\b(?:issue|ticket)\b/i.test(label)) return "…";
       for (const id of label.matchAll(/(?:#|\b(?:PR|pull request) |^)(\d+)/gi)) {
         if (local[1] !== "pull/" + id[1]) return "…";
       }
       return url;
     })
-    .replace(/<(https:\/\/github\.com\/[^\s<>]+)>/gi, "$1")
+    .replace(links.angle, "$1")
     .replace(/(?<=\w)['’]s\b/g, "s")
     .replace(/\b(PR|pull request) ([1-9]\d{0,14})(?=$|[\s.,;:!)])/gi, "$1 #$2");
 }
 
 // Inspect only short, unquoted prose. Templates, copied text and speculative
 // references are particularly noisy in both issue and pull request bodies.
-export function* claims(record: { title: string; body?: string | null }, closure = false) {
+export function* claims(
+  record: { title: string; body?: string | null },
+  links: Links = linksFor(),
+  closure = false,
+) {
   const lines = [record.title, ...(record.body ?? "").split(/\r?\n/)];
   let fence = "";
   let comment = false;
@@ -46,11 +68,11 @@ export function* claims(record: { title: string; body?: string | null }, closure
       continue;
     }
     if (/\x60\s*(?:not|never|no|without|unrelated)\s*\x60/i.test(line)) continue;
-    const text = prose(line.trim());
+    const text = prose(line.trim(), links);
     if (/["“”‘’'\x60?]|\]\(/.test(text)) continue;
     // The closure parser accepts only a complete closing directive. A word such
     // as "example" in the owner of an issue URL is not a qualification.
-    if (!closure && uncertain.test(text.replace(reference, ""))) continue;
+    if (!closure && uncertain.test(text.replace(links.reference, ""))) continue;
     yield text;
   }
 }

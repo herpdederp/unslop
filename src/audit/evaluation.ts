@@ -31,6 +31,7 @@ const targets = z.strictObject({
   budgetSeconds: z.int().positive(),
   minActionableRate: fraction,
   minExtraActions: z.int().nonnegative(),
+  lossHoldout: z.strictObject({ after: gitSha, sampleSize: z.int().positive() }).optional(),
 });
 export function proposedTargets(): z.infer<typeof targets> {
   return {
@@ -50,6 +51,7 @@ export function proposedTargets(): z.infer<typeof targets> {
 const entries = z.array(z.object({ commit: gitSha }));
 const audit = z.object({
   head: gitSha,
+  after: gitSha.optional(),
   ruleset: hash,
   profileDigest: hash,
   commits: z.array(
@@ -57,7 +59,10 @@ const audit = z.object({
       commit: gitSha,
       paths: z.int().nonnegative(),
       skipped: z.array(z.unknown()),
-      counts: z.object({ incomplete: z.boolean() }),
+      counts: z.object({
+        incomplete: z.boolean(),
+        net: z.object({ tests: z.int(), assertions: z.int() }).optional(),
+      }),
       findings: z.array(z.object({ kind: z.string(), severity: z.enum(["blocking", "info"]).optional() })),
     }),
   ),
@@ -67,10 +72,12 @@ const audit = z.object({
     eligible: z.array(gitSha),
     netLossOnly: z.boolean().optional(),
     exclusions: z.unknown().optional(),
+    declarations: z.unknown().optional(),
   }),
 });
 const judgment = z.strictObject({
   commit: gitSha,
+  loss: z.enum(["preserved-split", "genuine-loss", "other", "unresolved"]).nullable().optional(),
   classification: z.enum(["weakening", "cleanup", "preserved", "unresolved"]).nullable(),
   rules: z.array(rule).refine(distinct).nullable(),
   actionable: z.boolean().nullable(),
@@ -91,10 +98,19 @@ type Judgment = z.infer<typeof judgment>;
 function plan(input: unknown, rawTargets: unknown) {
   const report = audit.parse(input);
   requireThat(
-    !report.review.netLossOnly && report.review.exclusions === undefined,
+    !report.review.netLossOnly &&
+      report.review.exclusions === undefined &&
+      report.review.declarations === undefined,
     "use-unfiltered-review",
   );
   const t = targets.parse(rawTargets);
+  if (t.lossHoldout)
+    requireThat(
+      report.after === t.lossHoldout.after &&
+        t.rules.includes("test-deletion") &&
+        t.rules.includes("assertion-removed"),
+      "loss-holdout-needs-pinned-range-and-both-loss-rules",
+    );
   const { ranked, contextual, eligible } = report.review;
   const known = new Set(report.commits.map((c) => c.commit));
   const listed = [...ranked, ...contextual].map((c) => c.commit);
@@ -139,12 +155,16 @@ function plan(input: unknown, rawTargets: unknown) {
   }
   const groups = t.rules.map(group);
   const overall = group("any");
+  // An independent uniform draw can include unflagged real losses and
+  // preserved splits. Never condition this sample on balance or ranking.
+  const lossDraw = t.lossHoldout ? ordered.slice(0, t.lossHoldout.sampleSize).map((c) => c.commit) : [];
+  for (const sha of lossDraw) selected.add(sha);
   const rows = [...selected]
     .map((commit) => ({ commit, order: digest([t.seed, "blind", commit]) }))
     .sort((a, b) => a.order.localeCompare(b.order))
     .map((row) => row.commit);
   const study = digest([1, input, t, rows]);
-  return { study, report, t, groups, overall, top, recent, rows, population: complete.size };
+  return { study, report, t, groups, overall, top, recent, rows, lossDraw, population: complete.size };
 }
 
 export function sample(input: unknown, rawTargets: unknown): z.infer<typeof sheet> {
@@ -155,6 +175,7 @@ export function sample(input: unknown, rawTargets: unknown): z.infer<typeof shee
     rules: t.rules,
     rows: rows.map((commit) => ({
       commit,
+      ...(t.lossHoldout && { loss: null }),
       classification: null,
       rules: null,
       actionable: null,
@@ -175,6 +196,11 @@ function readSheet(study: Study, input: unknown) {
   for (const row of labels.rows) {
     requireThat(allowed.has(row.commit) && !map.has(row.commit), "invalid-label-commit");
     const decided = row.classification && row.classification !== "unresolved";
+    requireThat(study.t.lossHoldout || row.loss === undefined, "unexpected-loss-label");
+    if (row.loss && row.loss !== "unresolved") {
+      const actual = row.rules?.some((r) => r === "test-deletion" || r === "assertion-removed");
+      requireThat(decided && (row.loss === "genuine-loss") === actual, "inconsistent-loss-label");
+    }
     requireThat(
       decided
         ? row.basis &&
@@ -332,6 +358,56 @@ function timedReview(study: Study, decisions: Decisions) {
   };
 }
 
+function lossReview(
+  study: Study,
+  decisions: Decisions,
+  a: Map<string, Judgment>,
+  b: Map<string, Judgment>,
+) {
+  const byId = new Map(study.report.commits.map((c) => [c.commit, c]));
+  const splits = { total: 0, flagged: 0 },
+    losses = { total: 0, flagged: 0 };
+  const pending: string[] = [],
+    falseAlarms: string[] = [],
+    misses: string[] = [];
+  let other = 0;
+  const balanced = { total: 0, flagged: 0 };
+  for (const sha of study.lossDraw) {
+    const c = byId.get(sha)!;
+    const net = c.counts.net;
+    requireThat(net, "loss-holdout-needs-net-counts");
+    const flagged = c.findings.some(
+      (f) => f.severity !== "info" && (f.kind === "test-deletion" || f.kind === "assertion-removed"),
+    );
+    if (net.tests >= 0 && net.assertions >= 0) {
+      balanced.total++;
+      balanced.flagged += Number(flagged);
+    }
+    const loss = a.get(sha)?.loss;
+    if (!decisions.get(sha)?.rules || !loss || loss === "unresolved" || loss !== b.get(sha)?.loss) {
+      pending.push(sha);
+    } else if (loss === "other") other++;
+    else {
+      const group = loss === "preserved-split" ? splits : losses;
+      group.total++;
+      group.flagged += Number(flagged);
+      if (group === splits && flagged) falseAlarms.push(sha);
+      if (group === losses && !flagged) misses.push(sha);
+    }
+  }
+  const rate = (n: number, total: number) =>
+    pending.length || total < study.t.minDenominator ? null : n / total;
+  return {
+    sample: study.lossDraw,
+    balanced,
+    pending,
+    other,
+    pairedClassesPresent: !!(splits.total && losses.total),
+    preservedSplits: { ...splits, falseAlarms, falseAlarmRate: rate(falseAlarms.length, splits.total) },
+    genuineLosses: { ...losses, misses, recall: rate(losses.flagged, losses.total) },
+  };
+}
+
 export function score(input: unknown, rawTargets: unknown, first: unknown, second: unknown) {
   const study = plan(input, rawTargets);
   const { report, t, rows, groups } = study;
@@ -363,6 +439,7 @@ export function score(input: unknown, rawTargets: unknown, first: unknown, secon
       ),
     },
     overall: accuracy(study.overall, decisions, t),
+    ...(t.lossHoldout && { lossHoldout: lossReview(study, decisions, a.map, b.map) }),
     rules: groups.map((group) => accuracy(group, decisions, t)),
     review: timedReview(study, decisions),
   };

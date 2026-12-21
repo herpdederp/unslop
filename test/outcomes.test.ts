@@ -55,6 +55,7 @@ test("independent outcomes deduplicate each landing and separate rollback, rewor
     reported: 2,
     fix: 1,
     incident: 1,
+    "ci-failure": 0,
     revert: 1,
     rework: 1,
     regression: 0,

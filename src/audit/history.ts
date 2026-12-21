@@ -44,6 +44,7 @@ export function auditWindow(
 type FileDelta = { path: string; before?: string; after?: string; unsupported: boolean };
 type Revision = {
   commit: string;
+  merge?: boolean;
   parent: string | null;
   committedAt: string;
   author: string;
@@ -221,6 +222,7 @@ function revisions(repo: string, raw: Buffer, window: Window, attribution?: Attr
     rows.push({
       commit,
       parent,
+      ...(parents.length > 1 && { merge: true }),
       committedAt,
       author,
       subject,

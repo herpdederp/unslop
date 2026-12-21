@@ -146,3 +146,23 @@ test("reject mixed snapshots, unsafe URL components and conflicting PR mappings"
     ),
   );
 });
+
+test("worksheet binds the snapshot hostname and avoids cross-server issue matches", () => {
+  const hostname = "git.example.org",
+    root = "https://" + hostname + "/" + repository;
+  const scoped = { ...report, outcomes: { ...outcomes, github: { ...github, hostname } } };
+  const extra = {
+    ...feed,
+    hostname,
+    issues: [
+      { ...issue, title: "More in " + root + "/pull/11" },
+      { ...issue, number: 44, title: "See https://github.com/owner/repo/pull/11" },
+    ],
+  };
+  const { rows } = worksheet(scoped, extra);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].issueUrl, root + "/issues/42");
+  assert.equal(rows[0].prUrl, root + "/pull/11");
+  assert.equal(rows[0].source, "github:" + hostname + "/" + repository + "#42");
+  assert.throws(() => worksheet(report, extra), /Inconsistent/);
+});

@@ -1,4 +1,4 @@
-import { checkEvidence, protectedEntry, type Report } from "../evidence/check.js";
+import { checkEvidence, fileLines, growthLines, protectedEntry, type Report } from "../evidence/check.js";
 import { cleanupSubject, effectiveProfile, type ProfileOptions } from "../evidence/profile.js";
 import { productionAreas, registrationHistory, type WeeklyReview, type ReviewScope } from "./review.js";
 import { gitTests } from "../evidence/test-context.js";
@@ -38,6 +38,7 @@ type Open = { signal: string; finding: AuditFinding };
 type Baseline = {
   path: string;
   before?: string;
+  growthBase?: number;
   beforeId: string | undefined;
   skipped?: boolean;
   parent: string | null;
@@ -225,6 +226,7 @@ export function audit(
     unprotect?: string[];
     cache?: AuditCache;
     progress?: AuditProgress;
+    logProgress?: (line: string) => void;
   } = {},
 ) {
   options.progress?.("history", 0, 0, 0);
@@ -233,6 +235,8 @@ export function audit(
     options.unprotect,
     options,
   );
+  const progress = options.logProgress;
+  progress?.("Reading first-parent history");
   const { tip, rows, shallowBoundary } = history(repo, head, window, factories?.attribution);
   const rules = ruleset(protect, unprotect, reporters);
   const namespace = digest([rules, profileDigest]);
@@ -253,6 +257,8 @@ export function audit(
   // Only retain the original text for open signals on paths touched again.
   const pending = new Map<string, Baseline[]>();
   const commits = [];
+  progress?.("Scanning 0/" + rows.length + " landings");
+  let nextUpdate = Date.now() + 5000;
   const followed = (path: string) => protectedEntry(path, protect, true, unprotect);
   const tests = gitTests(repo);
   const claims = new Map(factories?.attribution.testClaims);
@@ -381,6 +387,7 @@ export function audit(
       const entry = entries.get(path)!;
       const prior = pending.get(path) ?? [];
       const destination = moves.get(path);
+      let lines: number | undefined;
       for (const base of prior) {
         if (destination) {
           // Follow only unambiguous, identical source files. A protected
@@ -395,7 +402,17 @@ export function audit(
           }
         }
         if (base.skipped) revisitProtected(base, entry.after, commit);
-        else
+        else if (base.growthBase !== undefined) {
+          // Each baseline can have a different introducing parent. The
+          // current file only needs counting once, even after many edits.
+          if (!growthLines(base.growthBase, (lines ??= fileLines(after)))) {
+            for (const { finding } of base.open) {
+              finding.status = "resolved";
+              finding.resolvedBy = commit;
+            }
+            base.open = [];
+          }
+        } else
           revisit(
             base,
             after,
@@ -410,7 +427,15 @@ export function audit(
       }
       const keep = prior.filter((b) => b.open.length);
       const open = opened.get(path);
-      if (open) keep.push({ path, before, beforeId: entry.before, open, parent: row.parent });
+      if (open) {
+        // Growth has no syntax or subject predicate. Retain just the line
+        // count for these parents. Mixed findings still use the full scan.
+        const baseline =
+          open.length === 1 && open[0]!.finding.kind === "growth"
+            ? { parent: row.parent, growthBase: fileLines(before) }
+            : { before, parent: row.parent };
+        keep.push({ path, ...baseline, beforeId: entry.before, open });
+      }
       if (keep.length && last.get(path) !== commit) pending.set(path, keep);
       else pending.delete(path);
     }
@@ -433,11 +458,38 @@ export function audit(
       ...(work && { work, calibration: calibrate(changes, findings) }),
     });
     options.progress?.("evidence", commits.length, rows.length, cached);
+    if (
+      progress &&
+      (commits.length === rows.length || commits.length % 100 === 0 || Date.now() >= nextUpdate)
+    ) {
+      const stats = options.cache?.stats;
+      progress(
+        "Scanned " +
+          commits.length +
+          "/" +
+          rows.length +
+          " landings" +
+          (stats
+            ? " · cache hits " +
+              stats.hits +
+              " · misses " +
+              stats.misses +
+              " · reused rechecks " +
+              stats.rechecks
+            : ""),
+      );
+      nextUpdate = Date.now() + 5000;
+    }
   }
   options.progress?.("summary", commits.length, rows.length, cached);
   const summary = summarize(commits);
   const boundaries = endpoints(repo, rows, commits, tests);
   if (factories?.outcomes) options.progress?.("outcomes", commits.length, rows.length, cached);
+  progress?.("Comparing endpoint trees");
+  if (factories)
+    progress?.(
+      factories.outcomes ? "Computing factory and outcome comparisons" : "Computing factory comparisons",
+    );
   return {
     version: 1,
     head: tip,
@@ -468,4 +520,4 @@ export function audit(
     commits,
   };
 }
-export type AuditReport = ReturnType<typeof audit> & { review?: WeeklyReview };
+export type AuditReport = ReturnType<typeof audit> & { review?: WeeklyReview; hostname?: string };

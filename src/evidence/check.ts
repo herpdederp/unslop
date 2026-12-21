@@ -143,6 +143,20 @@ function signalId(edit: Edit) {
   return digest([path, kind, output, editAnchor(edit)]);
 }
 
+// Count line feeds without allocating a string per line. A final line feed
+// terminates the last line and does not start another one.
+export function fileLines(body?: string) {
+  if (!body) return 0;
+  let count = body.endsWith("\n") ? 0 : 1;
+  for (let i = body.indexOf("\n"); i >= 0; i = body.indexOf("\n", i + 1)) count++;
+  return count;
+}
+
+export function growthLines(before: number, after: number) {
+  const added = after - before;
+  return added > 100 ? added : 0;
+}
+
 function extra({ path, before, after }: Change, edits: Edit[]) {
   if (after === undefined || edits.some((e) => e.kind === "file-moved")) return;
   if (/(^|\/)package\.json$/.test(path)) {
@@ -166,9 +180,8 @@ function extra({ path, before, after }: Change, edits: Edit[]) {
       });
     }
   }
-  const lines = (body?: string) => (body ? body.split("\n").length - Number(body.endsWith("\n")) : 0);
-  const added = lines(after) - lines(before);
-  if (added > 100) edits.push({ kind: "growth", path, output: "+" + added + " lines" });
+  const added = growthLines(fileLines(before), fileLines(after));
+  if (added) edits.push({ kind: "growth", path, output: "+" + added + " lines" });
 }
 
 // A deleted package can explain a test loss, but the diff cannot establish

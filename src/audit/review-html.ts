@@ -20,9 +20,25 @@ export const reviewView = {
   script: `
 {
  const w=report.review;
- el('selectedCount').textContent=w.ranked.length+' selected from '+num(w.eligible.length)+' commits with open blockers. Same-package weakening comes first and policy cleanups come last. Score ties favor net assertion loss, then widened matcher groups, then the later landing.';
+ el('selectedCount').textContent=w.ranked.length+' selected from '+num(w.eligible.length)+' commits with '+(w.declarations?'undeclared ':'')+'open blockers. Same-package weakening comes first and policy cleanups come last. Score ties favor net assertion loss, then widened matcher groups, then the later landing.';
  if(w.exclusions)add(el('shortlist'),'p',w.exclusions.notice,'side');
  if(w.filterNotice)add(el('shortlist'),'p',w.filterNotice,'side');
+ if(w.declarations){
+   add(el('shortlist'),'p',w.declarations.notice,'side');
+   if(w.declarations.applied.length){
+     const details=add(el('shortlist'),'details','');
+     add(details,'summary','Intentional losses · '+num(w.declarations.applied.length));
+     onExpand(details,()=>{
+       for(const row of w.declarations.applied){
+         const info=add(details,'article','');
+         link(info,'Commit '+short(row.commit),'commit/'+row.commit);
+         add(info,'p',row.kind+' · '+row.test+' · '+row.path+(row.line?':'+row.line+' (parent)':''));
+         add(info,'code',row.edit);
+         add(info,'p',row.reviewer+' · '+row.reason);
+       }
+     });
+   }
+ }
  if(!w.ranked.length)add(el('shortlist'),'p',w.netLossOnly?'No direct signals match the net-loss filter.':'No direct signals to rank in this period.');
  el('context').firstElementChild.textContent='Contextual review · '+num(w.contextual.length);
  el('context').hidden=!w.contextual.length;

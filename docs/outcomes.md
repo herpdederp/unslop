@@ -104,6 +104,24 @@ The optional `noDefect` array is for explicit negative assessments only. Each co
 - A repair commit that explicitly attributes a regression to an earlier landing can yield a probable fix. Weaker wording can produce a possible fix or possible rework. Ordinary mentions, a shared path or a generic `Fixes #123` issue closure are insufficient.
 - Git discovery alone never confirms a defect or production incident. It can miss squashed, indirect or undocumented links. Inspect the later commit named by `git:<later SHA>` before promoting or dismissing a candidate.
 
+### Find later repairs to the same tests
+
+Add `--same-test-fixes` to `--git-outcomes` to find leads even when a later repair omits the original SHA and PR. This extra local scan reads changed test blobs from the cohort and follow-up history. It never runs tests or project configuration.
+
+~~~sh
+unslop audit --repo /work/project --head "$OBSERVATION_SHA" \
+  --from 2026-10-01 --to 2026-10-31 --follow-up-days 30 \
+  --git-outcomes --same-test-fixes --all
+~~~
+
+For each mature landing the scan looks for a later first-parent edit during follow-up. The later subject must start with `fix`, `bugfix`, `hotfix`, `repair`, `correct` or `restore`. The two edits must touch the same unique static test registration in the same path, using the same detected runner, suite nesting and literal title. A removed test qualifies only when the repair restores its original syntax. A change confined to a sibling test, whitespace or comments cannot establish a match.
+
+Only the most recent edit of that test is eligible, even if a subsequent edit falls outside the original cohort. Ambiguous registrations, unsupported files, parse failures and history gaps break the link. The scan can miss renamed, moved, parameterized or dynamically registered tests, and fixes that only change production code.
+
+Review `outcomes.sameTestFixes` in JSON or expand **Later repairs touching the same tests** in HTML. Each pair lists the original commit, the later `git:<SHA>` source, time and matching paths with both revisions and line numbers. A deletion points to the original parent. The summary returns a pair count. Direct event links and supplied reviews, including dismissals via the matching GitHub PR, take precedence.
+
+These are **review leads only**. A correction could concern a test fixture or a later change. Inspect both diffs and [supply independent evidence](#supply-independent-evidence) to confirm or dismiss the link. These leads alone never change outcome counts, assessment coverage or predictive scores.
+
 ## Read the results
 
 Text shows the comparison for any blocking signal. Use `--all` for all metrics and linked events, or inspect `outcomes` in JSON. Start with `through`, `excluded` and `records`. Check unmatched, out-of-window and dismissed events separately from pending, partially scanned or empty landings.
@@ -117,6 +135,7 @@ Each mature landing counts at most once per outcome, even if it caused several i
 | `regression` | Confirmed regression report |
 | `fix` | Confirmed corrective fix |
 | `incident` | Confirmed production incident |
+| `ci-failure` | Confirmed failure in CI after landing, separate from defect and incident counts |
 | `revert` | Confirmed rollback |
 | `rework` | Confirmed corrective rework |
 
@@ -130,7 +149,7 @@ Use `outcomes.overall.weakening.defect` for three mutually exclusive groups. The
 
 1. **Check coverage.** `assessed` counts mature landings with a confirmed defect or a qualifying explicit negative assessment. When `complete` is false, rates measure documented events among all mature landings. Silence cannot establish that the others were defect-free. Precision and recall are available only for the defect comparison with complete assessments and defined denominators.
 2. **Read the raw comparison.** Each rate is the positive count divided by the group's total. `delta` is flagged rate minus unflagged rate. `relativeRisk` divides the flagged rate by the unflagged rate. A ratio of 2 means the observed rate was twice as high among flagged landings. Undefined results are null. The approximate 95% log risk-ratio interval requires at least five positives and five other observations on each side. It assumes independent landings and does not correct for many comparisons or missing evidence.
-3. **Compare similar work.** `adjusted` matches flagged and unflagged landings by assigned identity, attribution source, task, repository area, file types and path count. Each shared group needs five observations on each side. Weights are proportional to the smaller group count. Each side needs at least 30 comparable landings and 70% coverage. Otherwise the adjusted estimates are null. Check how much work was excluded before interpreting differences.
+3. **Compare similar work.** `adjusted` matches flagged and unflagged landings by assigned identity, attribution source, task, repository area, file types, path count and pre-merge validation status. Each shared group needs five observations on each side. Weights are proportional to the smaller group count. Each side needs at least 30 comparable landings and 70% coverage. Otherwise the adjusted estimates are null. Check how much work was excluded before interpreting differences.
 4. **Inspect changes over time.** The overall population includes unassigned landings. `groups` contains separate summaries for assigned identities with mature work. The baseline, recent period and timeline use original landing times. The [sustained shift scan](factories.md#how-the-shift-scan-works) checks documented outcome rates independently of the comparison split, across versions, including unknown versions. A change in reporting or deployment practices can also cause a shift.
 
 The shift scan requires an absolute change of at least five percentage points and a conservative uncertainty threshold. A rise from 0.2% to 0.8% would escape it. For rare outcomes, inspect the actual event counts and the fixed-period `adjustment.rates` estimates for comparable work before and after `--compare-from`. These are descriptive. No alert does not establish that the rate stayed constant.
@@ -149,3 +168,36 @@ Inspect `outcomes.overall.sizeBaseline` and the corresponding result for each gr
 - The signal's `brier` splits the training rates again by presence of that signal in bands with at least five flagged and five unflagged examples. Other predictions stay at the size estimate. `supported` counts held-out rows in those qualifying bands. Both scores use the same held-out rows. `lift` subtracts the signal score from the size score. A positive value improves prediction, zero leaves error unchanged and a negative value increases error. A null score or lift indicates insufficient data.
 
 Check source completeness and the supported count before interpreting a gain. With incomplete labels the model predicts documented events. Small samples, selection of a signal after inspecting results and changes in reporting practices can all distort the comparison.
+
+
+## Compare signals with change size
+
+Use `--compare-from` to set the beginning of a later holdout. Choose the split and outcome before reading results. Leave more than one full follow-up horizon between the start of the cohort and the split. Otherwise there may be no eligible training data. The default split is the midpoint. The JSON field `outcomes.holdout` and the **All landings** view in HTML show repository-wide comparisons. Text shows the main blocker comparison for defects and CI failures. Use `--all` for each signal and endpoint.
+
+A red build after merge is a `ci-failure`. Use `incident` only for an established production incident. A confirmed CI failure alone leaves the defect assessment unknown. Older feeds that used incident for CI require explicit reclassification. The audit cannot infer that distinction from source names.
+
+Supply pre-merge validation separately in the outcome feed. The following synthetic example records a passing check before landing and a later broken build.
+
+~~~json
+{
+  "through": "2026-08-01T00:00:00Z",
+  "validation": [
+    {"commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "status":"passed", "at":"2026-06-01T08:00:00Z"}
+  ],
+  "events": [
+    {"commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "kind":"ci-failure", "confidence":"confirmed", "at":"2026-06-01T12:00:00Z", "source":"build-17"}
+  ]
+}
+~~~
+
+Use one validation record per landing with `passed`, `failed`, `not-run` or `unknown`. Keep missing records unknown. Supply `at` when available. A validation timestamp later than the landing is invalid. This field is independent of the attribution input `--ci-records`.
+
+### Read the scores
+
+1. **Time and coverage.** The training set contains mature landings whose full follow-up ended strictly before the split. Landings with overlapping follow-up are counted in `purged`. The test set starts at the split and requires the same full follow-up. Empty, partial and immature landings are excluded. Missing path counts are reported separately. The model uses only signals present at introduction.
+2. **Two baselines.** `sizeOnly` uses changed path count in groups of 1, 2–5, 6–20 and 21 or more. `sizeAndValidation` also groups by pre-merge status. Each baseline predicts the training event rate for that group, using the overall training rate for unseen groups. Check the unseen and unknown counts.
+3. **One signal at a time.** Split each training group by signal presence only where both sides have at least five observations. Use the baseline elsewhere. Compare predictions on the same later landings using mean squared probability error (Brier score). A positive `gain` means that adding the signal reduced error. A negative value means it increased error.
+4. **Overlap.** A gain requires 30 training and 30 later landings, five later examples on each side and supported training groups covering at least 70% of each later side. Otherwise the result reports insufficient data or incomparable groups and a null gain. These are descriptive thresholds. They do not establish statistical significance.
+5. **Sensitivity.** `pathOnlySensitivity` repeats the descriptive flagged versus unflagged comparison on all mature landings with path counts, matching by path group only. It reports overlap independently. It cannot replace the strict comparison or the later holdout.
+
+The scores describe documented events. An incomplete outcome feed can make tracking gaps look predictive. Check assessment coverage before interpreting a result, and validate any detector changes against a new holdout.

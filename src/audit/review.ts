@@ -1,11 +1,12 @@
 import ts from "typescript";
-import { covers, gitSha, LineError, requireThat } from "../core.js";
+import { covers, digest, gitSha, LineError, requireThat } from "../core.js";
 import { balance, emptyChanges, packageArea } from "../analysis/counts.js";
 import { protectGlobs } from "../evidence/check.js";
 import type { Change } from "../analysis/evidence.js";
 import { isSource, isTest, parseSource, testName, testScope, visit } from "../analysis/syntax.js";
 import { weakeningKinds } from "./calibration.js";
 import { precedingBase, revisionWindow, type Window } from "./history.js";
+import { matchDeclarations, priorityEvidence, type ReviewDeclarations } from "./review-declarations.js";
 import type { AuditFinding, audit } from "./report.js";
 
 type Period = ReturnType<typeof audit>;
@@ -79,25 +80,34 @@ export function productionAreas(files: { path: string }[]) {
   return [...areas].sort();
 }
 // Keep the full audit authoritative, including status transitions through a
-// filtered landing. Remember only counts and areas for other paths.
-export function reviewScope(commits: string[] = [], paths: string[] = []) {
-  if (!commits.length && !paths.length) return;
+// filtered landing. Remember only counts for paths with no findings or tests.
+export function reviewScope(
+  commits: string[] = [],
+  paths: string[] = [],
+  include: string[] = [],
+  excludeMerges = false,
+) {
+  if (!commits.length && !paths.length && !include.length && !excludeMerges) return;
   const omit = new Set(commits.map((c) => gitSha.parse(c)));
   const patterns = [...new Set(protectGlobs.parse(paths))];
-  const excluded = (path: string) => covers(path, patterns);
+  const included = [...new Set(protectGlobs.parse(include))];
+  const excluded = (path: string) =>
+    covers(path, patterns) || (included.length > 0 && !covers(path, included));
   const omittedPaths = new Map<string, { removed: number; productionAreas: string[] }>();
   return {
     commits: [...omit],
     paths: patterns,
+    included,
+    excludeMerges,
     observe(commit: string, files: { path: string }[]) {
-      if (!patterns.length) return;
-      const included = files.filter((f) => !excluded(f.path));
-      const removed = files.length - included.length;
-      if (removed) omittedPaths.set(commit, { removed, productionAreas: productionAreas(included) });
+      if (!patterns.length && !included.length) return;
+      const kept = files.filter((f) => !excluded(f.path));
+      const removed = files.length - kept.length;
+      if (removed) omittedPaths.set(commit, { removed, productionAreas: productionAreas(kept) });
     },
     select(report: Period) {
       return report.commits.flatMap((c) => {
-        if (omit.has(c.commit)) return [];
+        if (omit.has(c.commit) || (excludeMerges && c.merge) || (included.length && !c.paths)) return [];
         const omitted = omittedPaths.get(c.commit);
         if (!omitted) return [c];
         const { removed } = omitted;
@@ -188,6 +198,8 @@ function period(report: Period, selected?: Commit[]) {
     base: report.after ?? e.base,
     head: report.after ? report.head : e.head,
     commits: commits.length,
+    cohortDigest: digest(commits.map((c) => c.commit).sort()),
+    units: { tests: "net-static-declarations", suppressions: "introduced-directives" },
     ...(selected && {
       excludedCommits: report.commits.length - commits.length,
       excludedPaths: report.summary.paths - commits.reduce((n, c) => n + c.paths, 0),
@@ -244,10 +256,9 @@ function reason(f: AuditFinding, concentrated: boolean) {
   return [30, "Protected settings changed."] as const;
 }
 
-function entry(c: Commit, github?: string, hostname = "github.com") {
-  const outstanding = c.findings.filter((f) => f.severity === "blocking" && f.status === "outstanding");
+function entry(c: Commit, github?: string, hostname = "github.com", declared?: Set<string>) {
+  const { outstanding, concentrated, assertionLoss: netLoss } = priorityEvidence(c, declared);
   if (!outstanding.length) return;
-  const concentrated = new Set(c.counts.concentrated);
   const files = new Map(c.counts.files.map((file) => [file.path, file]));
   const groups = Map.groupBy(outstanding, (f) =>
     JSON.stringify([
@@ -302,7 +313,12 @@ function entry(c: Commit, github?: string, hostname = "github.com") {
       why,
       points,
       findings: group.map((x) => x.id),
-      context: file?.context.filter((x) => x.includes(f.output) || /migration|half of/i.test(x)) ?? [],
+      context:
+        file?.context.filter((x) =>
+          declared && x.startsWith("At least half of")
+            ? concentrated.has(f.path)
+            : x.includes(f.output) || /migration|half of/i.test(x),
+        ) ?? [],
     };
   });
   const notes = [...c.counts.context];
@@ -317,7 +333,7 @@ function entry(c: Commit, github?: string, hostname = "github.com") {
   const extra = Math.min(9, relevant.length - 1);
   // An excluded destination or contextual migration can leave a negative
   // delta without a verified loss. Count only open direct removals.
-  const assertionLoss = Math.min(directRemovals, Math.max(0, -c.counts.net.assertions));
+  const assertionLoss = Math.min(directRemovals, netLoss);
   const widened = direct.filter((e) => e.kind === "matcher-widened").length;
   const coChange = c.productionAreas.filter((area) =>
     direct.some((e) => e.area === area && weakeningKinds.has(e.kind)),
@@ -359,9 +375,13 @@ export function shortlist(
   github?: string,
   netLossOnly = false,
   hostname = report.outcomes?.github?.hostname,
+  declarations?: ReviewDeclarations,
 ) {
   requireThat(Number.isSafeInteger(top) && top >= 1 && top <= 100, "invalid-review-limit");
-  const entries = [...report.commits].reverse().flatMap((c) => entry(c, github, hostname) ?? []);
+  const matches = declarations && matchDeclarations(report.commits, declarations);
+  const entries = [...report.commits]
+    .reverse()
+    .flatMap((c) => entry(c, github, hostname, matches?.byCommit.get(c.commit)) ?? []);
   const eligible = entries.map((e) => e.commit);
   // Stable sort preserves reverse first-parent order for exact ties.
   // Contextual groups cannot add weight to a direct matcher count.
@@ -384,6 +404,7 @@ export function shortlist(
     eligible,
     ranked,
     contextual,
+    ...(matches && { declarations: matches.details }),
     ...(netLossOnly && {
       netLossOnly,
       filterNotice:
@@ -395,7 +416,14 @@ export function shortlist(
 export type WeeklyReview = ReturnType<typeof shortlist> & {
   current: Stats;
   previous: Stats | null;
-  exclusions?: { commits: string[]; paths: string[]; notice: string };
+  exclusions?: {
+    commits: string[];
+    paths: string[];
+    included?: string[];
+    excludeMerges?: boolean;
+    notice: string;
+  };
+  cohorts: { current: string[]; previous: string[] | null };
   comparison: string;
   warning?: string;
 };
@@ -411,6 +439,7 @@ export function weeklyReview(
     previousAfter?: string;
     netLossOnly?: boolean;
     scope?: ReviewScope;
+    declarations?: ReviewDeclarations;
   },
   replay: (head: string, window: Window) => Period,
 ): WeeklyReview {
@@ -422,19 +451,28 @@ export function weeklyReview(
       options.top,
       options.github,
       options.netLossOnly,
-      options.hostname,
+      options.hostname ?? report.outcomes?.github?.hostname,
+      options.declarations,
     ),
     ...(scope && {
       exclusions: {
         commits: scope.commits,
         paths: scope.paths,
+        ...(scope.included.length && { included: scope.included }),
+        ...(scope.excludeMerges && { excludeMerges: true }),
         notice:
           "Filtered review · Periods with exclusions sum the remaining landing changes. The full audit and exit status stay unchanged. Exclusions include " +
-          [...scope.commits, ...scope.paths].join(", ") +
+          [
+            ...scope.commits,
+            ...scope.paths,
+            ...(scope.excludeMerges ? ["merge commits"] : []),
+            ...(scope.included.length ? ["paths outside " + scope.included.join(", ")] : []),
+          ].join(", ") +
           ".",
       },
     }),
     current: period(report, selected),
+    cohorts: { current: (selected ?? report.commits).map((c) => c.commit), previous: null },
     previous: null,
     comparison: window.after
       ? options.previousAfter
@@ -482,7 +520,9 @@ export function weeklyReview(
       prior.ruleset === report.ruleset && prior.profileDigest === report.profileDigest,
       "comparison-rules-changed",
     );
-    result.previous = period(prior, scope?.select(prior));
+    const previous = scope?.select(prior);
+    result.previous = period(prior, previous);
+    result.cohorts.previous = (previous ?? prior.commits).map((c) => c.commit);
   } catch (error) {
     if (options.previousAfter || !(error instanceof LineError) || error.code === "comparison-rules-changed")
       throw error;
@@ -493,7 +533,7 @@ export function weeklyReview(
 
 const measures = {
   commits: "Commits",
-  tests: "Net tests",
+  tests: "Net tests (static declarations)",
   assertions: "Net assertions",
   disabled: "Net disabled tests",
   widened: "Weaker matchers",
@@ -523,7 +563,7 @@ export function trendRows({ previous, current }: WeeklyReview) {
     ...new Set([...Object.keys(previous?.suppressions ?? {}), ...Object.keys(current.suppressions)]),
   ].sort()) {
     rows.push({
-      label: "Suppressions · " + name,
+      label: "Introduced suppressions · " + name,
       prior: previous ? (previous.suppressions[name] ?? 0) : null,
       current: current.suppressions[name] ?? 0,
     });
@@ -531,17 +571,34 @@ export function trendRows({ previous, current }: WeeklyReview) {
   return rows;
 }
 
-export function reviewText(review: WeeklyReview) {
+export function reviewText(review: WeeklyReview, all = false) {
   const lines = [
     "",
     "Review priorities · " +
       review.ranked.length +
       " selected from " +
       review.eligible.length +
-      " commits with open blockers",
+      (review.declarations ? " commits with undeclared open blockers" : " commits with open blockers"),
   ];
   if (review.filterNotice) lines.push(review.filterNotice);
   if (review.exclusions) lines.push(review.exclusions.notice);
+  if (review.declarations) {
+    lines.push(review.declarations.notice);
+    if (all)
+      for (const d of review.declarations.applied)
+        lines.push(
+          "  " +
+            d.commit +
+            " · " +
+            d.kind +
+            " · " +
+            d.test +
+            " · " +
+            d.path +
+            (d.line ? ":" + d.line + " (parent)" : ""),
+          "    " + d.edit + " · " + d.reviewer + " · " + d.reason,
+        );
+  }
   for (const [heading, entries] of [
     ["Ranked commits", review.ranked],
     ["Contextual review", review.contextual],

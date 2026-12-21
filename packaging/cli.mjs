@@ -3,7 +3,7 @@ const [command, ...args] = process.argv.slice(2);
 const help = [
   "unslop audit [options]     Inspect committed Git history",
   "unslop evidence [options]  Check working-tree changes",
-  "unslop evaluate [options]  Sample a saved review and score independent labels",
+  "unslop evaluate [options]  Score independent labels or compare measurement periods",
   "Run any command with --help for its options.",
 ].join("\n");
 if (command === "audit") {

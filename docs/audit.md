@@ -36,6 +36,8 @@ The package binary `unslop audit` and `npm run --silent line -- audit` take the 
 | `--net-loss-only` | With `--review`, rank only complete commits with a net decrease in tests before applying `--top`. This can omit weakened assertions. The full audit and contextual review remain available. |
 | `--exclude-commit SHA` | With `--review`, omit a full landing SHA from both periods. Repeat for additional imports. |
 | `--exclude-path GLOB` | With `--review`, omit matching path changes from both periods. See [review exclusions](weekly-review.md#exclude-a-bulk-import) for how counts are computed. |
+| `--include-path GLOB` | Limit both review periods to matching paths. Repeat for additional paths. Exclusions win. |
+| `--exclude-merges` | Omit merge landings in both review periods. This keeps the first-parent walk. |
 | `--previous-after SHA` | With `--review --after`, pin the exclusive base of the previous period. By default it has the same number of commits as the current one. |
 | `--profile FILE` | Apply a caller-supplied [JSON profile](evidence.md#shared-profiles) outside the target and record the effective settings digest. |
 | `--cache DIR` | Reuse checks for overlapping histories in a trusted external directory. Applies to both review periods. |
@@ -59,11 +61,28 @@ The package binary `unslop audit` and `npm run --silent line -- audit` take the 
 | `--compare-from DATE` | Start the recent period here instead of at the midpoint. Enables `--factories`. The drift scan still uses the whole audit window. |
 | `--all` | Full text including informational and resolved findings. The default shows totals and up to ten recent outstanding blockers. |
 | `--json` | One JSON object with the resolved head, UTC bounds, summary, and commits in first-parent order, oldest first. |
+| `--summary` | Compact JSON without individual findings, commit history or outcome records. Works alone or with `--json`. |
+| `--progress` | Print stages, processed landing counts and cache activity to stderr. |
+| `--cache-dir DIR` | Reuse analysis in a trusted directory outside the audited checkout and Git metadata. Requires a content audit. |
+| `--hostname HOST` | Set the GitHub server for review and HTML links. Requires `--github` or a matching GitHub outcome snapshot. |
 | `--html` | A self-contained report with the newest commits first. Open it in a browser, select a time interval, filter the results and expand a commit to inspect its findings. |
 | `--github OWNER/REPO` | Optional with HTML or review mode. Adds links to commits and original file lines on GitHub. The audit needs no network access. Opening a link contacts GitHub. |
 | `--fail-on-open` | Exit 1 if any blocking finding remains outstanding. Without this flag a completed audit exits 0. Invalid inputs or a failed read exit 2. |
 
 Choose one of `--all`, `--json` or `--html`. The audit does not apply working-tree declarations, change a repository, or control merges.
+
+## Repeat a large audit
+
+~~~sh
+unslop audit --repo /work/project --review --since 7d --progress \
+  --cache-dir /private/unslop-cache --summary > weekly.json
+~~~
+
+Use the same cache directory for the next run. The CLI still reads local Git history and changed blobs. It reuses the evidence for each landing and the results of individual file comparisons. Cache identity includes the running detector and dependencies, effective profile, commit, parent, subject, changed entries and skipped paths. Damaged entries are recomputed. The audit reconstructs outstanding findings, restorations, attribution, period selection, rankings and outcomes each time. The current and preceding periods share the cache. Progress counters accumulate across both periods.
+
+The cache is optional. Choose a private directory you control. Entries can include paths, assertion text, test names and review details. The checksum detects accidental damage. Anyone with write access to the directory could replace the evidence. Discard the cache when finished or rerun without the option for independent verification.
+
+`--summary` keeps totals, endpoint changes, review periods, ranked SHAs and scores, aggregate factory counts and repository outcome comparisons. It omits file details, per-landing outcomes, and the data needed for blind sampling or forensic review. The CLI still computes the full audit in memory. The exit policy is unchanged. Keep full JSON for investigations. Progress never changes stdout.
 
 ## Read the results
 

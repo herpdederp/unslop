@@ -152,3 +152,59 @@ test("fail on partial, unstable, ambiguous and incorrectly scoped GitHub records
       /window|UTC/,
     );
 });
+
+test("export progress is opt-in and reports page counts on stderr without record contents", (t) => {
+  const progress: string[] = [];
+  t.mock.method(console, "error", (line: string) => progress.push(line));
+  t.mock.method(console, "log", () => assert.fail("Unexpected stdout while exporting"));
+  const run = (enabled: boolean) => {
+    const pages = [page([pr]), page([issue(2, start)], 2, "next"), page([issue(3, start)], 2)];
+    return snapshot({ ...options, progress: enabled }, () => pages.shift());
+  };
+  const quiet = run(false);
+  assert.deepEqual(progress, []);
+  assert.deepEqual(run(true), quiet);
+  assert.deepEqual(progress, ["Pull requests · 1/1 read", "Issues · 1/2 read", "Issues · 2/2 read"]);
+});
+
+test("a chosen GitHub host applies to every page and nonpublic exports require explicit consent", () => {
+  const hostname = "code.example.org";
+  const pages = [page([pr]), page([])];
+  const hosts: string[] = [];
+  const out = snapshot(
+    { ...options, hostname: hostname.toUpperCase() },
+    (_q: string, _v: unknown, host: string) => {
+      hosts.push(host);
+      return pages.shift();
+    },
+  );
+  assert.deepEqual(hosts, [hostname, hostname]);
+  assert.equal(parseGitHubOutcomes(out.outcomes).hostname, hostname);
+  assert.equal(snapshot(options, () => page([])).outcomes.hostname, "github.com");
+  const internal = page([]);
+  internal.data.repository.visibility = "INTERNAL";
+  assert.throws(() => snapshot({ ...options, hostname }, () => internal), /public repository/);
+  assert.equal(
+    snapshot({ ...options, hostname, "include-private": true }, () => internal).outcomes.hostname,
+    hostname,
+  );
+  for (const bad of [
+    "",
+    "a/owner",
+    "--help",
+    "https://code.example.org",
+    "host:9000",
+    "name@server.org",
+    "evil\nsite.org",
+    "bad..host",
+    "x.invalid?test",
+    "-org.invalid",
+    "a".repeat(64) + ".test",
+  ]) {
+    assert.throws(
+      () => snapshot({ ...options, hostname: bad }, () => assert.fail("unexpected request")),
+      /hostname/,
+    );
+    assert.throws(() => parseGitHubOutcomes({ ...out.outcomes, hostname: bad }), /invalid-github/);
+  }
+});
