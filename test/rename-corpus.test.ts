@@ -15,7 +15,9 @@ const skip =
 
 // Record a floor for improvements without requiring known false alarms to
 // persist. Any additional match must still be a reviewed positive pair.
-const recognized = new Set([12, 19, 44, 46, 47, 67, 71, 74, 85, 93, 109]);
+// Cases 19 and 74 insert assertions that call application code before an
+// original step. Static analysis cannot show those calls are harmless.
+const recognized = new Set([12, 44, 46, 47, 67, 71, 85, 93, 109]);
 type Case = (typeof cases)[number];
 
 function registration(path: string, text: string, line: number) {

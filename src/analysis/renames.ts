@@ -1,6 +1,7 @@
 import ts from "typescript";
 import { assertion } from "./assertions.js";
 import { enabledRegistration, guardKey, sameEnvironment } from "./execution.js";
+import { observes, readsOnly } from "./observations.js";
 import { parameterTable } from "./rstest.js";
 import { frameworkName, identifiers, lexicalBinding, syntaxKey, testScope, visit } from "./syntax.js";
 
@@ -48,7 +49,7 @@ export function changesState(call: ts.CallExpression) {
 
 function observation(step: ts.Statement, used: Set<string>) {
   if (ts.isExpressionStatement(step) && ts.isCallExpression(step.expression))
-    return !!assertion(step.expression)?.subject && !changesState(step.expression);
+    return observes(step.expression);
   if (!ts.isVariableStatement(step) || !(step.declarationList.flags & ts.NodeFlags.Const)) return false;
   return step.declarationList.declarations.every(
     ({ name, initializer }) =>
@@ -444,7 +445,7 @@ function deferredChecks(before: ts.Block, after: ts.Block) {
         released = true;
         continue;
       }
-      if (observation(step, used)) continue;
+      if (old ? observation(step, used) : assertion(call)?.subject && !changesState(call)) continue;
     }
     const binding = declaration(step);
     if (
@@ -469,7 +470,8 @@ function deferredChecks(before: ts.Block, after: ts.Block) {
       !ts.isIdentifier(binding.name) ||
       !ts.isPropertyAccessExpression(init.expression) ||
       !ts.isIdentifier(init.expression.expression) ||
-      !/^(get|query)By[A-Z]/.test(init.expression.name.text)
+      !/^(get|query)By[A-Z]/.test(init.expression.name.text) ||
+      (old && !readsOnly(init))
     )
       return false;
   }
