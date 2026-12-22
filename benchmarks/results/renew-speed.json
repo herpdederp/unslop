@@ -1,0 +1,869 @@
+{
+  "environment": {
+    "node": "v24.19.0",
+    "arch": "x64",
+    "platform": "win32",
+    "parallelProjects": 4,
+    "projectStep": 8
+  },
+  "summary": {
+    "projects": 49,
+    "n": 1566,
+    "lines": 1341971,
+    "stats": {
+      "tokenChanges": {
+        "meanMs": 33.018098403576026,
+        "medianProjectMs": 28.930854687500073,
+        "p95ProjectMs": 71.16682968750001,
+        "fasterThanRules": 40
+      },
+      "tokenEdits": {
+        "meanMs": 21.642684163473913,
+        "medianProjectMs": 18.093534375000672,
+        "p95ProjectMs": 52.131073333333674,
+        "fasterThanRules": 45
+      },
+      "tokenRules": {
+        "meanMs": 104.57370309706263,
+        "medianProjectMs": 68.7252859375003,
+        "p95ProjectMs": 312.0160249999999,
+        "fasterThanRules": 0
+      }
+    }
+  },
+  "data": [
+    {
+      "repo": "anomalyco/models.dev",
+      "n": 32,
+      "lines": 4568,
+      "runs": [
+        {
+          "tokenChanges": 512.6902000000009,
+          "tokenEdits": 284.3805000000011,
+          "tokenRules": 478.40550000000076
+        },
+        {
+          "tokenRules": 380.85199999999895,
+          "tokenEdits": 285.0398000000023,
+          "tokenChanges": 531.6483000000007
+        }
+      ]
+    },
+    {
+      "repo": "swamp-club/swamp",
+      "n": 32,
+      "lines": 26997,
+      "runs": [
+        {
+          "tokenRules": 1412.8579000000027,
+          "tokenChanges": 951.4860000000044,
+          "tokenEdits": 732.1678000000029
+        },
+        {
+          "tokenEdits": 629.0371999999988,
+          "tokenChanges": 900.0887000000002,
+          "tokenRules": 998.3099000000002
+        }
+      ]
+    },
+    {
+      "repo": "hackerai-tech/hackerai",
+      "n": 32,
+      "lines": 99588,
+      "runs": [
+        {
+          "tokenEdits": 1808.5401999999958,
+          "tokenRules": 3570.0391999999993,
+          "tokenChanges": 2280.7744999999995
+        },
+        {
+          "tokenChanges": 2273.9026000000013,
+          "tokenRules": 2902.0311999999976,
+          "tokenEdits": 1615.0855999999985
+        }
+      ]
+    },
+    {
+      "repo": "chaterm/Chaterm",
+      "n": 32,
+      "lines": 6281,
+      "runs": [
+        {
+          "tokenChanges": 954.4738999999972,
+          "tokenEdits": 547.5766000000003,
+          "tokenRules": 2208.3543999999965
+        },
+        {
+          "tokenRules": 1790.2639999999956,
+          "tokenEdits": 495.72669999999925,
+          "tokenChanges": 776.6739999999991
+        }
+      ]
+    },
+    {
+      "repo": "open-inspect/background-agents",
+      "n": 32,
+      "lines": 13921,
+      "runs": [
+        {
+          "tokenRules": 3094.046800000011,
+          "tokenChanges": 887.5325000000012,
+          "tokenEdits": 618.9205000000075
+        },
+        {
+          "tokenEdits": 604.9438999999984,
+          "tokenChanges": 836.0812000000005,
+          "tokenRules": 2606.0817000000097
+        }
+      ]
+    },
+    {
+      "repo": "cloudflare/agents",
+      "n": 32,
+      "lines": 4107,
+      "runs": [
+        {
+          "tokenEdits": 395.12170000000333,
+          "tokenRules": 603.355899999995,
+          "tokenChanges": 644.190300000002
+        },
+        {
+          "tokenChanges": 674.6138999999966,
+          "tokenRules": 536.3000000000029,
+          "tokenEdits": 393.4222000000009
+        }
+      ]
+    },
+    {
+      "repo": "colbymchenry/codegraph",
+      "n": 32,
+      "lines": 15658,
+      "runs": [
+        {
+          "tokenChanges": 1049.0178000000014,
+          "tokenEdits": 718.3320999999996,
+          "tokenRules": 4819.859700000001
+        },
+        {
+          "tokenRules": 4439.7469999999885,
+          "tokenEdits": 736.867699999988,
+          "tokenChanges": 984.8557999999903
+        }
+      ]
+    },
+    {
+      "repo": "Twigpine/openclaude",
+      "n": 32,
+      "lines": 6671,
+      "runs": [
+        {
+          "tokenRules": 2368.758400000006,
+          "tokenChanges": 732.1300000000047,
+          "tokenEdits": 424.4088999999949
+        },
+        {
+          "tokenEdits": 472.5619999999908,
+          "tokenChanges": 647.065300000002,
+          "tokenRules": 2029.6599000000133
+        }
+      ]
+    },
+    {
+      "repo": "Psysonic/psysonic",
+      "n": 32,
+      "lines": 22820,
+      "runs": [
+        {
+          "tokenEdits": 1086.7442999999912,
+          "tokenRules": 6138.317999999999,
+          "tokenChanges": 1497.1424000000115
+        },
+        {
+          "tokenChanges": 1393.7109000000055,
+          "tokenRules": 5874.079300000012,
+          "tokenEdits": 1079.4274999999907
+        }
+      ]
+    },
+    {
+      "repo": "Nano-Collective/nanocoder",
+      "n": 32,
+      "lines": 42890,
+      "runs": [
+        {
+          "tokenChanges": 1476.5632000000041,
+          "tokenEdits": 977.4948999999906,
+          "tokenRules": 6547.915399999998
+        },
+        {
+          "tokenRules": 6012.282699999982,
+          "tokenEdits": 1020.81700000001,
+          "tokenChanges": 1510.334600000002
+        }
+      ]
+    },
+    {
+      "repo": "first-fluke/oh-my-agent",
+      "n": 32,
+      "lines": 705,
+      "runs": [
+        {
+          "tokenRules": 267.2025999999896,
+          "tokenChanges": 412.85349999999744,
+          "tokenEdits": 283.30139999999665
+        },
+        {
+          "tokenEdits": 267.3225000000093,
+          "tokenChanges": 390.4041000000143,
+          "tokenRules": 257.81159999998636
+        }
+      ]
+    },
+    {
+      "repo": "antdv-next/antdv-next",
+      "n": 32,
+      "lines": 11455,
+      "runs": [
+        {
+          "tokenEdits": 438.14250000000175,
+          "tokenRules": 1648.342800000013,
+          "tokenChanges": 623.8612999999896
+        },
+        {
+          "tokenChanges": 652.9760999999999,
+          "tokenRules": 1568.861899999989,
+          "tokenEdits": 414.36549999998533
+        }
+      ]
+    },
+    {
+      "repo": "InsForge/InsForge",
+      "n": 32,
+      "lines": 70519,
+      "runs": [
+        {
+          "tokenChanges": 1290.8380999999936,
+          "tokenEdits": 886.9317999999912,
+          "tokenRules": 3127.5799000000115
+        },
+        {
+          "tokenRules": 2806.819199999998,
+          "tokenEdits": 862.2678000000014,
+          "tokenChanges": 1247.035899999988
+        }
+      ]
+    },
+    {
+      "repo": "screentinker/screentinker",
+      "n": 32,
+      "lines": 6754,
+      "runs": [
+        {
+          "tokenRules": 1372.9592999999877,
+          "tokenChanges": 768.124599999981,
+          "tokenEdits": 523.3141999999934
+        },
+        {
+          "tokenEdits": 532.0217000000121,
+          "tokenChanges": 777.3221999999951,
+          "tokenRules": 1408.827099999995
+        }
+      ]
+    },
+    {
+      "repo": "upstash/context7",
+      "n": 32,
+      "lines": 3738,
+      "runs": [
+        {
+          "tokenEdits": 289.92129999998724,
+          "tokenRules": 296.93170000001555,
+          "tokenChanges": 437.03590000001714
+        },
+        {
+          "tokenChanges": 412.04610000000685,
+          "tokenRules": 289.25740000000224,
+          "tokenEdits": 271.82499999998254
+        }
+      ]
+    },
+    {
+      "repo": "VoltAgent/voltagent",
+      "n": 32,
+      "lines": 15781,
+      "runs": [
+        {
+          "tokenChanges": 865.1836999999941,
+          "tokenEdits": 576.2746000000043,
+          "tokenRules": 1092.1537000000244
+        },
+        {
+          "tokenRules": 1004.5058000000136,
+          "tokenEdits": 548.8274999999849,
+          "tokenChanges": 898.5703000000212
+        }
+      ]
+    },
+    {
+      "repo": "agegr/pi-web",
+      "n": 32,
+      "lines": 11373,
+      "runs": [
+        {
+          "tokenRules": 5466.359300000011,
+          "tokenChanges": 1224.9429999999993,
+          "tokenEdits": 778.1334999999963
+        },
+        {
+          "tokenEdits": 791.5718000000052,
+          "tokenChanges": 1217.341000000015,
+          "tokenRules": 5280.143199999991
+        }
+      ]
+    },
+    {
+      "repo": "modem-dev/hunk",
+      "n": 32,
+      "lines": 16435,
+      "runs": [
+        {
+          "tokenEdits": 711.9081000000006,
+          "tokenRules": 2712.6179999999877,
+          "tokenChanges": 1045.431500000006
+        },
+        {
+          "tokenChanges": 991.3108000000066,
+          "tokenRules": 2767.3796000000148,
+          "tokenEdits": 691.6792999999889
+        }
+      ]
+    },
+    {
+      "repo": "Intrect-io/OpenSwarm",
+      "n": 32,
+      "lines": 19094,
+      "runs": [
+        {
+          "tokenChanges": 1126.9740999999922,
+          "tokenEdits": 804.5603000000119,
+          "tokenRules": 5652.7071
+        },
+        {
+          "tokenRules": 5879.336199999991,
+          "tokenEdits": 803.1252000000095,
+          "tokenChanges": 1101.7641000000003
+        }
+      ]
+    },
+    {
+      "repo": "l5yth/potato-mesh",
+      "n": 32,
+      "lines": 1877,
+      "runs": [
+        {
+          "tokenRules": 298.62049999999,
+          "tokenChanges": 550.5683000000136,
+          "tokenEdits": 392.7289999999921
+        },
+        {
+          "tokenEdits": 367.23299999997835,
+          "tokenChanges": 477.101800000004,
+          "tokenRules": 228.86509999999544
+        }
+      ]
+    },
+    {
+      "repo": "fastapi/full-stack-fastapi-template",
+      "n": 32,
+      "lines": 16065,
+      "runs": [
+        {
+          "tokenEdits": 559.4576000000234,
+          "tokenRules": 1880.0038000000059,
+          "tokenChanges": 850.7835999999952
+        },
+        {
+          "tokenChanges": 825.8990000000049,
+          "tokenRules": 1752.371599999984,
+          "tokenEdits": 502.16240000000107
+        }
+      ]
+    },
+    {
+      "repo": "tinymce/tinymce",
+      "n": 32,
+      "lines": 9509,
+      "runs": [
+        {
+          "tokenChanges": 912.3652000000002,
+          "tokenEdits": 495.5914000000048,
+          "tokenRules": 2202.2306999999855
+        },
+        {
+          "tokenRules": 2059.1088000000163,
+          "tokenEdits": 491.1779000000097,
+          "tokenChanges": 816.3134999999893
+        }
+      ]
+    },
+    {
+      "repo": "docmost/docmost",
+      "n": 32,
+      "lines": 18124,
+      "runs": [
+        {
+          "tokenRules": 3373.9475000000093,
+          "tokenChanges": 1226.3042000000132,
+          "tokenEdits": 728.161300000007
+        },
+        {
+          "tokenEdits": 776.7157999999763,
+          "tokenChanges": 1235.1186999999918,
+          "tokenRules": 4530.96669999999
+        }
+      ]
+    },
+    {
+      "repo": "ix-infrastructure/Ix",
+      "n": 32,
+      "lines": 67741,
+      "runs": [
+        {
+          "tokenEdits": 1066.0420999999915,
+          "tokenRules": 4189.914499999984,
+          "tokenChanges": 1156.2955000000075
+        },
+        {
+          "tokenChanges": 1363.963699999993,
+          "tokenRules": 3960.782500000001,
+          "tokenEdits": 875.0450000000128
+        }
+      ]
+    },
+    {
+      "repo": "alpic-ai/skybridge",
+      "n": 32,
+      "lines": 13161,
+      "runs": [
+        {
+          "tokenChanges": 677.4248999999836,
+          "tokenEdits": 396.2239999999874,
+          "tokenRules": 1161.1631000000052
+        },
+        {
+          "tokenRules": 1064.5185000000056,
+          "tokenEdits": 381.09230000001844,
+          "tokenChanges": 591.7460000000137
+        }
+      ]
+    },
+    {
+      "repo": "melonjs/melonJS",
+      "n": 32,
+      "lines": 7390,
+      "runs": [
+        {
+          "tokenRules": 1829.7376999999979,
+          "tokenChanges": 862.9437000000034,
+          "tokenEdits": 417.4298000000126
+        },
+        {
+          "tokenEdits": 487.3913000000175,
+          "tokenChanges": 712.8015000000014,
+          "tokenRules": 1498.9985999999917
+        }
+      ]
+    },
+    {
+      "repo": "xiaolai/vmark",
+      "n": 32,
+      "lines": 26612,
+      "runs": [
+        {
+          "tokenEdits": 885.7643000000098,
+          "tokenRules": 4965.478300000017,
+          "tokenChanges": 1248.9274999999907
+        },
+        {
+          "tokenChanges": 1184.0622999999905,
+          "tokenRules": 4530.598399999988,
+          "tokenEdits": 867.2331000000122
+        }
+      ]
+    },
+    {
+      "repo": "felixmosh/bull-board",
+      "n": 32,
+      "lines": 15692,
+      "runs": [
+        {
+          "tokenChanges": 937.2923999999766,
+          "tokenEdits": 533.6682000000146,
+          "tokenRules": 579.0391999999993
+        },
+        {
+          "tokenRules": 547.6100000000151,
+          "tokenEdits": 542.1177000000025,
+          "tokenChanges": 917.6162000000186
+        }
+      ]
+    },
+    {
+      "repo": "NativeScript/NativeScript",
+      "n": 32,
+      "lines": 185660,
+      "runs": [
+        {
+          "tokenRules": 10047.071400000015,
+          "tokenChanges": 1518.438300000038,
+          "tokenEdits": 895.5348000000231
+        },
+        {
+          "tokenEdits": 848.5911000000197,
+          "tokenChanges": 1587.3363000000245,
+          "tokenRules": 9921.954199999978
+        }
+      ]
+    },
+    {
+      "repo": "rohitg00/agentmemory",
+      "n": 32,
+      "lines": 39599,
+      "runs": [
+        {
+          "tokenEdits": 1095.6441999999806,
+          "tokenRules": 2742.9032999999763,
+          "tokenChanges": 1476.3667000000132
+        },
+        {
+          "tokenChanges": 1516.1124000000127,
+          "tokenRules": 2683.326299999986,
+          "tokenEdits": 1084.0323000000208
+        }
+      ]
+    },
+    {
+      "repo": "textlint/textlint",
+      "n": 32,
+      "lines": 4192,
+      "runs": [
+        {
+          "tokenChanges": 1480.671399999992,
+          "tokenEdits": 779.6809000000067,
+          "tokenRules": 848.9876000000222
+        },
+        {
+          "tokenRules": 852.1674999999814,
+          "tokenEdits": 639.5571000000054,
+          "tokenChanges": 1192.5082000000111
+        }
+      ]
+    },
+    {
+      "repo": "effector/effector",
+      "n": 32,
+      "lines": 31673,
+      "runs": [
+        {
+          "tokenRules": 1640.4329000000143,
+          "tokenChanges": 723.2017000000051,
+          "tokenEdits": 434.9023000000161
+        },
+        {
+          "tokenEdits": 404.92089999999735,
+          "tokenChanges": 673.8225000000093,
+          "tokenRules": 1579.4277000000002
+        }
+      ]
+    },
+    {
+      "repo": "drl990114/MarkFlowy",
+      "n": 32,
+      "lines": 3912,
+      "runs": [
+        {
+          "tokenEdits": 824.0475999999908,
+          "tokenRules": 1631.8463000000338,
+          "tokenChanges": 1176.0450999999885
+        },
+        {
+          "tokenChanges": 1264.3912000000128,
+          "tokenRules": 1660.0411999999778,
+          "tokenEdits": 804.6096000000252
+        }
+      ]
+    },
+    {
+      "repo": "nuxt-modules/i18n",
+      "n": 32,
+      "lines": 33653,
+      "runs": [
+        {
+          "tokenChanges": 927.3712999999989,
+          "tokenEdits": 531.7012000000104,
+          "tokenRules": 2403.031100000022
+        },
+        {
+          "tokenRules": 2295.826000000001,
+          "tokenEdits": 588.6184999999823,
+          "tokenChanges": 899.2310999999754
+        }
+      ]
+    },
+    {
+      "repo": "gluestack/gluestack-ui",
+      "n": 32,
+      "lines": 28028,
+      "runs": [
+        {
+          "tokenRules": 9344.160399999993,
+          "tokenChanges": 1116.4258000000264,
+          "tokenEdits": 655.080100000021
+        },
+        {
+          "tokenEdits": 657.1719999999623,
+          "tokenChanges": 1152.9049000000232,
+          "tokenRules": 9465.485800000024
+        }
+      ]
+    },
+    {
+      "repo": "serhii-londar/open-source-mac-os-apps",
+      "n": 32,
+      "lines": 611,
+      "runs": [
+        {
+          "tokenEdits": 397.84189999999944,
+          "tokenRules": 351.96080000000075,
+          "tokenChanges": 636.8172999999952
+        },
+        {
+          "tokenChanges": 666.1346999999951,
+          "tokenRules": 413.7786999999662,
+          "tokenEdits": 401.42560000001686
+        }
+      ]
+    },
+    {
+      "repo": "obgnail/typora_plugin",
+      "n": 30,
+      "lines": 38439,
+      "runs": [
+        {
+          "tokenChanges": 2387.0811000000103,
+          "tokenEdits": 1533.1721000000252,
+          "tokenRules": 11967.255200000014
+        },
+        {
+          "tokenRules": 12390.514200000005,
+          "tokenEdits": 1594.6922999999952,
+          "tokenChanges": 2355.305299999978
+        }
+      ]
+    },
+    {
+      "repo": "apostrophecms/apostrophe",
+      "n": 32,
+      "lines": 6299,
+      "runs": [
+        {
+          "tokenRules": 1484.1946999999927,
+          "tokenChanges": 750.3535999999731,
+          "tokenEdits": 481.42639999999665
+        },
+        {
+          "tokenEdits": 497.6558999999543,
+          "tokenChanges": 761.2202999999863,
+          "tokenRules": 1368.3706000000238
+        }
+      ]
+    },
+    {
+      "repo": "bitfocus/companion",
+      "n": 32,
+      "lines": 1033,
+      "runs": [
+        {
+          "tokenEdits": 470.6370000000461,
+          "tokenRules": 972.5511999999871,
+          "tokenChanges": 897.7109000000055
+        },
+        {
+          "tokenChanges": 765.3726000000024,
+          "tokenRules": 857.3611000000383,
+          "tokenEdits": 450.3288000000175
+        }
+      ]
+    },
+    {
+      "repo": "ljtn/epiq",
+      "n": 32,
+      "lines": 31557,
+      "runs": [
+        {
+          "tokenChanges": 1414.472699999984,
+          "tokenEdits": 938.3111000000499,
+          "tokenRules": 13436.922500000044
+        },
+        {
+          "tokenRules": 12367.155499999993,
+          "tokenEdits": 939.1644999999553,
+          "tokenChanges": 1319.7992000000086
+        }
+      ]
+    },
+    {
+      "repo": "fonoster/fonoster",
+      "n": 32,
+      "lines": 121006,
+      "runs": [
+        {
+          "tokenRules": 8603.185599999968,
+          "tokenChanges": 2719.7098000000115,
+          "tokenEdits": 1761.593600000022
+        },
+        {
+          "tokenEdits": 1640.0754000000306,
+          "tokenChanges": 2589.3736999999965,
+          "tokenRules": 6870.213700000022
+        }
+      ]
+    },
+    {
+      "repo": "Ark0N/Codeman",
+      "n": 32,
+      "lines": 20221,
+      "runs": [
+        {
+          "tokenEdits": 742.6576000000059,
+          "tokenRules": 6200.886100000003,
+          "tokenChanges": 1358.3261000000057
+        },
+        {
+          "tokenChanges": 1231.7810999999929,
+          "tokenRules": 6163.961700000014,
+          "tokenEdits": 822.5853000000061
+        }
+      ]
+    },
+    {
+      "repo": "Martian-Engineering/lossless-claw",
+      "n": 32,
+      "lines": 12068,
+      "runs": [
+        {
+          "tokenChanges": 839.1845999999787,
+          "tokenEdits": 537.6876000000047,
+          "tokenRules": 4187.554699999979
+        },
+        {
+          "tokenRules": 4032.7421999999788,
+          "tokenEdits": 564.2805999999982,
+          "tokenChanges": 814.5729999999749
+        }
+      ]
+    },
+    {
+      "repo": "kysely-org/kysely",
+      "n": 32,
+      "lines": 4425,
+      "runs": [
+        {
+          "tokenRules": 1119.9627999999793,
+          "tokenChanges": 542.4009000000078,
+          "tokenEdits": 396.56040000001667
+        },
+        {
+          "tokenEdits": 339.7824000000255,
+          "tokenChanges": 536.219700000016,
+          "tokenRules": 1072.129499999981
+        }
+      ]
+    },
+    {
+      "repo": "mattermost/desktop",
+      "n": 32,
+      "lines": 1798,
+      "runs": [
+        {
+          "tokenEdits": 374.59580000001006,
+          "tokenRules": 2645.8988000000245,
+          "tokenChanges": 542.6373000000021
+        },
+        {
+          "tokenChanges": 532.9804000000004,
+          "tokenRules": 2860.2591999999713,
+          "tokenEdits": 638.2245999999577
+        }
+      ]
+    },
+    {
+      "repo": "web-scrobbler/web-scrobbler",
+      "n": 32,
+      "lines": 6120,
+      "runs": [
+        {
+          "tokenChanges": 830.5626999999513,
+          "tokenEdits": 483.73560000001453,
+          "tokenRules": 365.45430000004126
+        },
+        {
+          "tokenRules": 403.1671000000206,
+          "tokenEdits": 459.52370000001974,
+          "tokenChanges": 823.039300000004
+        }
+      ]
+    },
+    {
+      "repo": "Dictionarry-Hub/profilarr",
+      "n": 32,
+      "lines": 86484,
+      "runs": [
+        {
+          "tokenRules": 5477.921200000012,
+          "tokenChanges": 1404.73020000002,
+          "tokenEdits": 915.2588000000105
+        },
+        {
+          "tokenEdits": 853.1437999999907,
+          "tokenChanges": 1338.1706999999878,
+          "tokenRules": 5511.92240000001
+        }
+      ]
+    },
+    {
+      "repo": "mochajs/mocha",
+      "n": 32,
+      "lines": 3192,
+      "runs": [
+        {
+          "tokenEdits": 561.1447000000044,
+          "tokenRules": 1554.0504000000074,
+          "tokenChanges": 1106.257900000026
+        },
+        {
+          "tokenChanges": 1027.9203000000562,
+          "tokenRules": 1474.9168000000063,
+          "tokenEdits": 596.8415000000386
+        }
+      ]
+    },
+    {
+      "repo": "ooples/token-optimizer-mcp",
+      "n": 32,
+      "lines": 106475,
+      "runs": [
+        {
+          "tokenChanges": 1566.8899000000092,
+          "tokenEdits": 1042.6807000000263,
+          "tokenRules": 7167.081400000025
+        },
+        {
+          "tokenRules": 6721.533200000005,
+          "tokenEdits": 938.4192000000039,
+          "tokenChanges": 1402.3115999999573
+        }
+      ]
+    }
+  ]
+}

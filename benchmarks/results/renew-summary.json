@@ -1,0 +1,3981 @@
+{
+  "repositories": 386,
+  "percent": 10,
+  "linePercent": 10,
+  "changes": 278844,
+  "cases": 10075,
+  "product": 7155,
+  "lines": 247589390,
+  "slots": 28055,
+  "budget": 24758773,
+  "opened": 28055,
+  "expected": 1012.5360244218354,
+  "stats": {
+    "tokenChanges": {
+      "hits": 1976,
+      "product": 1513,
+      "lines": 23300069,
+      "selectedSha256": "78a314f0437c166115d3ff8f80c2e56c060db141fc44d9773b654ca987229157"
+    },
+    "tokenRules": {
+      "hits": 1651,
+      "product": 1256,
+      "lines": 23673932,
+      "selectedSha256": "14aad3797de7ae7c42d18eb5c978a0e1c72ef274769e26a637306d01130ff79a"
+    },
+    "tokenBaseline": {
+      "hits": 1904,
+      "product": 1445,
+      "lines": 23615696,
+      "selectedSha256": "600a2807681311d3673180d35e7b901fd2e5a72fd7b214b845985fde8f847921"
+    },
+    "tokenEdits": {
+      "hits": 1989,
+      "product": 1536,
+      "lines": 23290015,
+      "selectedSha256": "8355f3af8293506cf6ef9b922a82a106e48b32ba5d694e51bad8a645ba0e3e4f"
+    },
+    "changeWords": {
+      "hits": 1940,
+      "product": 1472,
+      "lines": 23527951,
+      "selectedSha256": "047431a503074afa2fddcb642299b5a1e2406719766c2bacbbe64e4c353a7798"
+    },
+    "changeLength": {
+      "hits": 1961,
+      "product": 1515,
+      "lines": 23300637,
+      "selectedSha256": "afc7b916061e3f3e43afb1d2f352a683235c52b4580f52133c3c600d3267b32a"
+    },
+    "changeSizeWords": {
+      "hits": 1940,
+      "product": 1498,
+      "lines": 23574655,
+      "selectedSha256": "d0e8ff045b8c98be155f1b31795f79214c4fb2be0bcfe9827f56d08d7dbee120"
+    },
+    "changeSizeLength": {
+      "hits": 1942,
+      "product": 1510,
+      "lines": 23637540,
+      "selectedSha256": "f14e08b43bae6b48fb7d4a102c286286a6dcd782e780ddd33de4d5a6b55a9098"
+    },
+    "changeTestWords": {
+      "hits": 1946,
+      "product": 1469,
+      "lines": 23480277,
+      "selectedSha256": "1cd49567fab2fc026c76c1c1800dfed11e2c0afef8a0c751779b8ef2e5b024e1"
+    },
+    "tokenRisk": {
+      "hits": 1996,
+      "product": 1481,
+      "lines": 23684979,
+      "selectedSha256": "1e46c8b1019d0d70477c2e086250be077148f92228df040e5284778810efb097"
+    },
+    "tokenCombined": {
+      "hits": 1981,
+      "product": 1472,
+      "lines": 23590581,
+      "selectedSha256": "33d74a40a69c6aab118785c197df5ca80bcff1a1117e4f6fafc02e6ab625d438"
+    },
+    "tokenContext": {
+      "hits": 1981,
+      "product": 1507,
+      "lines": 23733920,
+      "selectedSha256": "9acbdb6bb5045040359d5797e404244cd90b3f0ebee73ad1a5b7731e3a9ad993"
+    },
+    "tokenPast": {
+      "hits": 2033,
+      "product": 1512,
+      "lines": 23535563,
+      "selectedSha256": "ea5430c96675abc2eab3a1adcc52a0c3d871ade276cb8ee7bb35526c297a281a"
+    },
+    "tokenWithoutPatch": {
+      "hits": 2007,
+      "product": 1516,
+      "lines": 23661610,
+      "selectedSha256": "60150a2899e200a89f0ce2f2c97e6638ce445d1d336eeea95a566e845d20cbe3"
+    },
+    "bpeHistory": {
+      "hits": 2074,
+      "product": 1562,
+      "lines": 23304534,
+      "selectedSha256": "7c6780020adba4efe043dae5684f24b7115473a624c135fec20ca3260c7711d1"
+    },
+    "frequencyHistory": {
+      "hits": 2006,
+      "product": 1483,
+      "lines": 23332052,
+      "selectedSha256": "09548df92024aedb63b6957b3b0ee420446976c34a99b2729f2f5cb3899f8e5c"
+    },
+    "rawBpe": {
+      "hits": 1742,
+      "product": 1347,
+      "lines": 23393354,
+      "selectedSha256": "117fc5a17f1a838dd6a7f633052a107ee27abca381777647864260dff50d6dcf"
+    },
+    "bpeCount": {
+      "hits": 1669,
+      "product": 1313,
+      "lines": 23455677,
+      "selectedSha256": "20bcc70544137573caf2f25d8f5614fd4286a2ca4204f86dee1c2116d15f300b"
+    },
+    "lines": {
+      "hits": 326,
+      "product": 156,
+      "lines": 158540,
+      "selectedSha256": "f491cdc7c374d4482da06501d1f66fdb9c40ee4af59d510b9031709100e843ca"
+    },
+    "changeRepeatWords": {
+      "hits": 1944,
+      "product": 1472,
+      "lines": 23464263,
+      "selectedSha256": "b0c3bd0c8c609b0039a21655b576d265bd2a9bba3d3c2f822497be113d07ce01"
+    },
+    "changeRepeatLength": {
+      "hits": 1963,
+      "product": 1513,
+      "lines": 23299848,
+      "selectedSha256": "ab723e3f172c751d45eac603038e37b90f1b6751a38fbf4e879fef5e1df7bf2a"
+    },
+    "changeAny": {
+      "hits": 1966,
+      "product": 1500,
+      "lines": 23329174,
+      "selectedSha256": "e4de78cb384c28a04592b5d9d12978aaa3f10e8551752e91500f874b7cf67b74"
+    },
+    "changeNoRegion": {
+      "hits": 1967,
+      "product": 1498,
+      "lines": 23148509,
+      "selectedSha256": "92b5ed6b0e3436d59584741a4d8e86523364cf75b92c42eb63f98688cb36ef84"
+    },
+    "changeFresh": {
+      "hits": 1979,
+      "product": 1538,
+      "lines": 23188250,
+      "selectedSha256": "c3b036693565bad02b72e0e627b4797577496ab16a45f4792258d6d4263ef92e"
+    },
+    "changeCodeOnly": {
+      "hits": 1897,
+      "product": 1521,
+      "lines": 23307012,
+      "selectedSha256": "6f17fe46d4b4f5da4219bce63c5be690907bc4bf29e0a1932a9557c1b03345ba"
+    },
+    "tokenEditCount": {
+      "hits": 1920,
+      "product": 1482,
+      "lines": 23495790,
+      "selectedSha256": "804614b8f5c02c33d343017cf51e9f51274e66175947033526d31d7f858057bf"
+    },
+    "tokenEditLength": {
+      "hits": 1928,
+      "product": 1507,
+      "lines": 23460039,
+      "selectedSha256": "06ade39cc57a58d1441a04aa4b876b6719fb8300a9055d0f4bd35ce25ac7afc0"
+    },
+    "tokenEditTests": {
+      "hits": 1942,
+      "product": 1500,
+      "lines": 23562917,
+      "selectedSha256": "59f149145c7cdbbc8517afe7a4fd9a1fda6124a2210bd70f915f324d8203a3ad"
+    },
+    "tokenEditOnly": {
+      "hits": 1887,
+      "product": 1483,
+      "lines": 23243096,
+      "selectedSha256": "796ff43a77c262cb29da3b1e7074d90126a59ce232f9a5964d779d930ebb094a"
+    },
+    "tokenCode": {
+      "hits": 1928,
+      "product": 1430,
+      "lines": 23668473,
+      "selectedSha256": "5b3aa9c95fd08e00630c6c3d0ad61602b60418bb9083d3673d6906ca167c3146"
+    },
+    "tokenLexical": {
+      "hits": 2004,
+      "product": 1491,
+      "lines": 23738680,
+      "selectedSha256": "0bc7ad8ef56789d2af21198d9b7c94666bbf415cbf5d0ee0108b143a4d13013b"
+    },
+    "tokenVolume": {
+      "hits": 1909,
+      "product": 1439,
+      "lines": 23700289,
+      "selectedSha256": "71320213676a175bb8c7889a6c5c32c01c4cf35472a65ba7b88305dc1705d90c"
+    },
+    "tokenSize": {
+      "hits": 1910,
+      "product": 1441,
+      "lines": 23709634,
+      "selectedSha256": "577c0c9ddb8466398c5e9c46a3bee91b1cc0b55f7abe517d51c32561fc10b451"
+    },
+    "tokenControl": {
+      "hits": 1964,
+      "product": 1494,
+      "lines": 23610018,
+      "selectedSha256": "58ee48e6e4c678e5bbf6cffab2997c11f14db52f19337e051e89fd9e4aef5aca"
+    },
+    "tokenWithoutHistoryCode": {
+      "hits": 2032,
+      "product": 1519,
+      "lines": 23540788,
+      "selectedSha256": "5a8e90353820bad151ce9c1e20ef616e31770276cccaa31255507031f768f7e7"
+    },
+    "tokenWithSizes": {
+      "hits": 2034,
+      "product": 1521,
+      "lines": 23634434,
+      "selectedSha256": "335fd53e17f10054c2e088f684bb203d48021b1950f4beaa3937e816e512901e"
+    },
+    "bpePresence": {
+      "hits": 1387,
+      "product": 1013,
+      "lines": 15804058,
+      "selectedSha256": "30262a4f4c480643cd500a3f6bf79e74712842bf724c3d794e2d2c2650145717"
+    },
+    "bpeTfIdf": {
+      "hits": 1477,
+      "product": 1080,
+      "lines": 17164067,
+      "selectedSha256": "f866de64f5854f433faf60e2c9171eaaf446644aeb5e30ecbdd8c8850eb486b3"
+    },
+    "syntaxPresence": {
+      "hits": 1294,
+      "product": 943,
+      "lines": 15560717,
+      "selectedSha256": "5d07f404ae91119dbf90e53f63994b1f6ccdc64f1f477d63356d94e1683757ca"
+    },
+    "bpeMeta": {
+      "hits": 2043,
+      "product": 1557,
+      "lines": 23354600,
+      "selectedSha256": "99a03589a42e523f175cfe5419bc220d5d4378158a0a55a1e8b364e134a16c0a"
+    },
+    "tfidfHistory": {
+      "hits": 2078,
+      "product": 1567,
+      "lines": 23315201,
+      "selectedSha256": "74b388594b2fb3a33e7072b5dec9c63ea76e65e1ed08f0ea4be4e88e69dc1a19"
+    },
+    "frequencyTfIdf": {
+      "hits": 2000,
+      "product": 1480,
+      "lines": 23361342,
+      "selectedSha256": "9e1177c0df41680465031bb39fd305b758962f10dec990530434228cc7e1936f"
+    },
+    "syntaxHistory": {
+      "hits": 2044,
+      "product": 1547,
+      "lines": 23503138,
+      "selectedSha256": "058f2bfa6822b3adabcc63e1360d1d54c45550297037df0676f7539ec7c880ca"
+    },
+    "pairHistory": {
+      "hits": 2070,
+      "product": 1561,
+      "lines": 23274150,
+      "selectedSha256": "83ddff29aca769bbc83a14f97719c10e3f45183733dd7a6aa26984aeca60f13c"
+    },
+    "bpeChars": {
+      "hits": 1661,
+      "product": 1306,
+      "lines": 23475635,
+      "selectedSha256": "59adfabc241dc236f53838198971ee6b15062bed93924cf52172dbcd6f39b55a"
+    },
+    "areaTokens": {
+      "hits": 1645,
+      "product": 1329,
+      "lines": 23617090,
+      "selectedSha256": "d13e79ceed5ba32aa91148fd49a6877bc89890bfb55d5254637714649ecf27f6"
+    },
+    "areaCharacters": {
+      "hits": 1770,
+      "product": 1438,
+      "lines": 23520690,
+      "selectedSha256": "0c74b6f85334efa931faebafa2b99aa4c9b2c99051e98e3ddd1bed35b2d53d07"
+    },
+    "patterns": {
+      "hits": 1774,
+      "product": 1422,
+      "lines": 23280157,
+      "selectedSha256": "3d7009294c6e7cf060ded629d024d3c699003fe3e9fe72dc84a5fa5d28fd98a8"
+    },
+    "blocked": {
+      "hits": 813,
+      "product": 405,
+      "lines": 4207938,
+      "selectedSha256": "41b3c62a152b4aa86d206d84fd260eea4161c417ce96ac153accff6e465082e8"
+    },
+    "calibrated": {
+      "hits": 813,
+      "product": 406,
+      "lines": 4233675,
+      "selectedSha256": "793b0eda006bed410c94e525e177e3771dbf09e1707172618e632efa9c14d457"
+    },
+    "growth": {
+      "hits": 1036,
+      "product": 767,
+      "lines": 8663226,
+      "selectedSha256": "c2184006b6f9c9184f2de7e5bb4d9e2e6334f02dadcea4112f75f0485f38f435"
+    },
+    "weakened": {
+      "hits": 1050,
+      "product": 733,
+      "lines": 14089629,
+      "selectedSha256": "893484fd0d64338f9c60c86ab61c4548625631cf8e137f105b8439b39e982ee6"
+    },
+    "unranked": {
+      "hits": 767,
+      "product": 508,
+      "lines": 10343646,
+      "selectedSha256": "bfc2a90cdf2ca48975f6a73ca426e355f6b018afc821ba32744ec9e8cc1f988c"
+    }
+  },
+  "comparisons": {
+    "tokenChanges-tokenRules": {
+      "gained": 1253,
+      "lost": 928,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.03225806451612903,
+        "low": 0.021387786702796865,
+        "high": 0.043239754759599874
+      },
+      "wins": 155,
+      "losses": 80,
+      "ties": 120,
+      "leaveOneOut": [
+        0.030447096904713738,
+        0.034179391242795024
+      ]
+    },
+    "tokenChanges-tokenBaseline": {
+      "gained": 749,
+      "lost": 677,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.0071464019851116625,
+        "low": -0.00030665440049064706,
+        "high": 0.014444983034415899
+      },
+      "wins": 117,
+      "losses": 94,
+      "ties": 144,
+      "leaveOneOut": [
+        0.00606918875177018,
+        0.0079886742845586
+      ]
+    },
+    "tokenChanges-tokenEdits": {
+      "gained": 334,
+      "lost": 347,
+      "recall": {
+        "blocks": 355,
+        "difference": -0.0012903225806451613,
+        "low": -0.006824981301421092,
+        "high": 0.004300838112042346
+      },
+      "wins": 86,
+      "losses": 88,
+      "ties": 181,
+      "leaveOneOut": [
+        -0.0022371364653243847,
+        -0.00040330711837063924
+      ]
+    },
+    "tokenChanges-changeWords": {
+      "gained": 232,
+      "lost": 196,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.0035732009925558313,
+        "low": -0.00041198887630033987,
+        "high": 0.007445368400696191
+      },
+      "wins": 87,
+      "losses": 71,
+      "ties": 197,
+      "leaveOneOut": [
+        0.0030838815789473685,
+        0.003934227781700797
+      ]
+    },
+    "tokenChanges-changeLength": {
+      "gained": 257,
+      "lost": 242,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.001488833746898263,
+        "low": -0.0026715008109913178,
+        "high": 0.0056772100567721
+      },
+      "wins": 77,
+      "losses": 75,
+      "ties": 203,
+      "leaveOneOut": [
+        0.0010028078620136383,
+        0.0019178358736247098
+      ]
+    },
+    "tokenChanges-changeSizeWords": {
+      "gained": 506,
+      "lost": 470,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.0035732009925558313,
+        "low": -0.003037070120589549,
+        "high": 0.009689557855126998
+      },
+      "wins": 97,
+      "losses": 95,
+      "ties": 163,
+      "leaveOneOut": [
+        0.002807862013638187,
+        0.004449388209121246
+      ]
+    },
+    "tokenChanges-changeSizeLength": {
+      "gained": 519,
+      "lost": 485,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.0033746898263027295,
+        "low": -0.0027581979773214833,
+        "high": 0.009107635694572217
+      },
+      "wins": 96,
+      "losses": 95,
+      "ties": 164,
+      "leaveOneOut": [
+        0.002607300441235459,
+        0.004234724742891712
+      ]
+    },
+    "tokenChanges-changeTestWords": {
+      "gained": 217,
+      "lost": 187,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.002977667493796526,
+        "low": -0.0009989102796948784,
+        "high": 0.006921456515197111
+      },
+      "wins": 87,
+      "losses": 71,
+      "ties": 197,
+      "leaveOneOut": [
+        0.0024067388688327317,
+        0.0034298396045596693
+      ]
+    },
+    "tokenChanges-tokenRisk": {
+      "gained": 685,
+      "lost": 705,
+      "recall": {
+        "blocks": 355,
+        "difference": -0.0019851116625310174,
+        "low": -0.008961133687610711,
+        "high": 0.004689453939141309
+      },
+      "wins": 95,
+      "losses": 109,
+      "ties": 151,
+      "leaveOneOut": [
+        -0.0030272452068617556,
+        -0.0013994402239104358
+      ]
+    },
+    "tokenChanges-tokenCombined": {
+      "gained": 728,
+      "lost": 733,
+      "recall": {
+        "blocks": 355,
+        "difference": -0.0004962779156327543,
+        "low": -0.007962628729164456,
+        "high": 0.006834809395456296
+      },
+      "wins": 101,
+      "losses": 105,
+      "ties": 149,
+      "leaveOneOut": [
+        -0.0017154389505549949,
+        0.00020559210526315788
+      ]
+    },
+    "tokenChanges-tokenContext": {
+      "gained": 683,
+      "lost": 688,
+      "recall": {
+        "blocks": 355,
+        "difference": -0.0004962779156327543,
+        "low": -0.007160792337022226,
+        "high": 0.006315584920326467
+      },
+      "wins": 109,
+      "losses": 114,
+      "ties": 132,
+      "leaveOneOut": [
+        -0.0015226880519744188,
+        0.00010082677959265981
+      ]
+    },
+    "tokenChanges-tokenPast": {
+      "gained": 540,
+      "lost": 597,
+      "recall": {
+        "blocks": 355,
+        "difference": -0.0056575682382133995,
+        "low": -0.01148093532757531,
+        "high": 0.0002889895000481649
+      },
+      "wins": 85,
+      "losses": 124,
+      "ties": 146,
+      "leaveOneOut": [
+        -0.006357214934409688,
+        -0.005184963605543922
+      ]
+    },
+    "tokenChanges-tokenWithoutPatch": {
+      "gained": 525,
+      "lost": 556,
+      "recall": {
+        "blocks": 355,
+        "difference": -0.003076923076923077,
+        "low": -0.009215788558511562,
+        "high": 0.0031010957204879058
+      },
+      "wins": 95,
+      "losses": 112,
+      "ties": 148,
+      "leaveOneOut": [
+        -0.004137235116044399,
+        -0.002055921052631579
+      ]
+    },
+    "tokenChanges-bpeHistory": {
+      "gained": 606,
+      "lost": 704,
+      "recall": {
+        "blocks": 355,
+        "difference": -0.009727047146401985,
+        "low": -0.016266536011758943,
+        "high": -0.0032579721591470038
+      },
+      "wins": 87,
+      "losses": 120,
+      "ties": 148,
+      "leaveOneOut": [
+        -0.010587993421052632,
+        -0.00900810729656691
+      ]
+    },
+    "tokenChanges-frequencyHistory": {
+      "gained": 596,
+      "lost": 626,
+      "recall": {
+        "blocks": 355,
+        "difference": -0.002977667493796526,
+        "low": -0.009275618374558304,
+        "high": 0.003205508726107088
+      },
+      "wins": 96,
+      "losses": 121,
+      "ties": 138,
+      "leaveOneOut": [
+        -0.0037336024217961656,
+        -0.0024067388688327317
+      ]
+    },
+    "tokenChanges-rawBpe": {
+      "gained": 1190,
+      "lost": 956,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.023225806451612905,
+        "low": 0.012267549410962905,
+        "high": 0.034356947400425664
+      },
+      "wins": 158,
+      "losses": 88,
+      "ties": 109,
+      "leaveOneOut": [
+        0.02154562006878414,
+        0.024830927626930455
+      ]
+    },
+    "tokenChanges-bpeCount": {
+      "gained": 1271,
+      "lost": 964,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.030471464019851117,
+        "low": 0.01900749063670412,
+        "high": 0.04191980558930741
+      },
+      "wins": 160,
+      "losses": 87,
+      "ties": 108,
+      "leaveOneOut": [
+        0.028931072987513958,
+        0.031937330521241335
+      ]
+    },
+    "tokenChanges-lines": {
+      "gained": 1976,
+      "lost": 326,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.16377171215880892,
+        "low": 0.15140746282614795,
+        "high": 0.17618400181282573
+      },
+      "wins": 281,
+      "losses": 15,
+      "ties": 59,
+      "leaveOneOut": [
+        0.1623888944372316,
+        0.16622121710526316
+      ]
+    },
+    "tokenChanges-changeRepeatWords": {
+      "gained": 216,
+      "lost": 184,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.003176178660049628,
+        "low": -0.000760291082871728,
+        "high": 0.007015433954700341
+      },
+      "wins": 89,
+      "losses": 68,
+      "ties": 198,
+      "leaveOneOut": [
+        0.002607300441235459,
+        0.0037324725108443457
+      ]
+    },
+    "tokenChanges-changeRepeatLength": {
+      "gained": 247,
+      "lost": 234,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.0012903225806451613,
+        "low": -0.0029252437703141928,
+        "high": 0.005427154486759614
+      },
+      "wins": 77,
+      "losses": 75,
+      "ties": 203,
+      "leaveOneOut": [
+        0.0007195723684210526,
+        0.0018148820326678765
+      ]
+    },
+    "tokenChanges-changeAny": {
+      "gained": 52,
+      "lost": 42,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.0009925558312655087,
+        "low": -0.000917094644167278,
+        "high": 0.0028453418999541073
+      },
+      "wins": 39,
+      "losses": 29,
+      "ties": 287,
+      "leaveOneOut": [
+        0.0007970509116269802,
+        0.001213837750354036
+      ]
+    },
+    "tokenChanges-changeNoRegion": {
+      "gained": 127,
+      "lost": 118,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.0008933002481389578,
+        "low": -0.0017248376623376623,
+        "high": 0.0036649214659685864
+      },
+      "wins": 55,
+      "losses": 57,
+      "ties": 243,
+      "leaveOneOut": [
+        0.0003083881578947368,
+        0.0011166379047812406
+      ]
+    },
+    "tokenChanges-changeFresh": {
+      "gained": 492,
+      "lost": 495,
+      "recall": {
+        "blocks": 355,
+        "difference": -0.0002977667493796526,
+        "low": -0.006669244152329403,
+        "high": 0.005986808726534754
+      },
+      "wins": 94,
+      "losses": 94,
+      "ties": 167,
+      "leaveOneOut": [
+        -0.0011185682326621924,
+        0.0006167763157894736
+      ]
+    },
+    "tokenChanges-changeCodeOnly": {
+      "gained": 823,
+      "lost": 744,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.00784119106699752,
+        "low": 0.00009974067424695791,
+        "high": 0.015797172111165284
+      },
+      "wins": 125,
+      "losses": 92,
+      "ties": 138,
+      "leaveOneOut": [
+        0.006372648189358689,
+        0.009084485717169678
+      ]
+    },
+    "tokenChanges-tokenEditCount": {
+      "gained": 429,
+      "lost": 373,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.005558312655086849,
+        "low": -0.00042158516020236085,
+        "high": 0.01180955923377348
+      },
+      "wins": 107,
+      "losses": 72,
+      "ties": 176,
+      "leaveOneOut": [
+        0.004779336994102094,
+        0.006654567453115548
+      ]
+    },
+    "tokenChanges-tokenEditLength": {
+      "gained": 455,
+      "lost": 407,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.004764267990074442,
+        "low": -0.0017347725520431765,
+        "high": 0.011052746771722478
+      },
+      "wins": 107,
+      "losses": 84,
+      "ties": 164,
+      "leaveOneOut": [
+        0.0037624567825910106,
+        0.006049606775559589
+      ]
+    },
+    "tokenChanges-tokenEditTests": {
+      "gained": 414,
+      "lost": 380,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.0033746898263027295,
+        "low": -0.0024371953505811774,
+        "high": 0.009478200139678738
+      },
+      "wins": 107,
+      "losses": 80,
+      "ties": 168,
+      "leaveOneOut": [
+        0.00254220052877771,
+        0.004436378302077031
+      ]
+    },
+    "tokenChanges-tokenEditOnly": {
+      "gained": 856,
+      "lost": 767,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.008833746898263028,
+        "low": 0.0007427843803056027,
+        "high": 0.0169818995322351
+      },
+      "wins": 125,
+      "losses": 94,
+      "ties": 136,
+      "leaveOneOut": [
+        0.007687639085575561,
+        0.009992934288886646
+      ]
+    },
+    "tokenChanges-tokenCode": {
+      "gained": 671,
+      "lost": 623,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.004764267990074442,
+        "low": -0.0018522806205140078,
+        "high": 0.01113849186791523
+      },
+      "wins": 99,
+      "losses": 86,
+      "ties": 170,
+      "leaveOneOut": [
+        0.0036544513247386053,
+        0.0054978008796481405
+      ]
+    },
+    "tokenChanges-tokenLexical": {
+      "gained": 667,
+      "lost": 695,
+      "recall": {
+        "blocks": 355,
+        "difference": -0.0027791563275434243,
+        "low": -0.009659090909090909,
+        "high": 0.003971891231286282
+      },
+      "wins": 101,
+      "losses": 115,
+      "ties": 139,
+      "leaveOneOut": [
+        -0.003834510595358224,
+        -0.002225369208982399
+      ]
+    },
+    "tokenChanges-tokenVolume": {
+      "gained": 694,
+      "lost": 627,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.006650124069478908,
+        "low": -0.00031033412640943414,
+        "high": 0.01337968815844922
+      },
+      "wins": 110,
+      "losses": 96,
+      "ties": 149,
+      "leaveOneOut": [
+        0.005380164450309613,
+        0.0073685273039265165
+      ]
+    },
+    "tokenChanges-tokenSize": {
+      "gained": 689,
+      "lost": 623,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.006550868486352357,
+        "low": -0.00019474196689386563,
+        "high": 0.01289134438305709
+      },
+      "wins": 106,
+      "losses": 95,
+      "ties": 154,
+      "leaveOneOut": [
+        0.005481676987107908,
+        0.007267588573735742
+      ]
+    },
+    "tokenChanges-tokenControl": {
+      "gained": 732,
+      "lost": 720,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.0011910669975186104,
+        "low": -0.005685218432076601,
+        "high": 0.008247938015496127
+      },
+      "wins": 109,
+      "losses": 100,
+      "ties": 146,
+      "leaveOneOut": [
+        0.00010151253679829459,
+        0.0019213267266659925
+      ]
+    },
+    "tokenChanges-tokenWithoutHistoryCode": {
+      "gained": 531,
+      "lost": 587,
+      "recall": {
+        "blocks": 355,
+        "difference": -0.005558312655086849,
+        "low": -0.011691022964509395,
+        "high": 0.00039761431411530816
+      },
+      "wins": 91,
+      "losses": 120,
+      "ties": 144,
+      "leaveOneOut": [
+        -0.006357214934409688,
+        -0.004955000505612296
+      ]
+    },
+    "tokenChanges-tokenWithSizes": {
+      "gained": 531,
+      "lost": 589,
+      "recall": {
+        "blocks": 355,
+        "difference": -0.00575682382133995,
+        "low": -0.011899791231732777,
+        "high": 0.0003421923120793886
+      },
+      "wins": 90,
+      "losses": 121,
+      "ties": 144,
+      "leaveOneOut": [
+        -0.006659939455095863,
+        -0.005157245424208717
+      ]
+    },
+    "tokenChanges-bpePresence": {
+      "gained": 1564,
+      "lost": 975,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.05846153846153846,
+        "low": 0.04698049512378095,
+        "high": 0.06997551327933697
+      },
+      "wins": 208,
+      "losses": 63,
+      "ties": 84,
+      "leaveOneOut": [
+        0.05705037426663969,
+        0.0597537784005605
+      ]
+    },
+    "tokenChanges-bpeTfIdf": {
+      "gained": 1520,
+      "lost": 1021,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.049528535980148884,
+        "low": 0.03816726761058834,
+        "high": 0.060615168820759444
+      },
+      "wins": 201,
+      "losses": 71,
+      "ties": 83,
+      "leaveOneOut": [
+        0.04811694244239163,
+        0.0508731200161502
+      ]
+    },
+    "tokenChanges-syntaxPresence": {
+      "gained": 1645,
+      "lost": 963,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.06769230769230769,
+        "low": 0.055948040109389245,
+        "high": 0.07981778570013864
+      },
+      "wins": 209,
+      "losses": 54,
+      "ties": 92,
+      "leaveOneOut": [
+        0.06564839166498078,
+        0.0692439689108711
+      ]
+    },
+    "tokenChanges-bpeMeta": {
+      "gained": 619,
+      "lost": 686,
+      "recall": {
+        "blocks": 355,
+        "difference": -0.006650124069478908,
+        "low": -0.013306939403937094,
+        "high": -0.00020774903916069389
+      },
+      "wins": 91,
+      "losses": 125,
+      "ties": 139,
+      "leaveOneOut": [
+        -0.0075119277230737995,
+        -0.005854446351064904
+      ]
+    },
+    "tokenChanges-tfidfHistory": {
+      "gained": 617,
+      "lost": 719,
+      "recall": {
+        "blocks": 355,
+        "difference": -0.010124069478908189,
+        "low": -0.01663332982419202,
+        "high": -0.0036515948877671573
+      },
+      "wins": 88,
+      "losses": 124,
+      "ties": 143,
+      "leaveOneOut": [
+        -0.010966898078277493,
+        -0.009408467620858773
+      ]
+    },
+    "tokenChanges-frequencyTfIdf": {
+      "gained": 595,
+      "lost": 619,
+      "recall": {
+        "blocks": 355,
+        "difference": -0.002382133995037221,
+        "low": -0.008628384409401963,
+        "high": 0.0037750459781240924
+      },
+      "wins": 99,
+      "losses": 118,
+      "ties": 138,
+      "leaveOneOut": [
+        -0.00309319497106366,
+        -0.0018050541516245488
+      ]
+    },
+    "tokenChanges-syntaxHistory": {
+      "gained": 623,
+      "lost": 691,
+      "recall": {
+        "blocks": 355,
+        "difference": -0.006749379652605459,
+        "low": -0.013229974160206718,
+        "high": -0.00029582881372645697
+      },
+      "wins": 89,
+      "losses": 114,
+      "ties": 152,
+      "leaveOneOut": [
+        -0.007420778178900923,
+        -0.005955385081255678
+      ]
+    },
+    "tokenChanges-pairHistory": {
+      "gained": 599,
+      "lost": 693,
+      "recall": {
+        "blocks": 355,
+        "difference": -0.009330024813895782,
+        "low": -0.015690376569037656,
+        "high": -0.002806361085126286
+      },
+      "wins": 82,
+      "losses": 117,
+      "ties": 156,
+      "leaveOneOut": [
+        -0.010061374383740818,
+        -0.008607746972275048
+      ]
+    },
+    "tokenChanges-bpeChars": {
+      "gained": 1259,
+      "lost": 944,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.031265508684863524,
+        "low": 0.020601088022830644,
+        "high": 0.04203935599284436
+      },
+      "wins": 160,
+      "losses": 86,
+      "ties": 109,
+      "leaveOneOut": [
+        0.02993892059677581,
+        0.033203125
+      ]
+    },
+    "tokenChanges-areaTokens": {
+      "gained": 1179,
+      "lost": 848,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.03285359801488834,
+        "low": 0.0221792748021351,
+        "high": 0.044035228182546036
+      },
+      "wins": 162,
+      "losses": 74,
+      "ties": 119,
+      "leaveOneOut": [
+        0.03145795523290986,
+        0.03461577504821846
+      ]
+    },
+    "tokenChanges-areaCharacters": {
+      "gained": 1074,
+      "lost": 868,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.02044665012406948,
+        "low": 0.009592111160914388,
+        "high": 0.03177257525083612
+      },
+      "wins": 155,
+      "losses": 85,
+      "ties": 115,
+      "leaveOneOut": [
+        0.0191,
+        0.02233275809562481
+      ]
+    },
+    "tokenChanges-patterns": {
+      "gained": 993,
+      "lost": 791,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.020049627791563277,
+        "low": 0.009819480261852807,
+        "high": 0.030313014827018123
+      },
+      "wins": 150,
+      "losses": 91,
+      "ties": 114,
+      "leaveOneOut": [
+        0.018612178838761886,
+        0.02153908383051876
+      ]
+    },
+    "tokenChanges-blocked": {
+      "gained": 1884,
+      "lost": 721,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.11543424317617866,
+        "low": 0.10248610091261932,
+        "high": 0.12823143208863358
+      },
+      "wins": 237,
+      "losses": 42,
+      "ties": 76,
+      "leaveOneOut": [
+        0.1135949828039652,
+        0.11740317524522197
+      ]
+    },
+    "tokenChanges-calibrated": {
+      "gained": 1884,
+      "lost": 721,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.11543424317617866,
+        "low": 0.10245864180605063,
+        "high": 0.12823529411764706
+      },
+      "wins": 238,
+      "losses": 42,
+      "ties": 75,
+      "leaveOneOut": [
+        0.1135949828039652,
+        0.11740317524522197
+      ]
+    },
+    "tokenChanges-growth": {
+      "gained": 1771,
+      "lost": 831,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.09330024813895782,
+        "low": 0.08031749031465558,
+        "high": 0.10623818525519849
+      },
+      "wins": 222,
+      "losses": 47,
+      "ties": 86,
+      "leaveOneOut": [
+        0.09134129071414121,
+        0.09495398928101931
+      ]
+    },
+    "tokenChanges-weakened": {
+      "gained": 1702,
+      "lost": 776,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.0919106699751861,
+        "low": 0.08019285644002755,
+        "high": 0.10350091593730917
+      },
+      "wins": 220,
+      "losses": 45,
+      "ties": 90,
+      "leaveOneOut": [
+        0.09012745296378717,
+        0.09356197352587245
+      ]
+    },
+    "tokenChanges-unranked": {
+      "gained": 1838,
+      "lost": 629,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.12,
+        "low": 0.10534403278128734,
+        "high": 0.13399374348279458
+      },
+      "wins": 255,
+      "losses": 22,
+      "ties": 78,
+      "leaveOneOut": [
+        0.11794456807606717,
+        0.12386924342105263
+      ]
+    },
+    "bpeHistory-tokenChanges": {
+      "gained": 704,
+      "lost": 606,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.009727047146401985,
+        "low": 0.0032638450200042114,
+        "high": 0.0162848158131177
+      },
+      "wins": 120,
+      "losses": 87,
+      "ties": 148,
+      "leaveOneOut": [
+        0.00900810729656691,
+        0.010587993421052632
+      ]
+    },
+    "bpeHistory-tokenRules": {
+      "gained": 1372,
+      "lost": 949,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.041985111662531015,
+        "low": 0.03084187261402451,
+        "high": 0.053584587851352776
+      },
+      "wins": 173,
+      "losses": 65,
+      "ties": 117,
+      "leaveOneOut": [
+        0.040028231498285945,
+        0.04346513733776034
+      ]
+    },
+    "bpeHistory-tokenBaseline": {
+      "gained": 919,
+      "lost": 749,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.01687344913151365,
+        "low": 0.008705334548031178,
+        "high": 0.025491704208328754
+      },
+      "wins": 140,
+      "losses": 86,
+      "ties": 129,
+      "leaveOneOut": [
+        0.015543521861211392,
+        0.01773547094188377
+      ]
+    },
+    "bpeHistory-tokenEdits": {
+      "gained": 767,
+      "lost": 682,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.008436724565756825,
+        "low": 0.0008857395925597874,
+        "high": 0.016028907625312703
+      },
+      "wins": 117,
+      "losses": 93,
+      "ties": 145,
+      "leaveOneOut": [
+        0.0074232255440309135,
+        0.009868421052631578
+      ]
+    },
+    "bpeHistory-changeWords": {
+      "gained": 799,
+      "lost": 665,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.013300248138957816,
+        "low": 0.005967692149398086,
+        "high": 0.02074124447466848
+      },
+      "wins": 132,
+      "losses": 97,
+      "ties": 126,
+      "leaveOneOut": [
+        0.01233453670276775,
+        0.014048022317425525
+      ]
+    },
+    "bpeHistory-changeLength": {
+      "gained": 797,
+      "lost": 684,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.011215880893300249,
+        "low": 0.0035488202570496835,
+        "high": 0.01892988217114159
+      },
+      "wins": 122,
+      "losses": 97,
+      "ties": 136,
+      "leaveOneOut": [
+        0.01022864019253911,
+        0.011936071211814687
+      ]
+    },
+    "bpeHistory-changeSizeWords": {
+      "gained": 898,
+      "lost": 764,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.013300248138957816,
+        "low": 0.0050500145673497135,
+        "high": 0.02160293799956794
+      },
+      "wins": 127,
+      "losses": 96,
+      "ties": 132,
+      "leaveOneOut": [
+        0.012033694344163659,
+        0.014387765368749372
+      ]
+    },
+    "bpeHistory-changeSizeLength": {
+      "gained": 907,
+      "lost": 775,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.013101736972704715,
+        "low": 0.005084082909659757,
+        "high": 0.02090946000812018
+      },
+      "wins": 136,
+      "losses": 90,
+      "ties": 129,
+      "leaveOneOut": [
+        0.011833132771760931,
+        0.013985310393399739
+      ]
+    },
+    "bpeHistory-changeTestWords": {
+      "gained": 801,
+      "lost": 673,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.012704714640198511,
+        "low": 0.005267593763168985,
+        "high": 0.020296279015513823
+      },
+      "wins": 130,
+      "losses": 93,
+      "ties": 132,
+      "leaveOneOut": [
+        0.011632571199358203,
+        0.013517603147382226
+      ]
+    },
+    "bpeHistory-tokenRisk": {
+      "gained": 616,
+      "lost": 538,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.007741935483870968,
+        "low": 0.0008112767467802454,
+        "high": 0.014900071377587438
+      },
+      "wins": 120,
+      "losses": 81,
+      "ties": 154,
+      "leaveOneOut": [
+        0.00615539858728557,
+        0.00884046052631579
+      ]
+    },
+    "bpeHistory-tokenCombined": {
+      "gained": 643,
+      "lost": 550,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.009230769230769232,
+        "low": 0.0012548482774355464,
+        "high": 0.01713134027544508
+      },
+      "wins": 129,
+      "losses": 80,
+      "ties": 146,
+      "leaveOneOut": [
+        0.007467204843592331,
+        0.01079358552631579
+      ]
+    },
+    "bpeHistory-tokenContext": {
+      "gained": 715,
+      "lost": 622,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.009230769230769232,
+        "low": 0.001503910166432725,
+        "high": 0.017148879095612187
+      },
+      "wins": 124,
+      "losses": 102,
+      "ties": 129,
+      "leaveOneOut": [
+        0.007769929364278507,
+        0.010485197368421052
+      ]
+    },
+    "bpeHistory-tokenPast": {
+      "gained": 451,
+      "lost": 410,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.004069478908188586,
+        "low": -0.0021465808034345293,
+        "high": 0.010315533980582525
+      },
+      "wins": 97,
+      "losses": 82,
+      "ties": 176,
+      "leaveOneOut": [
+        0.0028254288597376388,
+        0.005242598684210526
+      ]
+    },
+    "bpeHistory-tokenWithoutPatch": {
+      "gained": 597,
+      "lost": 530,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.006650124069478908,
+        "low": -0.0008597630875047765,
+        "high": 0.014078587938642572
+      },
+      "wins": 110,
+      "losses": 96,
+      "ties": 149,
+      "leaveOneOut": [
+        0.005045408678102927,
+        0.008532072368421052
+      ]
+    },
+    "bpeHistory-frequencyHistory": {
+      "gained": 510,
+      "lost": 442,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.006749379652605459,
+        "low": -0.00010863661053775122,
+        "high": 0.013725490196078431
+      },
+      "wins": 100,
+      "losses": 82,
+      "ties": 173,
+      "leaveOneOut": [
+        0.00544904137235116,
+        0.007915296052631578
+      ]
+    },
+    "bpeHistory-rawBpe": {
+      "gained": 1273,
+      "lost": 941,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.03295285359801489,
+        "low": 0.02179728524720103,
+        "high": 0.04428772919605078
+      },
+      "wins": 175,
+      "losses": 73,
+      "ties": 107,
+      "leaveOneOut": [
+        0.03166093465506777,
+        0.03536184210526316
+      ]
+    },
+    "bpeHistory-bpeCount": {
+      "gained": 1330,
+      "lost": 925,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.0401985111662531,
+        "low": 0.02881895332390382,
+        "high": 0.05140792886254168
+      },
+      "wins": 183,
+      "losses": 74,
+      "ties": 98,
+      "leaveOneOut": [
+        0.03905076599579453,
+        0.042454769736842105
+      ]
+    },
+    "bpeHistory-lines": {
+      "gained": 2074,
+      "lost": 326,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.17349875930521091,
+        "low": 0.16035907375293276,
+        "high": 0.1866013419959527
+      },
+      "wins": 286,
+      "losses": 13,
+      "ties": 56,
+      "leaveOneOut": [
+        0.17190965920548498,
+        0.1768092105263158
+      ]
+    },
+    "bpeHistory-changeRepeatWords": {
+      "gained": 790,
+      "lost": 660,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.012903225806451613,
+        "low": 0.005606728073688426,
+        "high": 0.02029992684711046
+      },
+      "wins": 132,
+      "losses": 89,
+      "ties": 134,
+      "leaveOneOut": [
+        0.011833132771760931,
+        0.013820236053666902
+      ]
+    },
+    "bpeHistory-changeRepeatLength": {
+      "gained": 794,
+      "lost": 683,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.011017369727047147,
+        "low": 0.0036231884057971015,
+        "high": 0.018644416975690154
+      },
+      "wins": 119,
+      "losses": 95,
+      "ties": 141,
+      "leaveOneOut": [
+        0.010028078620136383,
+        0.01180268334510239
+      ]
+    },
+    "bpeHistory-changeAny": {
+      "gained": 710,
+      "lost": 602,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.010719602977667494,
+        "low": 0.004224446689319497,
+        "high": 0.01738496772850302
+      },
+      "wins": 124,
+      "losses": 88,
+      "ties": 143,
+      "leaveOneOut": [
+        0.0099089180262236,
+        0.011410361842105263
+      ]
+    },
+    "bpeHistory-changeNoRegion": {
+      "gained": 707,
+      "lost": 600,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.010620347394540944,
+        "low": 0.004165455778359004,
+        "high": 0.017073636016787484
+      },
+      "wins": 115,
+      "losses": 85,
+      "ties": 155,
+      "leaveOneOut": [
+        0.009989909182643794,
+        0.011267891584610699
+      ]
+    },
+    "bpeHistory-changeFresh": {
+      "gained": 799,
+      "lost": 704,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.009429280397022333,
+        "low": 0.0011823325732623934,
+        "high": 0.01751669408690603
+      },
+      "wins": 127,
+      "losses": 93,
+      "ties": 135,
+      "leaveOneOut": [
+        0.008541793776693106,
+        0.011204769736842105
+      ]
+    },
+    "bpeHistory-changeCodeOnly": {
+      "gained": 1087,
+      "lost": 910,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.017568238213399503,
+        "low": 0.008155230596175478,
+        "high": 0.027116472723390628
+      },
+      "wins": 143,
+      "losses": 89,
+      "ties": 123,
+      "leaveOneOut": [
+        0.016347124117053483,
+        0.019120065789473683
+      ]
+    },
+    "bpeHistory-tokenEditCount": {
+      "gained": 852,
+      "lost": 698,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.015285359801488834,
+        "low": 0.007031168013432679,
+        "high": 0.023789020452099033
+      },
+      "wins": 133,
+      "losses": 92,
+      "ties": 130,
+      "leaveOneOut": [
+        0.014139590854392299,
+        0.01665296052631579
+      ]
+    },
+    "bpeHistory-tokenEditLength": {
+      "gained": 879,
+      "lost": 733,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.014491315136476427,
+        "low": 0.005947812739831159,
+        "high": 0.023164797969113603
+      },
+      "wins": 134,
+      "losses": 90,
+      "ties": 131,
+      "leaveOneOut": [
+        0.013422818791946308,
+        0.015625
+      ]
+    },
+    "bpeHistory-tokenEditTests": {
+      "gained": 868,
+      "lost": 736,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.013101736972704715,
+        "low": 0.004586743412177354,
+        "high": 0.0215962441314554
+      },
+      "wins": 131,
+      "losses": 96,
+      "ties": 128,
+      "leaveOneOut": [
+        0.012133975130365023,
+        0.01469983552631579
+      ]
+    },
+    "bpeHistory-tokenEditOnly": {
+      "gained": 1099,
+      "lost": 912,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.018560794044665013,
+        "low": 0.00899491591709034,
+        "high": 0.028167650759849
+      },
+      "wins": 146,
+      "losses": 88,
+      "ties": 121,
+      "leaveOneOut": [
+        0.017356205852674066,
+        0.020148026315789474
+      ]
+    },
+    "bpeHistory-tokenCode": {
+      "gained": 792,
+      "lost": 646,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.014491315136476427,
+        "low": 0.006448362720403023,
+        "high": 0.02274995010975853
+      },
+      "wins": 128,
+      "losses": 85,
+      "ties": 142,
+      "leaveOneOut": [
+        0.013611615245009074,
+        0.01572779605263158
+      ]
+    },
+    "bpeHistory-tokenLexical": {
+      "gained": 648,
+      "lost": 578,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.006947890818858561,
+        "low": -0.0007296987386636089,
+        "high": 0.014503572571184814
+      },
+      "wins": 128,
+      "losses": 89,
+      "ties": 138,
+      "leaveOneOut": [
+        0.005348133198789102,
+        0.007889945377301234
+      ]
+    },
+    "bpeHistory-tokenVolume": {
+      "gained": 892,
+      "lost": 727,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.016377171215880892,
+        "low": 0.008124153733986042,
+        "high": 0.024895833333333332
+      },
+      "wins": 140,
+      "losses": 90,
+      "ties": 125,
+      "leaveOneOut": [
+        0.015042117930204572,
+        0.01768092105263158
+      ]
+    },
+    "bpeHistory-tokenSize": {
+      "gained": 890,
+      "lost": 726,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.016277915632754342,
+        "low": 0.008071932154899356,
+        "high": 0.024411678547016893
+      },
+      "wins": 134,
+      "losses": 93,
+      "ties": 128,
+      "leaveOneOut": [
+        0.015042117930204572,
+        0.017372532894736843
+      ]
+    },
+    "bpeHistory-tokenControl": {
+      "gained": 748,
+      "lost": 638,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.010918114143920596,
+        "low": 0.003511852502194908,
+        "high": 0.018478685960109504
+      },
+      "wins": 131,
+      "losses": 95,
+      "ties": 129,
+      "leaveOneOut": [
+        0.00958627648839556,
+        0.012129934210526315
+      ]
+    },
+    "bpeHistory-tokenWithoutHistoryCode": {
+      "gained": 475,
+      "lost": 433,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.0041687344913151365,
+        "low": -0.0024215518111189585,
+        "high": 0.010842779694430755
+      },
+      "wins": 92,
+      "losses": 86,
+      "ties": 177,
+      "leaveOneOut": [
+        0.0028254288597376388,
+        0.005242598684210526
+      ]
+    },
+    "bpeHistory-tokenWithSizes": {
+      "gained": 470,
+      "lost": 430,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.003970223325062035,
+        "low": -0.0025780862667327716,
+        "high": 0.010721442885771542
+      },
+      "wins": 91,
+      "losses": 84,
+      "ties": 180,
+      "leaveOneOut": [
+        0.0025227043390514633,
+        0.005139802631578948
+      ]
+    },
+    "bpeHistory-bpePresence": {
+      "gained": 1414,
+      "lost": 727,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.06818858560794044,
+        "low": 0.05769403319874383,
+        "high": 0.07917505030181086
+      },
+      "wins": 215,
+      "losses": 48,
+      "ties": 92,
+      "leaveOneOut": [
+        0.06684815486993345,
+        0.06990131578947369
+      ]
+    },
+    "bpeHistory-bpeTfIdf": {
+      "gained": 1352,
+      "lost": 755,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.05925558312655087,
+        "low": 0.04891578416540595,
+        "high": 0.06999230853752335
+      },
+      "wins": 208,
+      "losses": 54,
+      "ties": 93,
+      "leaveOneOut": [
+        0.05807622504537205,
+        0.060958059210526314
+      ]
+    },
+    "bpeHistory-syntaxPresence": {
+      "gained": 1552,
+      "lost": 772,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.07741935483870968,
+        "low": 0.06631989596879063,
+        "high": 0.089058524173028
+      },
+      "wins": 224,
+      "losses": 46,
+      "ties": 85,
+      "leaveOneOut": [
+        0.07576370625126441,
+        0.07935855263157894
+      ]
+    },
+    "bpeHistory-bpeMeta": {
+      "gained": 338,
+      "lost": 307,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.003076923076923077,
+        "low": -0.0018577494692144374,
+        "high": 0.0077599102468212415
+      },
+      "wins": 99,
+      "losses": 83,
+      "ties": 173,
+      "leaveOneOut": [
+        0.002639325956755659,
+        0.0038356717472494196
+      ]
+    },
+    "bpeHistory-tfidfHistory": {
+      "gained": 77,
+      "lost": 81,
+      "recall": {
+        "blocks": 355,
+        "difference": -0.0003970223325062035,
+        "low": -0.0029396857577293463,
+        "high": 0.002106674327300584
+      },
+      "wins": 40,
+      "losses": 46,
+      "ties": 269,
+      "leaveOneOut": [
+        -0.0007042962068618574,
+        0.0001009387301907742
+      ]
+    },
+    "bpeHistory-frequencyTfIdf": {
+      "gained": 510,
+      "lost": 436,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.007344913151364764,
+        "low": 0.0006178560395427865,
+        "high": 0.014058679706601468
+      },
+      "wins": 102,
+      "losses": 81,
+      "ties": 172,
+      "leaveOneOut": [
+        0.00615539858728557,
+        0.008634868421052632
+      ]
+    },
+    "bpeHistory-syntaxHistory": {
+      "gained": 256,
+      "lost": 226,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.002977667493796526,
+        "low": -0.001738828029907842,
+        "high": 0.007552035365629029
+      },
+      "wins": 77,
+      "losses": 61,
+      "ties": 217,
+      "leaveOneOut": [
+        0.002320887991927346,
+        0.0037347330170586454
+      ]
+    },
+    "bpeHistory-pairHistory": {
+      "gained": 122,
+      "lost": 118,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.0003970223325062035,
+        "low": -0.0027909861484391152,
+        "high": 0.0034129692832764505
+      },
+      "wins": 54,
+      "losses": 52,
+      "ties": 249,
+      "leaveOneOut": [
+        0,
+        0.0009084485717169678
+      ]
+    },
+    "bpeHistory-bpeChars": {
+      "gained": 1338,
+      "lost": 925,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.04099255583126551,
+        "low": 0.029796448679081853,
+        "high": 0.05201525054466231
+      },
+      "wins": 177,
+      "losses": 68,
+      "ties": 110,
+      "leaveOneOut": [
+        0.03985180734955442,
+        0.043791118421052634
+      ]
+    },
+    "bpeHistory-areaTokens": {
+      "gained": 1448,
+      "lost": 1019,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.04258064516129032,
+        "low": 0.029936779471922647,
+        "high": 0.055071315372424726
+      },
+      "wins": 182,
+      "losses": 69,
+      "ties": 104,
+      "leaveOneOut": [
+        0.04073401895543456,
+        0.04481907894736842
+      ]
+    },
+    "bpeHistory-areaCharacters": {
+      "gained": 1345,
+      "lost": 1041,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.030173697270471464,
+        "low": 0.017651362721785257,
+        "high": 0.04321656434332491
+      },
+      "wins": 170,
+      "losses": 81,
+      "ties": 104,
+      "leaveOneOut": [
+        0.02875882946518668,
+        0.03248401177545427
+      ]
+    },
+    "bpeHistory-patterns": {
+      "gained": 1282,
+      "lost": 982,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.02977667493796526,
+        "low": 0.017746678835817868,
+        "high": 0.04210732471602037
+      },
+      "wins": 157,
+      "losses": 84,
+      "ties": 114,
+      "leaveOneOut": [
+        0.028580024067388687,
+        0.032072368421052634
+      ]
+    },
+    "bpeHistory-blocked": {
+      "gained": 1959,
+      "lost": 698,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.12516129032258064,
+        "low": 0.11177779928384787,
+        "high": 0.13885350318471337
+      },
+      "wins": 247,
+      "losses": 33,
+      "ties": 75,
+      "leaveOneOut": [
+        0.12290784432345231,
+        0.12767269736842105
+      ]
+    },
+    "bpeHistory-calibrated": {
+      "gained": 1958,
+      "lost": 697,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.12516129032258064,
+        "low": 0.11176414826049863,
+        "high": 0.13882263142829881
+      },
+      "wins": 247,
+      "losses": 32,
+      "ties": 76,
+      "leaveOneOut": [
+        0.12290784432345231,
+        0.12767269736842105
+      ]
+    },
+    "bpeHistory-growth": {
+      "gained": 1831,
+      "lost": 793,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.1030272952853598,
+        "low": 0.08955871191586252,
+        "high": 0.11634103019538189
+      },
+      "wins": 232,
+      "losses": 43,
+      "ties": 80,
+      "leaveOneOut": [
+        0.10082677959265982,
+        0.10546875
+      ]
+    },
+    "bpeHistory-weakened": {
+      "gained": 1808,
+      "lost": 784,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.10163771712158809,
+        "low": 0.08933597414781612,
+        "high": 0.11400128452151574
+      },
+      "wins": 233,
+      "losses": 38,
+      "ties": 84,
+      "leaveOneOut": [
+        0.10022181891510386,
+        0.10372121710526316
+      ]
+    },
+    "bpeHistory-unranked": {
+      "gained": 1934,
+      "lost": 627,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.12972704714640199,
+        "low": 0.11414883951433055,
+        "high": 0.14502207948615015
+      },
+      "wins": 263,
+      "losses": 24,
+      "ties": 68,
+      "leaveOneOut": [
+        0.1280598826623508,
+        0.13445723684210525
+      ]
+    },
+    "rawBpe-tokenChanges": {
+      "gained": 956,
+      "lost": 1190,
+      "recall": {
+        "blocks": 355,
+        "difference": -0.023225806451612905,
+        "low": -0.03434739941118744,
+        "high": -0.012264922322158627
+      },
+      "wins": 88,
+      "losses": 158,
+      "ties": 109,
+      "leaveOneOut": [
+        -0.024830927626930455,
+        -0.02154562006878414
+      ]
+    },
+    "rawBpe-tokenRules": {
+      "gained": 1029,
+      "lost": 938,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.00903225806451613,
+        "low": -0.0026515151515151517,
+        "high": 0.020373097692685322
+      },
+      "wins": 120,
+      "losses": 115,
+      "ties": 120,
+      "leaveOneOut": [
+        0.006760847628657921,
+        0.010658816363820931
+      ]
+    },
+    "rawBpe-tokenBaseline": {
+      "gained": 1001,
+      "lost": 1163,
+      "recall": {
+        "blocks": 355,
+        "difference": -0.016079404466501242,
+        "low": -0.026845637583892617,
+        "high": -0.005528386136508611
+      },
+      "wins": 93,
+      "losses": 149,
+      "ties": 113,
+      "leaveOneOut": [
+        -0.01786074672048436,
+        -0.01491939521377791
+      ]
+    },
+    "rawBpe-tokenEdits": {
+      "gained": 916,
+      "lost": 1163,
+      "recall": {
+        "blocks": 355,
+        "difference": -0.024516129032258065,
+        "low": -0.03604387950548494,
+        "high": -0.013135946622185155
+      },
+      "wins": 88,
+      "losses": 158,
+      "ties": 109,
+      "leaveOneOut": [
+        -0.025941253659028968,
+        -0.022557151527412504
+      ]
+    },
+    "rawBpe-changeWords": {
+      "gained": 998,
+      "lost": 1196,
+      "recall": {
+        "blocks": 355,
+        "difference": -0.019652605459057074,
+        "low": -0.03165558721114277,
+        "high": -0.008407617504051864
+      },
+      "wins": 90,
+      "losses": 153,
+      "ties": 112,
+      "leaveOneOut": [
+        -0.021689967105263157,
+        -0.017904106817722032
+      ]
+    },
+    "rawBpe-changeLength": {
+      "gained": 968,
+      "lost": 1187,
+      "recall": {
+        "blocks": 355,
+        "difference": -0.02173697270471464,
+        "low": -0.033422973492124475,
+        "high": -0.010320216049382717
+      },
+      "wins": 84,
+      "losses": 158,
+      "ties": 113,
+      "leaveOneOut": [
+        -0.023745888157894735,
+        -0.019724863443253086
+      ]
+    },
+    "rawBpe-changeSizeWords": {
+      "gained": 990,
+      "lost": 1188,
+      "recall": {
+        "blocks": 355,
+        "difference": -0.019652605459057074,
+        "low": -0.031522977592100265,
+        "high": -0.007982969664715274
+      },
+      "wins": 93,
+      "losses": 161,
+      "ties": 101,
+      "leaveOneOut": [
+        -0.0216932811087677,
+        -0.018106413109447703
+      ]
+    },
+    "rawBpe-changeSizeLength": {
+      "gained": 963,
+      "lost": 1163,
+      "recall": {
+        "blocks": 355,
+        "difference": -0.019851116625310174,
+        "low": -0.03145903010033445,
+        "high": -0.008691206543967281
+      },
+      "wins": 89,
+      "losses": 157,
+      "ties": 109,
+      "leaveOneOut": [
+        -0.021792763157894735,
+        -0.018308719401173377
+      ]
+    },
+    "rawBpe-changeTestWords": {
+      "gained": 992,
+      "lost": 1196,
+      "recall": {
+        "blocks": 355,
+        "difference": -0.020248138957816377,
+        "low": -0.03205813207950417,
+        "high": -0.00890006771790655
+      },
+      "wins": 88,
+      "losses": 152,
+      "ties": 115,
+      "leaveOneOut": [
+        -0.02230674342105263,
+        -0.018409872547036212
+      ]
+    },
+    "rawBpe-tokenRisk": {
+      "gained": 1023,
+      "lost": 1277,
+      "recall": {
+        "blocks": 355,
+        "difference": -0.025210918114143922,
+        "low": -0.03815580286168521,
+        "high": -0.01289502361060661
+      },
+      "wins": 91,
+      "losses": 156,
+      "ties": 108,
+      "leaveOneOut": [
+        -0.027648839556004036,
+        -0.023265223548452358
+      ]
+    },
+    "rawBpe-tokenCombined": {
+      "gained": 1012,
+      "lost": 1251,
+      "recall": {
+        "blocks": 355,
+        "difference": -0.02372208436724566,
+        "low": -0.035347666085609145,
+        "high": -0.012675324675324675
+      },
+      "wins": 90,
+      "losses": 149,
+      "ties": 116,
+      "leaveOneOut": [
+        -0.026337033299697277,
+        -0.022315620934654258
+      ]
+    },
+    "rawBpe-tokenContext": {
+      "gained": 1011,
+      "lost": 1250,
+      "recall": {
+        "blocks": 355,
+        "difference": -0.02372208436724566,
+        "low": -0.03632925251318802,
+        "high": -0.011868300153139357
+      },
+      "wins": 99,
+      "losses": 162,
+      "ties": 94,
+      "leaveOneOut": [
+        -0.0260343087790111,
+        -0.02174792636050981
+      ]
+    },
+    "rawBpe-tokenPast": {
+      "gained": 1014,
+      "lost": 1305,
+      "recall": {
+        "blocks": 355,
+        "difference": -0.028883374689826304,
+        "low": -0.04118794710600477,
+        "high": -0.01718927087268606
+      },
+      "wins": 87,
+      "losses": 164,
+      "ties": 104,
+      "leaveOneOut": [
+        -0.030978809283551966,
+        -0.02731134938296581
+      ]
+    },
+    "rawBpe-tokenWithoutPatch": {
+      "gained": 1030,
+      "lost": 1295,
+      "recall": {
+        "blocks": 355,
+        "difference": -0.02630272952853598,
+        "low": -0.038676697530864196,
+        "high": -0.013893023717376203
+      },
+      "wins": 85,
+      "losses": 169,
+      "ties": 101,
+      "leaveOneOut": [
+        -0.02875882946518668,
+        -0.024681367590532067
+      ]
+    },
+    "rawBpe-bpeHistory": {
+      "gained": 941,
+      "lost": 1273,
+      "recall": {
+        "blocks": 355,
+        "difference": -0.03295285359801489,
+        "low": -0.04422803814161087,
+        "high": -0.02178514729229141
+      },
+      "wins": 73,
+      "losses": 175,
+      "ties": 107,
+      "leaveOneOut": [
+        -0.03536184210526316,
+        -0.03166093465506777
+      ]
+    },
+    "rawBpe-frequencyHistory": {
+      "gained": 1097,
+      "lost": 1361,
+      "recall": {
+        "blocks": 355,
+        "difference": -0.02620347394540943,
+        "low": -0.0391994192678627,
+        "high": -0.013427947598253276
+      },
+      "wins": 90,
+      "losses": 168,
+      "ties": 97,
+      "leaveOneOut": [
+        -0.028355196770938448,
+        -0.02427675500708072
+      ]
+    },
+    "rawBpe-bpeCount": {
+      "gained": 375,
+      "lost": 302,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.007245657568238213,
+        "low": 0.0022249190938511327,
+        "high": 0.012143407864302236
+      },
+      "wins": 84,
+      "losses": 68,
+      "ties": 203,
+      "leaveOneOut": [
+        0.006496802355090854,
+        0.007700770077007701
+      ]
+    },
+    "rawBpe-lines": {
+      "gained": 1734,
+      "lost": 318,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.14054590570719602,
+        "low": 0.1292732226030407,
+        "high": 0.15271571839936451
+      },
+      "wins": 256,
+      "losses": 18,
+      "ties": 81,
+      "leaveOneOut": [
+        0.13884964682139253,
+        0.142320576591209
+      ]
+    },
+    "rawBpe-changeRepeatWords": {
+      "gained": 996,
+      "lost": 1198,
+      "recall": {
+        "blocks": 355,
+        "difference": -0.020049627791563277,
+        "low": -0.031862745098039214,
+        "high": -0.008811748998664886
+      },
+      "wins": 90,
+      "losses": 157,
+      "ties": 108,
+      "leaveOneOut": [
+        -0.021998355263157895,
+        -0.018308719401173377
+      ]
+    },
+    "rawBpe-changeRepeatLength": {
+      "gained": 964,
+      "lost": 1185,
+      "recall": {
+        "blocks": 355,
+        "difference": -0.02193548387096774,
+        "low": -0.03360590347028321,
+        "high": -0.010529311326124075
+      },
+      "wins": 85,
+      "losses": 157,
+      "ties": 113,
+      "leaveOneOut": [
+        -0.024054276315789474,
+        -0.02012947602670443
+      ]
+    },
+    "rawBpe-changeAny": {
+      "gained": 962,
+      "lost": 1186,
+      "recall": {
+        "blocks": 355,
+        "difference": -0.022233250620347395,
+        "low": -0.03374705097958765,
+        "high": -0.011306784070442265
+      },
+      "wins": 88,
+      "losses": 154,
+      "ties": 113,
+      "leaveOneOut": [
+        -0.023951480263157895,
+        -0.020331782318430105
+      ]
+    },
+    "rawBpe-changeNoRegion": {
+      "gained": 972,
+      "lost": 1197,
+      "recall": {
+        "blocks": 355,
+        "difference": -0.022332506203473945,
+        "low": -0.034345983953844764,
+        "high": -0.01057020946470132
+      },
+      "wins": 88,
+      "losses": 157,
+      "ties": 110,
+      "leaveOneOut": [
+        -0.02446546052631579,
+        -0.02043293546429294
+      ]
+    },
+    "rawBpe-changeFresh": {
+      "gained": 957,
+      "lost": 1194,
+      "recall": {
+        "blocks": 355,
+        "difference": -0.023523573200992555,
+        "low": -0.03540097017236041,
+        "high": -0.012192780337941628
+      },
+      "wins": 90,
+      "losses": 161,
+      "ties": 104,
+      "leaveOneOut": [
+        -0.02520839610324395,
+        -0.021444466922921304
+      ]
+    },
+    "rawBpe-changeCodeOnly": {
+      "gained": 879,
+      "lost": 1034,
+      "recall": {
+        "blocks": 355,
+        "difference": -0.015384615384615385,
+        "low": -0.025961157352358304,
+        "high": -0.005048505246485845
+      },
+      "wins": 88,
+      "losses": 142,
+      "ties": 125,
+      "leaveOneOut": [
+        -0.017457114026236124,
+        -0.013805705004568064
+      ]
+    },
+    "rawBpe-tokenEditCount": {
+      "gained": 969,
+      "lost": 1147,
+      "recall": {
+        "blocks": 355,
+        "difference": -0.017667493796526056,
+        "low": -0.02908673894912427,
+        "high": -0.0068884256321943265
+      },
+      "wins": 98,
+      "losses": 154,
+      "ties": 103,
+      "leaveOneOut": [
+        -0.019082052827156776,
+        -0.015678737608739633
+      ]
+    },
+    "rawBpe-tokenEditLength": {
+      "gained": 946,
+      "lost": 1132,
+      "recall": {
+        "blocks": 355,
+        "difference": -0.018461538461538463,
+        "low": -0.030465774826677082,
+        "high": -0.007424211177562384
+      },
+      "wins": 98,
+      "losses": 149,
+      "ties": 108,
+      "leaveOneOut": [
+        -0.020080726538849646,
+        -0.01628565648391665
+      ]
+    },
+    "rawBpe-tokenEditTests": {
+      "gained": 968,
+      "lost": 1168,
+      "recall": {
+        "blocks": 355,
+        "difference": -0.019851116625310174,
+        "low": -0.03125325554745286,
+        "high": -0.009015777610818933
+      },
+      "wins": 97,
+      "losses": 152,
+      "ties": 106,
+      "leaveOneOut": [
+        -0.02139253279515641,
+        -0.017701800525996358
+      ]
+    },
+    "rawBpe-tokenEditOnly": {
+      "gained": 843,
+      "lost": 988,
+      "recall": {
+        "blocks": 355,
+        "difference": -0.014392059553349877,
+        "low": -0.024833543278747525,
+        "high": -0.004446797247220751
+      },
+      "wins": 89,
+      "losses": 137,
+      "ties": 129,
+      "leaveOneOut": [
+        -0.01644803229061554,
+        -0.01258755456298853
+      ]
+    },
+    "rawBpe-tokenCode": {
+      "gained": 1021,
+      "lost": 1207,
+      "recall": {
+        "blocks": 355,
+        "difference": -0.018461538461538463,
+        "low": -0.029644066058057236,
+        "high": -0.007403936269915651
+      },
+      "wins": 92,
+      "losses": 156,
+      "ties": 107,
+      "leaveOneOut": [
+        -0.020186803253992167,
+        -0.016791422213230833
+      ]
+    },
+    "rawBpe-tokenLexical": {
+      "gained": 1005,
+      "lost": 1267,
+      "recall": {
+        "blocks": 355,
+        "difference": -0.02600496277915633,
+        "low": -0.039228915662650604,
+        "high": -0.013740886146943354
+      },
+      "wins": 89,
+      "losses": 158,
+      "ties": 108,
+      "leaveOneOut": [
+        -0.028456104944500505,
+        -0.023770989277766538
+      ]
+    },
+    "rawBpe-tokenVolume": {
+      "gained": 1009,
+      "lost": 1176,
+      "recall": {
+        "blocks": 355,
+        "difference": -0.016575682382133996,
+        "low": -0.02721763085399449,
+        "high": -0.006336064881304384
+      },
+      "wins": 102,
+      "losses": 153,
+      "ties": 100,
+      "leaveOneOut": [
+        -0.018077734257306417,
+        -0.015219785721437869
+      ]
+    },
+    "rawBpe-tokenSize": {
+      "gained": 1011,
+      "lost": 1179,
+      "recall": {
+        "blocks": 355,
+        "difference": -0.016674937965260546,
+        "low": -0.027759036144578312,
+        "high": -0.005960965291798866
+      },
+      "wins": 95,
+      "losses": 155,
+      "ties": 105,
+      "leaveOneOut": [
+        -0.01827859797127649,
+        -0.015319915890657855
+      ]
+    },
+    "rawBpe-tokenControl": {
+      "gained": 1002,
+      "lost": 1224,
+      "recall": {
+        "blocks": 355,
+        "difference": -0.022034739454094295,
+        "low": -0.033515041389057136,
+        "high": -0.010737758030176802
+      },
+      "wins": 98,
+      "losses": 155,
+      "ties": 102,
+      "leaveOneOut": [
+        -0.024217961654894045,
+        -0.02062681485931711
+      ]
+    },
+    "rawBpe-tokenWithoutHistoryCode": {
+      "gained": 1017,
+      "lost": 1307,
+      "recall": {
+        "blocks": 355,
+        "difference": -0.028784119106699754,
+        "low": -0.04136550650505949,
+        "high": -0.01658008179507019
+      },
+      "wins": 80,
+      "losses": 165,
+      "ties": 110,
+      "leaveOneOut": [
+        -0.030978809283551966,
+        -0.02731134938296581
+      ]
+    },
+    "rawBpe-tokenWithSizes": {
+      "gained": 1018,
+      "lost": 1310,
+      "recall": {
+        "blocks": 355,
+        "difference": -0.028982630272952854,
+        "low": -0.041538182477779795,
+        "high": -0.016752172547377236
+      },
+      "wins": 82,
+      "losses": 164,
+      "ties": 109,
+      "leaveOneOut": [
+        -0.03128153380423814,
+        -0.027412502528828646
+      ]
+    },
+    "rawBpe-bpePresence": {
+      "gained": 1221,
+      "lost": 866,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.03523573200992556,
+        "low": 0.025207676883414496,
+        "high": 0.04466987008364478
+      },
+      "wins": 171,
+      "losses": 73,
+      "ties": 111,
+      "leaveOneOut": [
+        0.034166498689780285,
+        0.03614699108841494
+      ]
+    },
+    "rawBpe-bpeTfIdf": {
+      "gained": 1171,
+      "lost": 906,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.02630272952853598,
+        "low": 0.016760828625235404,
+        "high": 0.03530706141228246
+      },
+      "wins": 160,
+      "losses": 77,
+      "ties": 118,
+      "leaveOneOut": [
+        0.02539810522072163,
+        0.027189726096117188
+      ]
+    },
+    "rawBpe-syntaxPresence": {
+      "gained": 1320,
+      "lost": 872,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.04446650124069479,
+        "low": 0.0342268806233188,
+        "high": 0.0540194824362885
+      },
+      "wins": 174,
+      "losses": 68,
+      "ties": 113,
+      "leaveOneOut": [
+        0.04325468844525106,
+        0.04565935716431361
+      ]
+    },
+    "rawBpe-bpeMeta": {
+      "gained": 953,
+      "lost": 1254,
+      "recall": {
+        "blocks": 355,
+        "difference": -0.02987593052109181,
+        "low": -0.04117459304181296,
+        "high": -0.019315575939319103
+      },
+      "wins": 81,
+      "losses": 172,
+      "ties": 102,
+      "leaveOneOut": [
+        -0.031763980263157895,
+        -0.028620034023816673
+      ]
+    },
+    "rawBpe-tfidfHistory": {
+      "gained": 928,
+      "lost": 1264,
+      "recall": {
+        "blocks": 355,
+        "difference": -0.03334987593052109,
+        "low": -0.04485120959109398,
+        "high": -0.022174148188209845
+      },
+      "wins": 78,
+      "losses": 175,
+      "ties": 102,
+      "leaveOneOut": [
+        -0.035567434210526314,
+        -0.03196439409265628
+      ]
+    },
+    "rawBpe-frequencyTfIdf": {
+      "gained": 1093,
+      "lost": 1351,
+      "recall": {
+        "blocks": 355,
+        "difference": -0.025607940446650126,
+        "low": -0.03846575342465754,
+        "high": -0.013324666883327917
+      },
+      "wins": 89,
+      "losses": 168,
+      "ties": 98,
+      "leaveOneOut": [
+        -0.027648839556004036,
+        -0.023669836131903703
+      ]
+    },
+    "rawBpe-syntaxHistory": {
+      "gained": 966,
+      "lost": 1268,
+      "recall": {
+        "blocks": 355,
+        "difference": -0.029975186104218364,
+        "low": -0.04147294030128324,
+        "high": -0.018777543590726194
+      },
+      "wins": 72,
+      "losses": 173,
+      "ties": 110,
+      "leaveOneOut": [
+        -0.031763980263157895,
+        -0.028620034023816673
+      ]
+    },
+    "rawBpe-pairHistory": {
+      "gained": 943,
+      "lost": 1271,
+      "recall": {
+        "blocks": 355,
+        "difference": -0.032555831265508685,
+        "low": -0.04366243075920495,
+        "high": -0.02181160110486713
+      },
+      "wins": 75,
+      "losses": 178,
+      "ties": 102,
+      "leaveOneOut": [
+        -0.03453947368421053,
+        -0.031357475217479266
+      ]
+    },
+    "rawBpe-bpeChars": {
+      "gained": 417,
+      "lost": 336,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.008039702233250621,
+        "low": 0.0029411764705882353,
+        "high": 0.013197969543147208
+      },
+      "wins": 96,
+      "losses": 70,
+      "ties": 189,
+      "leaveOneOut": [
+        0.0072808170694711296,
+        0.008598017398341089
+      ]
+    },
+    "rawBpe-areaTokens": {
+      "gained": 1022,
+      "lost": 925,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.009627791563275435,
+        "low": -0.002204779962959697,
+        "high": 0.02136613790870832
+      },
+      "wins": 125,
+      "losses": 108,
+      "ties": 122,
+      "leaveOneOut": [
+        0.0075681130171543895,
+        0.01218150441579535
+      ]
+    },
+    "rawBpe-areaCharacters": {
+      "gained": 873,
+      "lost": 901,
+      "recall": {
+        "blocks": 355,
+        "difference": -0.0027791563275434243,
+        "low": -0.014375910636231181,
+        "high": 0.008809396689802455
+      },
+      "wins": 109,
+      "losses": 113,
+      "ties": 133,
+      "leaveOneOut": [
+        -0.005045408678102927,
+        -0.00010151253679829459
+      ]
+    },
+    "rawBpe-patterns": {
+      "gained": 1029,
+      "lost": 1061,
+      "recall": {
+        "blocks": 355,
+        "difference": -0.003176178660049628,
+        "low": -0.013849575414476345,
+        "high": 0.007533539731682147
+      },
+      "wins": 113,
+      "losses": 127,
+      "ties": 115,
+      "leaveOneOut": [
+        -0.005045408678102927,
+        -0.0014211755151761242
+      ]
+    },
+    "rawBpe-blocked": {
+      "gained": 1659,
+      "lost": 730,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.09220843672456576,
+        "low": 0.0797953505071358,
+        "high": 0.10492549668874172
+      },
+      "wins": 212,
+      "losses": 61,
+      "ties": 82,
+      "leaveOneOut": [
+        0.09023996773543053,
+        0.09385804352247305
+      ]
+    },
+    "rawBpe-calibrated": {
+      "gained": 1659,
+      "lost": 730,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.09220843672456576,
+        "low": 0.0797616930464165,
+        "high": 0.104973893926903
+      },
+      "wins": 212,
+      "losses": 61,
+      "ties": 82,
+      "leaveOneOut": [
+        0.09023996773543053,
+        0.09385804352247305
+      ]
+    },
+    "rawBpe-growth": {
+      "gained": 1519,
+      "lost": 813,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.07007444168734492,
+        "low": 0.057642554072234294,
+        "high": 0.08264635291662319
+      },
+      "wins": 187,
+      "losses": 55,
+      "ties": 113,
+      "leaveOneOut": [
+        0.06815890300463803,
+        0.07160716071607161
+      ]
+    },
+    "rawBpe-weakened": {
+      "gained": 1519,
+      "lost": 827,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.0686848635235732,
+        "low": 0.05591210703796367,
+        "high": 0.08064986866426695
+      },
+      "wins": 190,
+      "losses": 64,
+      "ties": 101,
+      "leaveOneOut": [
+        0.06649848637739657,
+        0.07032900694234832
+      ]
+    },
+    "rawBpe-unranked": {
+      "gained": 1613,
+      "lost": 638,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.0967741935483871,
+        "low": 0.08385996589427225,
+        "high": 0.10971297836938436
+      },
+      "wins": 222,
+      "losses": 41,
+      "ties": 92,
+      "leaveOneOut": [
+        0.09556004036326943,
+        0.0990953947368421
+      ]
+    },
+    "tfidfHistory-tokenChanges": {
+      "gained": 719,
+      "lost": 617,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.010124069478908189,
+        "low": 0.003652090341182124,
+        "high": 0.016638735934881493
+      },
+      "wins": 124,
+      "losses": 88,
+      "ties": 143,
+      "leaveOneOut": [
+        0.009408467620858773,
+        0.010966898078277493
+      ]
+    },
+    "tfidfHistory-tokenRules": {
+      "gained": 1368,
+      "lost": 941,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.04238213399503722,
+        "low": 0.03120829483625911,
+        "high": 0.05376571247491285
+      },
+      "wins": 176,
+      "losses": 69,
+      "ties": 110,
+      "leaveOneOut": [
+        0.04043153861665658,
+        0.044169433544622196
+      ]
+    },
+    "tfidfHistory-tokenBaseline": {
+      "gained": 918,
+      "lost": 744,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.017270471464019853,
+        "low": 0.00931644509578143,
+        "high": 0.025456125108601218
+      },
+      "wins": 138,
+      "losses": 83,
+      "ties": 134,
+      "leaveOneOut": [
+        0.015844364219815485,
+        0.018089146512092744
+      ]
+    },
+    "tfidfHistory-tokenEdits": {
+      "gained": 772,
+      "lost": 683,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.008833746898263028,
+        "low": 0.001333214825348858,
+        "high": 0.01614465611882467
+      },
+      "wins": 122,
+      "losses": 89,
+      "ties": 144,
+      "leaveOneOut": [
+        0.007931665649786455,
+        0.010074013157894737
+      ]
+    },
+    "tfidfHistory-changeWords": {
+      "gained": 813,
+      "lost": 675,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.01369727047146402,
+        "low": 0.006155679110405083,
+        "high": 0.021128184391427416
+      },
+      "wins": 132,
+      "losses": 88,
+      "ties": 135,
+      "leaveOneOut": [
+        0.01263537906137184,
+        0.014689606600261597
+      ]
+    },
+    "tfidfHistory-changeLength": {
+      "gained": 810,
+      "lost": 693,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.011612903225806452,
+        "low": 0.0038945476333133613,
+        "high": 0.019213627810240667
+      },
+      "wins": 122,
+      "losses": 95,
+      "ties": 138,
+      "leaveOneOut": [
+        0.0105294825511432,
+        0.012576717979676024
+      ]
+    },
+    "tfidfHistory-changeSizeWords": {
+      "gained": 905,
+      "lost": 767,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.01369727047146402,
+        "low": 0.005380237972064149,
+        "high": 0.021873417721518986
+      },
+      "wins": 133,
+      "losses": 99,
+      "ties": 123,
+      "leaveOneOut": [
+        0.01233453670276775,
+        0.01509206157561123
+      ]
+    },
+    "tfidfHistory-changeSizeLength": {
+      "gained": 915,
+      "lost": 779,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.013498759305210918,
+        "low": 0.005468150422102839,
+        "high": 0.021070615034168565
+      },
+      "wins": 142,
+      "losses": 93,
+      "ties": 120,
+      "leaveOneOut": [
+        0.012133975130365023,
+        0.014689606600261597
+      ]
+    },
+    "tfidfHistory-changeTestWords": {
+      "gained": 817,
+      "lost": 685,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.013101736972704715,
+        "low": 0.005301204819277108,
+        "high": 0.02063359733222176
+      },
+      "wins": 131,
+      "losses": 85,
+      "ties": 139,
+      "leaveOneOut": [
+        0.011933413557962295,
+        0.014122868959951579
+      ]
+    },
+    "tfidfHistory-tokenRisk": {
+      "gained": 619,
+      "lost": 537,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.008138957816377171,
+        "low": 0.0012626262626262627,
+        "high": 0.015340173324036258
+      },
+      "wins": 123,
+      "losses": 81,
+      "ties": 151,
+      "leaveOneOut": [
+        0.006760847628657921,
+        0.009046052631578948
+      ]
+    },
+    "tfidfHistory-tokenCombined": {
+      "gained": 649,
+      "lost": 552,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.009627791563275435,
+        "low": 0.0019036740909956216,
+        "high": 0.01714791459232216
+      },
+      "wins": 123,
+      "losses": 78,
+      "ties": 154,
+      "leaveOneOut": [
+        0.008072653884964682,
+        0.010999177631578948
+      ]
+    },
+    "tfidfHistory-tokenContext": {
+      "gained": 725,
+      "lost": 628,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.009627791563275435,
+        "low": 0.0021987226468432623,
+        "high": 0.01722113502935421
+      },
+      "wins": 126,
+      "losses": 97,
+      "ties": 132,
+      "leaveOneOut": [
+        0.008375378405650858,
+        0.01069078947368421
+      ]
+    },
+    "tfidfHistory-tokenPast": {
+      "gained": 454,
+      "lost": 409,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.004466501240694789,
+        "low": -0.0018997274304121583,
+        "high": 0.010539192622565164
+      },
+      "wins": 95,
+      "losses": 79,
+      "ties": 181,
+      "leaveOneOut": [
+        0.0034308779011099897,
+        0.005448190789473684
+      ]
+    },
+    "tfidfHistory-tokenWithoutPatch": {
+      "gained": 598,
+      "lost": 527,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.007047146401985112,
+        "low": -0.00012236906510034264,
+        "high": 0.014296304140633273
+      },
+      "wins": 120,
+      "losses": 93,
+      "ties": 142,
+      "leaveOneOut": [
+        0.0056508577194752775,
+        0.00873766447368421
+      ]
+    },
+    "tfidfHistory-bpeHistory": {
+      "gained": 81,
+      "lost": 77,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.0003970223325062035,
+        "low": -0.0020954376607295933,
+        "high": 0.002940618478467084
+      },
+      "wins": 46,
+      "losses": 40,
+      "ties": 269,
+      "leaveOneOut": [
+        -0.0001009387301907742,
+        0.0007042962068618574
+      ]
+    },
+    "tfidfHistory-frequencyHistory": {
+      "gained": 510,
+      "lost": 438,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.0071464019851116625,
+        "low": 0.000545950864422202,
+        "high": 0.01383399209486166
+      },
+      "wins": 99,
+      "losses": 84,
+      "ties": 172,
+      "leaveOneOut": [
+        0.006054490413723511,
+        0.008120888157894737
+      ]
+    },
+    "tfidfHistory-rawBpe": {
+      "gained": 1264,
+      "lost": 928,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.03334987593052109,
+        "low": 0.022178850248403124,
+        "high": 0.04485765311482299
+      },
+      "wins": 175,
+      "losses": 78,
+      "ties": 102,
+      "leaveOneOut": [
+        0.03196439409265628,
+        0.035567434210526314
+      ]
+    },
+    "tfidfHistory-bpeCount": {
+      "gained": 1323,
+      "lost": 914,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.04059553349875931,
+        "low": 0.029301277235161533,
+        "high": 0.05207429265752474
+      },
+      "wins": 179,
+      "losses": 78,
+      "ties": 98,
+      "leaveOneOut": [
+        0.0393868642777383,
+        0.04266036184210526
+      ]
+    },
+    "tfidfHistory-lines": {
+      "gained": 2078,
+      "lost": 326,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.17389578163771713,
+        "low": 0.16089653792275366,
+        "high": 0.1869753979739508
+      },
+      "wins": 283,
+      "losses": 13,
+      "ties": 59,
+      "leaveOneOut": [
+        0.17231296632385562,
+        0.17701480263157895
+      ]
+    },
+    "tfidfHistory-changeRepeatWords": {
+      "gained": 803,
+      "lost": 669,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.013300248138957816,
+        "low": 0.005604266473831691,
+        "high": 0.02082853855005754
+      },
+      "wins": 128,
+      "losses": 81,
+      "ties": 146,
+      "leaveOneOut": [
+        0.012133975130365023,
+        0.014425501866236255
+      ]
+    },
+    "tfidfHistory-changeRepeatLength": {
+      "gained": 808,
+      "lost": 693,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.01141439205955335,
+        "low": 0.0036870135190495697,
+        "high": 0.018902891030392884
+      },
+      "wins": 122,
+      "losses": 94,
+      "ties": 139,
+      "leaveOneOut": [
+        0.010328920978740472,
+        0.012407949157671743
+      ]
+    },
+    "tfidfHistory-changeAny": {
+      "gained": 726,
+      "lost": 614,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.011116625310173697,
+        "low": 0.00450112528132033,
+        "high": 0.017790956263899184
+      },
+      "wins": 128,
+      "losses": 86,
+      "ties": 141,
+      "leaveOneOut": [
+        0.010309278350515464,
+        0.011872421772814166
+      ]
+    },
+    "tfidfHistory-changeNoRegion": {
+      "gained": 723,
+      "lost": 612,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.011017369727047147,
+        "low": 0.004617871161394597,
+        "high": 0.017389460290531226
+      },
+      "wins": 118,
+      "losses": 85,
+      "ties": 152,
+      "leaveOneOut": [
+        0.01040936843158843,
+        0.011771808028976758
+      ]
+    },
+    "tfidfHistory-changeFresh": {
+      "gained": 812,
+      "lost": 713,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.009826302729528537,
+        "low": 0.0016209000762776506,
+        "high": 0.01782583284628872
+      },
+      "wins": 125,
+      "losses": 95,
+      "ties": 135,
+      "leaveOneOut": [
+        0.009025270758122744,
+        0.011410361842105263
+      ]
+    },
+    "tfidfHistory-changeCodeOnly": {
+      "gained": 1092,
+      "lost": 911,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.017965260545905706,
+        "low": 0.008774978279756733,
+        "high": 0.026994359387590653
+      },
+      "wins": 142,
+      "losses": 88,
+      "ties": 125,
+      "leaveOneOut": [
+        0.016791422213230833,
+        0.019325657894736843
+      ]
+    },
+    "tfidfHistory-tokenEditCount": {
+      "gained": 859,
+      "lost": 701,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.01568238213399504,
+        "low": 0.007374482270936458,
+        "high": 0.024183417085427136
+      },
+      "wins": 134,
+      "losses": 88,
+      "ties": 133,
+      "leaveOneOut": [
+        0.01444043321299639,
+        0.016903108964684575
+      ]
+    },
+    "tfidfHistory-tokenEditLength": {
+      "gained": 885,
+      "lost": 735,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.01488833746898263,
+        "low": 0.006419469196129156,
+        "high": 0.02332201905179021
+      },
+      "wins": 133,
+      "losses": 87,
+      "ties": 135,
+      "leaveOneOut": [
+        0.01393125889770185,
+        0.016198812757822718
+      ]
+    },
+    "tfidfHistory-tokenEditTests": {
+      "gained": 873,
+      "lost": 737,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.013498759305210918,
+        "low": 0.0053451712266714985,
+        "high": 0.021584984358706986
+      },
+      "wins": 129,
+      "losses": 93,
+      "ties": 133,
+      "leaveOneOut": [
+        0.012434817488969114,
+        0.014905427631578948
+      ]
+    },
+    "tfidfHistory-tokenEditOnly": {
+      "gained": 1094,
+      "lost": 903,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.018957816377171217,
+        "low": 0.009721692718261532,
+        "high": 0.028181515588594254
+      },
+      "wins": 142,
+      "losses": 85,
+      "ties": 128,
+      "leaveOneOut": [
+        0.017947166767493448,
+        0.02035361842105263
+      ]
+    },
+    "tfidfHistory-tokenCode": {
+      "gained": 797,
+      "lost": 647,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.01488833746898263,
+        "low": 0.007160759040458289,
+        "high": 0.022775720857174914
+      },
+      "wins": 133,
+      "losses": 85,
+      "ties": 137,
+      "leaveOneOut": [
+        0.014014922363379714,
+        0.015933388157894735
+      ]
+    },
+    "tfidfHistory-tokenLexical": {
+      "gained": 656,
+      "lost": 582,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.007344913151364764,
+        "low": 0.00019652156824211456,
+        "high": 0.014574898785425101
+      },
+      "wins": 128,
+      "losses": 92,
+      "ties": 135,
+      "leaveOneOut": [
+        0.005953582240161453,
+        0.008195902048975513
+      ]
+    },
+    "tfidfHistory-tokenVolume": {
+      "gained": 902,
+      "lost": 733,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.016774193548387096,
+        "low": 0.008606387391124015,
+        "high": 0.024844063854530078
+      },
+      "wins": 138,
+      "losses": 84,
+      "ties": 133,
+      "leaveOneOut": [
+        0.015342960288808664,
+        0.017886513157894735
+      ]
+    },
+    "tfidfHistory-tokenSize": {
+      "gained": 898,
+      "lost": 730,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.016674937965260546,
+        "low": 0.00869722775865193,
+        "high": 0.02433245238312221
+      },
+      "wins": 134,
+      "losses": 87,
+      "ties": 134,
+      "leaveOneOut": [
+        0.015342960288808664,
+        0.017607405171546433
+      ]
+    },
+    "tfidfHistory-tokenControl": {
+      "gained": 751,
+      "lost": 637,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.011315136476426799,
+        "low": 0.004225777241171144,
+        "high": 0.01843506759524785
+      },
+      "wins": 129,
+      "losses": 89,
+      "ties": 137,
+      "leaveOneOut": [
+        0.01019172552976791,
+        0.012335526315789474
+      ]
+    },
+    "tfidfHistory-tokenWithoutHistoryCode": {
+      "gained": 475,
+      "lost": 429,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.00456575682382134,
+        "low": -0.002009969448464383,
+        "high": 0.010978767477990679
+      },
+      "wins": 100,
+      "losses": 86,
+      "ties": 169,
+      "leaveOneOut": [
+        0.0034308779011099897,
+        0.005448190789473684
+      ]
+    },
+    "tfidfHistory-tokenWithSizes": {
+      "gained": 470,
+      "lost": 426,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.004367245657568238,
+        "low": -0.0023486901535682025,
+        "high": 0.010987712665406428
+      },
+      "wins": 98,
+      "losses": 85,
+      "ties": 172,
+      "leaveOneOut": [
+        0.0031281533804238142,
+        0.005345394736842105
+      ]
+    },
+    "tfidfHistory-bpePresence": {
+      "gained": 1418,
+      "lost": 727,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.06858560794044664,
+        "low": 0.05817431665807117,
+        "high": 0.07935978659553185
+      },
+      "wins": 214,
+      "losses": 43,
+      "ties": 98,
+      "leaveOneOut": [
+        0.06725146198830409,
+        0.07010690789473684
+      ]
+    },
+    "tfidfHistory-bpeTfIdf": {
+      "gained": 1351,
+      "lost": 750,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.059652605459057075,
+        "low": 0.0494511238891793,
+        "high": 0.07022175290390707
+      },
+      "wins": 205,
+      "losses": 49,
+      "ties": 101,
+      "leaveOneOut": [
+        0.05847953216374269,
+        0.06116365131578947
+      ]
+    },
+    "tfidfHistory-syntaxPresence": {
+      "gained": 1553,
+      "lost": 769,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.07781637717121588,
+        "low": 0.06704611229017943,
+        "high": 0.08942406422103986
+      },
+      "wins": 222,
+      "losses": 44,
+      "ties": 89,
+      "leaveOneOut": [
+        0.07606716568885293,
+        0.0795641447368421
+      ]
+    },
+    "tfidfHistory-bpeMeta": {
+      "gained": 350,
+      "lost": 315,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.0034739454094292804,
+        "low": -0.0009548058561425843,
+        "high": 0.007757665312153676
+      },
+      "wins": 105,
+      "losses": 84,
+      "ties": 166,
+      "leaveOneOut": [
+        0.0029438635671505432,
+        0.0038863976083707025
+      ]
+    },
+    "tfidfHistory-frequencyTfIdf": {
+      "gained": 513,
+      "lost": 435,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.007741935483870968,
+        "low": 0.0011444028297960883,
+        "high": 0.014230418943533697
+      },
+      "wins": 101,
+      "losses": 80,
+      "ties": 174,
+      "leaveOneOut": [
+        0.006760847628657921,
+        0.00884046052631579
+      ]
+    },
+    "tfidfHistory-syntaxHistory": {
+      "gained": 269,
+      "lost": 235,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.0033746898263027295,
+        "low": -0.0005074596569572719,
+        "high": 0.007284181513928537
+      },
+      "wins": 78,
+      "losses": 68,
+      "ties": 209,
+      "leaveOneOut": [
+        0.0029263370332996974,
+        0.003803453947368421
+      ]
+    },
+    "tfidfHistory-pairHistory": {
+      "gained": 147,
+      "lost": 139,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.000794044665012407,
+        "low": -0.001958560973095557,
+        "high": 0.0034713909504429014
+      },
+      "wins": 57,
+      "losses": 51,
+      "ties": 247,
+      "leaveOneOut": [
+        0.0005003502451716201,
+        0.001096163428001993
+      ]
+    },
+    "tfidfHistory-bpeChars": {
+      "gained": 1330,
+      "lost": 913,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.041389578163771715,
+        "low": 0.030397994359135067,
+        "high": 0.05246252676659529
+      },
+      "wins": 173,
+      "losses": 69,
+      "ties": 113,
+      "leaveOneOut": [
+        0.040328229760832585,
+        0.04399671052631579
+      ]
+    },
+    "tfidfHistory-areaTokens": {
+      "gained": 1453,
+      "lost": 1020,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.04297766749379653,
+        "low": 0.03064755313890262,
+        "high": 0.05504314192204701
+      },
+      "wins": 182,
+      "losses": 72,
+      "ties": 101,
+      "leaveOneOut": [
+        0.0411373260738052,
+        0.045071566338442795
+      ]
+    },
+    "tfidfHistory-areaCharacters": {
+      "gained": 1351,
+      "lost": 1043,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.030570719602977667,
+        "low": 0.017884055058776247,
+        "high": 0.043559155083725515
+      },
+      "wins": 169,
+      "losses": 81,
+      "ties": 105,
+      "leaveOneOut": [
+        0.0292,
+        0.03278854938584915
+      ]
+    },
+    "tfidfHistory-patterns": {
+      "gained": 1285,
+      "lost": 981,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.030173697270471464,
+        "low": 0.018446324997622898,
+        "high": 0.042462180490349506
+      },
+      "wins": 159,
+      "losses": 81,
+      "ties": 115,
+      "leaveOneOut": [
+        0.02888086642599278,
+        0.03227796052631579
+      ]
+    },
+    "tfidfHistory-blocked": {
+      "gained": 1964,
+      "lost": 699,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.12555831265508685,
+        "low": 0.1124924976421161,
+        "high": 0.1389591814280999
+      },
+      "wins": 243,
+      "losses": 34,
+      "ties": 78,
+      "leaveOneOut": [
+        0.12331115144182295,
+        0.1278782894736842
+      ]
+    },
+    "tfidfHistory-calibrated": {
+      "gained": 1963,
+      "lost": 698,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.12555831265508685,
+        "low": 0.11244905520563171,
+        "high": 0.1389591814280999
+      },
+      "wins": 243,
+      "losses": 33,
+      "ties": 79,
+      "leaveOneOut": [
+        0.12331115144182295,
+        0.1278782894736842
+      ]
+    },
+    "tfidfHistory-growth": {
+      "gained": 1839,
+      "lost": 797,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.10342431761786601,
+        "low": 0.09018857611369227,
+        "high": 0.11700437028208184
+      },
+      "wins": 230,
+      "losses": 43,
+      "ties": 82,
+      "leaveOneOut": [
+        0.10123008671103045,
+        0.10567434210526316
+      ]
+    },
+    "tfidfHistory-weakened": {
+      "gained": 1817,
+      "lost": 789,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.10203473945409429,
+        "low": 0.08994071878473509,
+        "high": 0.11415345218162119
+      },
+      "wins": 231,
+      "losses": 38,
+      "ties": 86,
+      "leaveOneOut": [
+        0.10054622698765932,
+        0.10423583861555488
+      ]
+    },
+    "tfidfHistory-unranked": {
+      "gained": 1939,
+      "lost": 628,
+      "recall": {
+        "blocks": 355,
+        "difference": 0.1301240694789082,
+        "low": 0.11453662182361735,
+        "high": 0.1453908241291419
+      },
+      "wins": 263,
+      "losses": 23,
+      "ties": 69,
+      "leaveOneOut": [
+        0.1283633420999393,
+        0.13466282894736842
+      ]
+    }
+  },
+  "coverage": {
+    "supported": {
+      "changes": 168605,
+      "cases": 8396
+    },
+    "clipped": {
+      "changes": 13391,
+      "cases": 1272
+    },
+    "regionClipped": {
+      "changes": 4717,
+      "cases": 493
+    },
+    "historyClipped": {
+      "changes": 37852,
+      "cases": 3222
+    },
+    "windowClipped": {
+      "changes": 7141,
+      "cases": 810
+    },
+    "duplicate": {
+      "changes": 50,
+      "cases": 1
+    },
+    "incomplete": {
+      "changes": 1617,
+      "cases": 126
+    },
+    "regionHits": {
+      "changes": 128679,
+      "cases": 7067
+    },
+    "actionHits": {
+      "changes": 112627,
+      "cases": 6568
+    },
+    "windows": {
+      "changes": 178212,
+      "cases": 8781
+    },
+    "covered": {
+      "changes": 177866,
+      "cases": 8776
+    }
+  },
+  "decision": [
+    {
+      "step": 1,
+      "bases": [
+        "tokenRules",
+        "tokenBaseline"
+      ],
+      "lower": [
+        0.021387786702796865,
+        -0.00030665440049064706
+      ],
+      "decision": "failed"
+    },
+    {
+      "step": 2,
+      "bases": [
+        "changeSizeWords",
+        "changeSizeLength"
+      ],
+      "lower": [
+        -0.003037070120589549,
+        -0.0027581979773214833
+      ],
+      "decision": "descriptive"
+    },
+    {
+      "step": 3,
+      "bases": [
+        "changeWords",
+        "changeLength"
+      ],
+      "lower": [
+        -0.00041198887630033987,
+        -0.0026715008109913178
+      ],
+      "decision": "descriptive"
+    },
+    {
+      "step": 4,
+      "bases": [
+        "changeRepeatWords",
+        "changeRepeatLength",
+        "changeTestWords"
+      ],
+      "lower": [
+        -0.000760291082871728,
+        -0.0029252437703141928,
+        -0.0009989102796948784
+      ],
+      "decision": "descriptive"
+    },
+    {
+      "step": 5,
+      "bases": [
+        "changeAny",
+        "changeNoRegion"
+      ],
+      "lower": [
+        -0.000917094644167278,
+        -0.0017248376623376623
+      ],
+      "decision": "descriptive"
+    }
+  ]
+}

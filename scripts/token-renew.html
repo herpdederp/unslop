@@ -1,0 +1,713 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'sha256-SCRIPT_HASH'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'"
+    />
+    <title>Defect prediction · Unslop</title>
+    <style>
+      :root {
+        --background: #f7f8f6;
+        --text: #102f32;
+        --quiet: #506368;
+        --line: #cbd5d2;
+        --field: #fff;
+        --accent: #066963;
+        --accentTint: #d9efea;
+        --add: #066850;
+        --del: #963c26;
+        --delTint: #ffebe4;
+        --indigo: #364597;
+        --tint: #e8ebff;
+        --surface: #edf1f0;
+        --mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --background: #122124;
+          --text: #e7f2f2;
+          --quiet: #b0c3c4;
+          --line: #395155;
+          --field: #192d30;
+          --accent: #75d9c6;
+          --accentTint: #18463f;
+          --add: #8de3cb;
+          --del: #ffaf9f;
+          --delTint: #4d2923;
+          --indigo: #b4befd;
+          --tint: #2c3356;
+          --surface: #23393c;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      body {
+        background: var(--background);
+        color: var(--text);
+        margin: 0;
+        font:
+          15px/1.5 "Segoe UI",
+          system-ui,
+          sans-serif;
+        font-variant-numeric: tabular-nums;
+      }
+      a {
+        color: var(--accent);
+        text-underline-offset: 3px;
+      }
+      button,
+      select {
+        font: inherit;
+        color: inherit;
+        cursor: pointer;
+        background: var(--field);
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        min-height: 42px;
+        padding: 7px 11px;
+        max-width: 100%;
+        min-width: 0;
+      }
+      button:hover,
+      select:hover {
+        border-color: var(--accent);
+      }
+      button:disabled {
+        cursor: default;
+        color: var(--quiet);
+        opacity: 0.68;
+      }
+      :focus-visible {
+        outline: 3px solid var(--indigo);
+        outline-offset: 3px;
+      }
+      main,
+      footer,
+      nav {
+        max-width: 1152px;
+        padding: 0 34px;
+        margin: auto;
+      }
+      nav {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding-block: 18px;
+        font-size: 14px;
+        border-bottom: 1px solid var(--line);
+        flex-wrap: wrap;
+      }
+      nav span {
+        font: 600 14px var(--mono);
+        letter-spacing: 0.015em;
+      }
+      nav div {
+        display: flex;
+        gap: 18px;
+        flex-wrap: wrap;
+      }
+      nav strong {
+        color: var(--accent);
+        font-weight: 700;
+      }
+      h1,
+      h2,
+      h3,
+      p,
+      ol {
+        margin: 0;
+      }
+      h1 {
+        font-size: clamp(29px, 3.3vw, 43px);
+        line-height: 1.14;
+        letter-spacing: -0.036em;
+        font-weight: 650;
+      }
+      h2 {
+        font-size: 22px;
+        font-weight: 650;
+        line-height: 1.27;
+        letter-spacing: -0.018em;
+      }
+      h3 {
+        font-size: 17px;
+      }
+      p {
+        max-width: 82ch;
+      }
+      header {
+        padding: 34px 0 26px;
+      }
+      header p {
+        color: var(--quiet);
+        margin-top: 12px;
+      }
+      #scope {
+        color: var(--accent);
+        font-size: 13px;
+        letter-spacing: 0.025em;
+        font-weight: 650;
+        margin-bottom: 10px;
+      }
+      section {
+        margin-bottom: 23px;
+      }
+      .panel {
+        background: var(--field);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 24px 27px;
+        min-width: 0;
+      }
+      .tools {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+      }
+      label {
+        display: flex;
+        flex-direction: column;
+        font-weight: 600;
+        font-size: 13px;
+        gap: 6px;
+      }
+      select {
+        width: 100%;
+        font-size: 16px;
+        font-weight: 500;
+      }
+      #readout {
+        display: grid;
+        grid-template-columns: 1fr 1.2fr;
+        align-items: center;
+        margin: 23px 0 15px;
+        gap: 32px;
+      }
+      #delta {
+        font-size: clamp(30px, 3.4vw, 42px);
+        letter-spacing: -0.025em;
+        line-height: 1.18;
+        font-weight: 650;
+      }
+      .up {
+        color: var(--add);
+      }
+      .down {
+        color: var(--del);
+      }
+      #ci {
+        margin: 6px 0 0;
+        font-size: 15px;
+      }
+      #exchange,
+      .sub,
+      .helper,
+      footer {
+        color: var(--quiet);
+        font-size: 14px;
+      }
+      #exchange {
+        margin-top: 7px;
+      }
+      .sub {
+        margin-top: 8px;
+      }
+      .strip {
+        display: grid;
+        grid-template-columns: auto auto;
+        align-items: end;
+        gap: 4px 12px;
+      }
+      .strip + .strip {
+        margin-top: 15px;
+      }
+      .strip b {
+        font-size: 15px;
+        font-weight: 600;
+      }
+      .strip strong {
+        text-align: right;
+      }
+      .rail {
+        background: var(--surface);
+        border-radius: 3px;
+        height: 10px;
+        grid-column: 1/-1;
+        overflow: hidden;
+      }
+      .fill {
+        height: 100%;
+        background: var(--accent);
+      }
+      #second .fill {
+        background: var(--indigo);
+      }
+      .strip .helper {
+        grid-column: 1/-1;
+        font-size: 13px;
+      }
+      #interp {
+        border-top: 1px solid var(--line);
+        padding-top: 16px;
+        max-width: none;
+      }
+      #definition {
+        margin-top: 7px;
+      }
+      #conclusion {
+        font-weight: 600;
+        color: var(--text);
+      }
+      #contrast {
+        padding-top: 6px;
+      }
+      #contrast .sub {
+        max-width: none;
+      }
+      #forest {
+        margin-top: 18px;
+        overflow-wrap: anywhere;
+      }
+      .compare {
+        display: grid;
+        grid-template-columns: 26% minmax(130px, 1fr) minmax(5em, 11%) minmax(10em, 19%);
+        gap: 14px;
+        align-items: center;
+        border-bottom: 1px solid var(--line);
+        padding: 6px 10px;
+        min-height: 53px;
+        font-size: 14px;
+      }
+      .compare > span:last-child,
+      .compare > strong {
+        text-align: right;
+      }
+      .compare button {
+        border: none;
+        color: var(--accent);
+        background: transparent;
+        padding: 5px 0;
+        text-align: left;
+        width: 100%;
+        line-height: 1.3;
+        font-size: 14px;
+      }
+      .compare button:hover {
+        text-decoration: underline;
+        text-underline-offset: 4px;
+      }
+      .compare.active {
+        background: var(--accentTint);
+        border-radius: 5px;
+      }
+      .compare.active button {
+        font-weight: 700;
+      }
+      .compare.head {
+        color: var(--quiet);
+        font-size: 13px;
+        min-height: 32px;
+      }
+      .compare.head strong {
+        font-weight: 500;
+      }
+      .axis {
+        display: flex;
+        justify-content: space-between;
+      }
+      .interval {
+        height: 36px;
+        position: relative;
+      }
+      .interval:before {
+        content: "";
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: 50%;
+        width: 1px;
+        background: var(--quiet);
+      }
+      .whisker {
+        position: absolute;
+        top: calc(50% - 1px);
+        height: 2px;
+        background: currentColor;
+      }
+      .whisker:before,
+      .whisker:after {
+        content: "";
+        position: absolute;
+        top: -4px;
+        bottom: -4px;
+        width: 1.5px;
+        background: currentColor;
+      }
+      .whisker:after {
+        right: 0;
+      }
+      .whisker:before {
+        left: 0;
+      }
+      .dot {
+        position: absolute;
+        top: 50%;
+        transform: translate(-50%, -50%);
+        background: currentColor;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+      }
+      .active .dot {
+        border-radius: 1px;
+      }
+      details {
+        margin: 12px 0 0;
+      }
+      summary {
+        cursor: pointer;
+        font-weight: 600;
+        color: var(--accent);
+        padding: 7px 0;
+      }
+      details p {
+        margin: 6px 0;
+      }
+      li {
+        margin: 8px 0;
+      }
+      li strong {
+        font-weight: 600;
+      }
+      #alerts .panel {
+        padding-block: 17px;
+      }
+      #alertRows {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 19px 24px;
+        margin-top: 17px;
+      }
+      #alertRows > div {
+        border-top: 1px solid var(--line);
+        padding-top: 15px;
+        overflow-wrap: anywhere;
+      }
+      #alertRows b {
+        font-size: 18px;
+      }
+      #evidence {
+        padding-top: 6px;
+        overflow-wrap: anywhere;
+      }
+      #evidence .tools {
+        margin: 17px 0;
+      }
+      .pager {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        font-size: 14px;
+        color: var(--quiet);
+      }
+      .pager div {
+        display: flex;
+        gap: 7px;
+      }
+      article {
+        padding: 17px 0;
+        border-bottom: 1px solid var(--line);
+        display: grid;
+        grid-template-columns: minmax(0, 0.93fr) minmax(0, 1.7fr);
+        column-gap: 24px;
+        row-gap: 6px;
+      }
+      article:first-child {
+        border-top: 1px solid var(--line);
+        margin-top: 14px;
+      }
+      article h3 {
+        font-size: 16px;
+      }
+      article p {
+        margin: 3px 0;
+      }
+      article details {
+        margin: 0;
+      }
+      article summary {
+        font-size: 14px;
+        font-weight: 500;
+        padding: 4px 0;
+      }
+      article time {
+        font-size: 13px;
+        color: var(--quiet);
+      }
+      article a {
+        overflow-wrap: anywhere;
+      }
+      footer {
+        margin-top: 30px;
+        padding-bottom: 42px;
+      }
+      footer p {
+        max-width: 95ch;
+        margin: 9px 0;
+      }
+      code {
+        font-family: var(--mono);
+        font-size: 0.92em;
+        overflow-wrap: anywhere;
+      }
+      @media (max-width: 800px) {
+        main,
+        footer,
+        nav {
+          padding-inline: 21px;
+        }
+        .panel {
+          padding: 19px;
+        }
+        #readout {
+          gap: 22px;
+        }
+        .compare {
+          grid-template-columns: 27% 1fr 10% 24%;
+          gap: 10px;
+          padding-inline: 7px;
+        }
+      }
+      @media (max-width: 675px) {
+        #readout,
+        .tools,
+        article,
+        #alertRows {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        #readout {
+          gap: 18px;
+          margin-top: 18px;
+        }
+        nav {
+          padding-block: 14px;
+        }
+        main,
+        footer,
+        nav {
+          padding-inline: 15px;
+        }
+        #exchange {
+          margin-top: 3px;
+        }
+        h2 {
+          font-size: 20px;
+        }
+        header {
+          padding: 24px 0 20px;
+        }
+        .compare {
+          grid-template-columns: 1fr auto auto;
+          gap: 1px 12px;
+          padding-block: 8px;
+          position: relative;
+        }
+        .compare button {
+          grid-column: 1/-1;
+          min-height: 32px;
+        }
+        .interval {
+          height: 30px;
+          grid-column: 1/-1;
+          grid-row: 2;
+        }
+        .compare strong {
+          grid-column: 1;
+          justify-self: start;
+        }
+        .compare strong:before {
+          content: "Net ";
+        }
+        .compare > span:last-child {
+          grid-column: 2/-1;
+          justify-self: end;
+        }
+        .compare.head span:not(.axis),
+        .compare.head strong {
+          display: none;
+        }
+        .compare .axis {
+          grid-column: 1/-1;
+        }
+        .compare .axis span:last-child {
+          text-align: right;
+        }
+        article {
+          padding-block: 15px;
+        }
+        .panel {
+          padding: 15px;
+        }
+        #evidence .pager {
+          flex-wrap: wrap;
+        }
+      }
+      @media (pointer: coarse) {
+        button,
+        select,
+        .compare button,
+        summary,
+        article summary {
+          min-height: 44px;
+        }
+      }
+      @media (max-width: 380px) {
+        .compare {
+          font-size: 13px;
+          gap: 2px 5px;
+        }
+        .strip {
+          gap: 5px;
+        }
+        .strip b {
+          font-size: 14px;
+        }
+        .strip strong {
+          font-size: 14px;
+        }
+        .tools {
+          gap: 10px;
+        }
+      }
+      @media print {
+        nav,
+        .pager,
+        #evidence,
+        .tools {
+          display: none;
+        }
+        .panel {
+          break-inside: avoid;
+        }
+        body {
+          background: none;
+        }
+        section {
+          break-inside: avoid;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <nav aria-label="Report">
+      <span><strong>Unslop</strong> / Token study</span>
+      <div>
+        <a href="#contrast">Comparisons</a><a href="#evidence">Evidence</a
+        ><a href="tokenizer.html">Try a diff</a>
+      </div>
+    </nav>
+    <main>
+      <header>
+        <div id="scope"></div>
+        <h1>Can token patterns improve code review?</h1>
+        <p>
+          Each project gets 10% of its PRs for review, rounded up, and up to 10% of its changed lines. A
+          case is a PR linked to a public failure report within 30 days. Recall measures the share of those
+          cases in the review list.
+        </p>
+      </header>
+      <noscript>Enable JavaScript to inspect the saved results. No network connection is needed.</noscript>
+      <section class="panel" aria-label="Compare two rankings">
+        <div class="tools">
+          <label>Tokenizer or ranking<select id="target"></select></label>
+          <label>Compare with<select id="baseline"></select></label>
+        </div>
+        <div aria-live="polite" id="readout">
+          <div>
+            <div id="delta"></div>
+            <p id="ci"></p>
+            <p id="exchange"></p>
+          </div>
+          <div>
+            <div class="strip" id="first"></div>
+            <div class="strip" id="second"></div>
+          </div>
+        </div>
+        <p id="interp"></p>
+        <p class="sub" id="definition"></p>
+      </section>
+      <section id="contrast">
+        <h2 id="contrastTitle">Difference in recall</h2>
+        <p class="sub">
+          Points show the difference in percentage points. Whiskers show 95% intervals from 4,000 paired
+          samples of whole projects. The vertical line marks zero. Select any row to compare its review list
+          above.
+        </p>
+        <div id="forest" aria-label="Differences and uncertainty"></div>
+        <details id="test" class="panel">
+          <summary>What passed the prespecified test?</summary>
+          <p id="conclusion"></p>
+          <ol id="steps"></ol>
+          <p class="sub">
+            Every comparison in a step needs a lower bound strictly above zero. The first missed step ends
+            the sequence. Later results and the separate BPE tests are descriptive. The intervals reflect
+            variation between projects, leaving uncertainty about missing reports and reviewer judgments.
+          </p>
+        </details>
+      </section>
+      <section id="alerts" class="panel">
+        <h2>What if we spent the same budget as Unslop’s alerts?</h2>
+        <p class="sub" id="alertIntro"></p>
+        <div id="alertRows"></div>
+      </section>
+      <section id="evidence">
+        <h2>Inspect the linked cases</h2>
+        <p class="sub">
+          These examples use the two 10% caps above. Links open public GitHub records. Each PR counts once,
+          even with several reports.
+        </p>
+        <div class="tools">
+          <label>Review lists<select id="selection"></select></label>
+          <label>Project<select id="project"></select></label>
+        </div>
+        <div class="pager">
+          <span id="total" aria-live="polite"></span>
+          <div>
+            <button id="prev" type="button">Previous</button><button id="next" type="button">Next</button>
+          </div>
+        </div>
+        <div id="records"></div>
+      </section>
+    </main>
+    <footer>
+      <h3>How to read these results</h3>
+      <p>
+        Each project contributes first-parent landings of eligible merged PRs. Within each test project the
+        rankings use only information available in the current change or earlier commits. They cannot use
+        follow-up reports. One AI reviewer screened public references before joining them to the rankings. A
+        missing reference leaves actual defect status unknown.
+      </p>
+      <p>
+        This comparison measures retrospective review coverage. It cannot establish which defects a reviewer
+        would have prevented, how long review would have taken or who wrote the code. Keep the existing
+        Unslop checks.
+      </p>
+    </footer>
+    <script type="application/json" id="study">
+      /* DATA */
+    </script>
+    <script>
+      /* VIEW */
+    </script>
+  </body>
+</html>

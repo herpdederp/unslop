@@ -1,0 +1,38 @@
+{
+  "time": "2026-12-22T08:30:38.376Z",
+  "algorithm": "SHA-256 over LF-normalized UTF-8 contents",
+  "digests": {
+    "benchmarks/defects-renew.json": "13f7331ce0c400a262575fdd02fdaf423adad3381ffb8b8357581c5a685838d6",
+    "benchmarks/defects-renew-review.csv": "774acf3d37bb3b72fcea2a4ac02d005e5a6fb3e962fae5c8d8edbd67be5d3268",
+    "benchmarks/renew-merges.json": "823487db9524b86889feced4bb714da0c8ef591387838d31316551e8f55ef4d8",
+    "benchmarks/renew-merge-times.json": "408be4514d1d78d0d780fd5a1c203097dd74383e3f166fd4720e82e8461f7eb9",
+    "benchmarks/renew-aliases.json": "de17aaede44989202d83025c822aa9b7610359be88d0453d89ac10a9a01825ea",
+    "benchmarks/renew-analysis.json": "8a3e63a517559e8b32ff020616b706ced5db80ba3946b7c78ec03b834b9f8c1c",
+    "benchmarks/renew-lock.json": "f5fadb44284dcaad3ae70271e563a9d1bedc42c1e67c420ef58eedd5712b71fa",
+    "benchmarks/history-lock.json": "02238a89ad0443f5020844bdc1d226e7e704ef067424ccaa0c51a3c5233a90a2"
+  },
+  "counts": {
+    "merged": 304987,
+    "unique": 291943,
+    "sampled": 286478,
+    "eligible": 278844,
+    "refs": 119321,
+    "reviewed": 15667,
+    "events": 12283,
+    "cases": 10075,
+    "product": 7155
+  },
+  "exclusions": {
+    "not-regular": 1263,
+    "empty": 484,
+    "binary": 5832,
+    "oversize": 42,
+    "invalid-manifest": 9,
+    "overMillion": 3,
+    "gitBinary": 1
+  },
+  "noEligible": [
+    "getumbrel/umbrel",
+    "foundation/yeti"
+  ]
+}

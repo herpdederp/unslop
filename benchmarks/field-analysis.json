@@ -1,0 +1,30 @@
+{
+  "time": "2026-12-21T21:55:29.014Z",
+  "algorithm": "SHA-256 over LF-normalized UTF-8 contents",
+  "digests": {
+    "benchmarks/field-frame.json": "8e0068dae5ef30c1294cf1cb9b4f8f2c66a4aab4b97625df6b1b80d528a7c00c",
+    "benchmarks/field-protocol.md": "ec492992f55ac57c032e45c0b850afcb04d608801fc54287be44a28991f787e3",
+    "benchmarks/history-lock.json": "02238a89ad0443f5020844bdc1d226e7e704ef067424ccaa0c51a3c5233a90a2",
+    "benchmarks/external-lock.json": "bde4d840bdfb0bf263815279bc2066bb4629859e7daf2dd61744ecca48e2b231",
+    "benchmarks/priority-lock.json": "3f0dd695fa06e9874168bab4be98e96f0e220abd95b66d85b30a0dbc991f51da",
+    "benchmarks/priority-model.json": "315a47acad498ce3759fb421114dd0a15185c7e5ee7db35e3896daa82c2476aa",
+    "benchmarks/priority-fits.json": "e5ecdc72cced185d9eb774d9835954ef46ed8430b1462fe4d2fa8b2c9f503f79",
+    "benchmarks/history-fits.json": "a444eaa64c51ea6e0802304678a42cd4c37ff5b8ca6ea3676d2c5cc3b9514295",
+    "src/edit-tokens.ts": "777c1d7ea46ec196146f8a64be386a6e455c7061bfb0a4500c0df76377c623e5",
+    "src/history-queue.ts": "e12fb55a9ddfc1e641822949af744fd02bb29b8f3ac082d145fc8ea5a1f388a9",
+    "src/rank-edits.ts": "be5e2be6b6211d3972c45e20a569a546d94b419128c8a76bde14b204a5ba2243",
+    "src/priority/tokenizer.ts": "9a73b4483317a4469f2d21cfba9223a2121678e9a9037cb25c221122fe0e7980",
+    "src/priority/structure.ts": "abcc53dc750b691f74686f05adb6366b63d46bdced6bfb8ed9263dad68d23db9",
+    "src/recurrence.ts": "be7a5cc69bea3c217780178aae51cef9dc34d58dc8588044ae77620cf033ad93",
+    "src/defect-model/effort.ts": "3d860acfd5119bf6e7164b2468fe9f117593df77527effd367c98e4edd697f03",
+    "src/defect-model/budget.ts": "01d47066f4f30e2a49448e707dd699cc5121b39ec75c9f2ddda3454b1531db9c",
+    "src/defect-model/paired.ts": "45d3362d9a961214b7da409132fbdebea5893e1d88febe22cce5402a04c41f59",
+    "scripts/token-field.mjs": "0ae50a6c1bcef56903ab5829e96588f9dd5664ced9aa34bccc37a387608c89a1",
+    "scripts/token-edits.mjs": "7eb15d47e94bd9f60fe3c13baa34072649224948f32604ece6ca2c77cc26b4c0",
+    "scripts/token-batches.mjs": "d2d0b323941715dd0fa23934ce3ee98a588aec00352fd883c555303ff4b33bef",
+    "scripts/token-limits.mjs": "0402f3c23a157627fd40d2f84acb0fe9ae1e0573afc966b55cb2e0cdc57bd0a2",
+    "scripts/token-trace.mjs": "873118cd2ad110529c173877072447acad0242aa62bf5bc356a883ada268803c",
+    "scripts/token-priority.mjs": "8b1c5adffbb5c8625e81bebbc11d1b057ab3a7b055c59e8cd2519829767e8f49",
+    "scripts/token-external.mjs": "79299361bd01d025ea595f62b9a3043e3d8b09a76d466562bca4d10d4cd16cc0"
+  }
+}

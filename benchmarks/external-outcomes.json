@@ -1,0 +1,31 @@
+{
+  "time": "2026-12-21T20:48:03.706Z",
+  "algorithm": "SHA-256 over LF-normalized UTF-8 contents",
+  "digests": {
+    "benchmarks/defects-external.json": "f28559715d420074c400bea5b8b7fef629d671ce81139dde9025ff5994d3dc39",
+    "benchmarks/defects-external-review.csv": "d1e9b4be9c8edfe568d079361a9686d84f99b987725ba105c730be2aa5123e58",
+    "benchmarks/external-merges.json": "845ce36b1b1f922aee7dc8b2457c4bfaa4348f8d0ebc01775773452541669e94",
+    "benchmarks/history-lock.json": "02238a89ad0443f5020844bdc1d226e7e704ef067424ccaa0c51a3c5233a90a2"
+  },
+  "counts": {
+    "merged": 173743,
+    "unique": 160323,
+    "sampled": 152552,
+    "eligible": 149807,
+    "refs": 38100,
+    "reviewed": 3711,
+    "events": 3033,
+    "cases": 2630,
+    "product": 1854
+  },
+  "exclusions": {
+    "binary": 2189,
+    "not-regular": 260,
+    "empty": 264,
+    "gitBinary": 1,
+    "oversize": 31
+  },
+  "noEligible": [
+    "NodeBB/NodeBB"
+  ]
+}

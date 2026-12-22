@@ -1,0 +1,26 @@
+{
+  "time": "2026-12-21T17:05:59.579Z",
+  "algorithm": "SHA-256 over LF-normalized UTF-8 contents",
+  "digests": {
+    "benchmarks/defects-triples.json": "8d166d63b79b5f7106d84733ea9bf3c5799085e3d1f4a0c26d525de1a67c08ae",
+    "benchmarks/defects-triples-review.csv": "ec4a8b047c336457b769b3e836d76bdc053e89392ae3086d081f8eb44a20b338"
+  },
+  "counts": {
+    "merged": 59801,
+    "unique": 58372,
+    "sampled": 48700,
+    "eligible": 46470,
+    "refs": 9186,
+    "reviewed": 1726,
+    "events": 1214,
+    "cases": 1064,
+    "product": 713
+  },
+  "exclusions": {
+    "binary": 1798,
+    "empty": 110,
+    "oversize": 8,
+    "not-regular": 312,
+    "invalid-manifest": 2
+  }
+}

@@ -4,7 +4,9 @@
   "description": "Anti-slop line for a TypeScript repository",
   "private": true,
   "license": "BSD-3-Clause",
-  "bin": { "unslop": "dist/src/cli.js" },
+  "bin": {
+    "unslop": "dist/src/cli.js"
+  },
   "overrides": {
     "@vercel/cli-config": {
       "zod": "$zod"
@@ -28,6 +30,28 @@
     "line": "node dist/src/cli.js",
     "evidence": "node dist/src/evidence-cli.js",
     "audit": "node dist/src/audit-cli.js",
+    "tokens": "node dist/src/defect-model/cli.js",
+    "bpe": "node dist/src/bpe.js",
+    "pack:bpe": "npm run build && node scripts/token-bpe-pack.mjs",
+    "rank:tokens": "node dist/src/priority/cli.js",
+    "rank:history": "node dist/src/rank-history.js",
+    "rank:edits": "node dist/src/rank-edits.js",
+    "rank:changes": "node dist/src/rank-changes.js",
+    "pack:tokens": "npm run build && node scripts/token-pack.mjs",
+    "pack:history": "npm run build && node scripts/token-pack.mjs reports/token-defects history",
+    "pack:edits": "npm run build && node scripts/token-pack.mjs reports/token-defects edits",
+    "pack:changes": "npm run build && node scripts/token-pack.mjs reports/token-defects changes && node scripts/token-example.mjs",
+    "fit:tokens": "node --max-old-space-size=7200 scripts/token-fit.mjs",
+    "benchmark:priority": "node --max-old-space-size=5800 scripts/token-priority.mjs",
+    "benchmark:external": "node --max-old-space-size=6500 scripts/token-external.mjs",
+    "benchmark:field": "node --max-old-space-size=6500 scripts/token-field.mjs",
+    "benchmark:renew": "node --max-old-space-size=7000 scripts/token-renew.mjs",
+    "view:renew": "node --max-old-space-size=7000 scripts/token-renew-page.mjs",
+    "report:renew": "node --max-old-space-size=7000 scripts/token-renew-report.mjs",
+    "benchmark:tokens": "npm run build && node dist/src/defect-model/cli.js benchmark",
+    "report:tokens": "node scripts/token-report.mjs",
+    "workload:tokens": "node dist/src/defect-model/workload/cli.js",
+    "benchmark:patterns": "node scripts/token-triples.mjs",
     "feedback": "node scripts/feedback.mjs",
     "pack:feedback": "npm run build && node scripts/pack-feedback.mjs",
     "benchmark:factories": "npm run build && node dist/test/factory-benchmark.js",
@@ -61,6 +85,7 @@
   "devDependencies": {
     "@electric-sql/pglite": "0.6.3",
     "@types/node": "24.19.5",
-    "@types/pg": "8.23.1"
+    "@types/pg": "8.23.1",
+    "gpt-tokenizer": "4.1.2"
   }
 }

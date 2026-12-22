@@ -1,0 +1,3125 @@
+{
+  "time": "2026-12-22T04:37:51.512Z",
+  "algorithm": "SHA-256 over LF-normalized UTF-8 contents",
+  "window": {
+    "from": "2025-01-01T00:00:00Z",
+    "to": "2026-11-15T23:59:59Z",
+    "through": "2026-12-18T23:59:59Z"
+  },
+  "ruleset": "3ed8df92012864135d1c2bb352652c26f32d48ed177764bb8f4f1333a8eeeb76",
+  "digests": {
+    "benchmarks/renew-sampling.md": "92d8941e2b58c26a05fc36c07853a77f9bd1adc42675a1b525fe1923429c0045",
+    "benchmarks/field-frame.json": "8e0068dae5ef30c1294cf1cb9b4f8f2c66a4aab4b97625df6b1b80d528a7c00c",
+    "benchmarks/field-lock.json": "c733ddb60955003d3f5e3358d3e1f18cfb29a35afbbe2f546450709aaeab82da",
+    "benchmarks/field-outcomes.json": "174dad37c6bf882342e511718c6a254cbef4186754c654f751e9fe18bb640401",
+    "benchmarks/history-lock.json": "02238a89ad0443f5020844bdc1d226e7e704ef067424ccaa0c51a3c5233a90a2",
+    "benchmarks/priority-protocol.md": "826982375d02644067e7dae030b4c8a24a109d29c4f22010c3c0fd6287861741",
+    "benchmarks/renew-frame.json": "c53fcf1dac3d49cc2a5998ce63247e39da3d340d53b132e99fa8e24e2843fbd0"
+  },
+  "projects": {
+    "anomalyco/models.dev": {
+      "branch": "dev",
+      "head": "906c11bbc22b965ead6f04a838e1aff7d32c393f",
+      "digest": "facd8e11fbbfa4164d70697142a177f2a2f090820a141f6f13b96403eca9304d",
+      "eligible": 4454,
+      "sampled": 4500,
+      "maxLines": 12878
+    },
+    "TensorBlock/awesome-mcp-servers": {
+      "branch": "main",
+      "head": "8cc8820ce08d8e0fa86bc1332c6075c5fb12ff48",
+      "digest": "745602b55287b822f2b060127f5d75e1fae9a1942c4dae6209e12f2129b9d248",
+      "eligible": 3431,
+      "sampled": 3436,
+      "maxLines": 582209
+    },
+    "career-ops-hq/career-ops": {
+      "branch": "main",
+      "head": "6a45bb60e8911c4016c1dd09c970db76ad9e910c",
+      "digest": "4715a4b75ad62688ff601b2016bc5724a27f1ad629eaa13fdeeda628155e555c",
+      "eligible": 3591,
+      "sampled": 3619,
+      "maxLines": 17485
+    },
+    "letta-ai/letta-code": {
+      "branch": "main",
+      "head": "6737777497907cb445db2aec0f0ba1da069e9239",
+      "digest": "0c87133ad5d95e00ff2aa6555704b87a4dfc5042c5c0f7889d03e768faf911c1",
+      "eligible": 3844,
+      "sampled": 3864,
+      "maxLines": 165049
+    },
+    "getpaseo/paseo": {
+      "branch": "main",
+      "head": "8e4c52a593bbe51cbc7fa5061698a88f640143a2",
+      "digest": "ab15f027bd1d8446b4b298ae1dd4adca81da7cb5ab62f9a16196e486af09a355",
+      "eligible": 2164,
+      "sampled": 2198,
+      "maxLines": 97653
+    },
+    "Team-Commonly/commonly": {
+      "branch": "main",
+      "head": "020545ab43f9f8481e30c3a9b6d3d368b03ebc4d",
+      "digest": "8b9f8d7fdd52d1b263a46d41a6aa78e18b28f95ff45bbecc3f0e821a08984abe",
+      "eligible": 3217,
+      "sampled": 3332,
+      "maxLines": 53240
+    },
+    "mvschwarz/openrig": {
+      "branch": "main",
+      "head": "fbc4d284204601b6bfc7f8cc0cc78b9253313fa8",
+      "digest": "49bf251ab17593aa54845f3cf443451511973656b920368ffba0dcab2c25caa6",
+      "eligible": 2313,
+      "sampled": 2322,
+      "maxLines": 12750
+    },
+    "farming-labs/farm.js": {
+      "branch": "main",
+      "head": "1ef10a2b9251c925bad3886a2586e09efd348561",
+      "digest": "275863236014bb696b966d605bad6172600b419b75868d49c625c38238790c6e",
+      "eligible": 2475,
+      "sampled": 2500,
+      "maxLines": 102834
+    },
+    "swamp-club/swamp": {
+      "branch": "main",
+      "head": "43ac6caf6c12d79c57ad32fcc4bc90c0714a1d54",
+      "digest": "387692957f64391f01db6d3fec2099355e49d8933508e1f625a1275195a7cdb0",
+      "eligible": 3229,
+      "sampled": 3239,
+      "maxLines": 129291
+    },
+    "callstack/agent-device": {
+      "branch": "main",
+      "head": "9394a5f2dff4373b575cf5d301182ff2108c49cf",
+      "digest": "a2ce6ba2261aa942023bbb4ee65f019d30fc3b77cd8c567cc76c1d4baa8c874c",
+      "eligible": 2761,
+      "sampled": 2786,
+      "maxLines": 83486
+    },
+    "gloom-sh/gloomberb": {
+      "branch": "main",
+      "head": "602460e78ac584b33e7fdcf5d6d37bda25b965cb",
+      "digest": "efdc3039f9190ad7d73851aeff34ebb9ef40c197d98725606e14b490938949cd",
+      "eligible": 2341,
+      "sampled": 2380,
+      "maxLines": 263448
+    },
+    "coleam00/Archon": {
+      "branch": "dev",
+      "head": "a11039bb540ef9c5ab35474cbb97d6f2d0396825",
+      "digest": "7dc1f89ffe72c2474892562ad5f05cb715ddcdfe683fe1c4e80c49b800d4cf90",
+      "eligible": 1897,
+      "sampled": 1903,
+      "maxLines": 58828
+    },
+    "lynx-family/lynx-stack": {
+      "branch": "main",
+      "head": "f0463570e85693565f648030fc6d29803921c4a3",
+      "digest": "9110039d894c4db3f714a85d41a77493843b41f1cb1c180893fbdee10e797ec1",
+      "eligible": 2959,
+      "sampled": 3032,
+      "maxLines": 76229
+    },
+    "dyoshikawa/rulesync": {
+      "branch": "main",
+      "head": "097f5cb7a845175820df827a3a05a65941949cdf",
+      "digest": "8a9a56551be328e682372fe3ee8988cb48e1c1a62e4e9b0cc33759f52c9e10f2",
+      "eligible": 2592,
+      "sampled": 2599,
+      "maxLines": 106126
+    },
+    "strands-agents/harness-sdk": {
+      "branch": "main",
+      "head": "8c4b1e6dae5d19062e8929479da6d81a95e47c33",
+      "digest": "887382d750f3382a19ce5736955a6501c2955d33c9e85e8940aad3816115bba5",
+      "eligible": 2218,
+      "sampled": 2244,
+      "maxLines": 149372
+    },
+    "cloudflare/vinext": {
+      "branch": "main",
+      "head": "cbb47c403df096db065cb53432825edacb38c146",
+      "digest": "4ba117b0ad858c3276d7047696b4612c627650810d33455ee73a7fd5edbc9906",
+      "eligible": 2508,
+      "sampled": 2572,
+      "maxLines": 39417
+    },
+    "hackerai-tech/hackerai": {
+      "branch": "main",
+      "head": "f12d3bee7aded433e6adf3c764196881c7fb2fb4",
+      "digest": "5866d8cad0b64eb3c63bac0f0dfdd467fe5f7d94c4d9feefa8097d26636f2932",
+      "eligible": 1982,
+      "sampled": 1996,
+      "maxLines": 38535
+    },
+    "alchemy-run/alchemy": {
+      "branch": "main",
+      "head": "29548df1a0eae077cf52e45fa8afbbab7488096f",
+      "digest": "230d864ca08a26855e86ffb7fcbb12dceaa48ec7d0b99d30b6aa996c43e3bbd1",
+      "eligible": 1569,
+      "sampled": 1812,
+      "maxLines": 321575
+    },
+    "binaricat/Netcatty": {
+      "branch": "main",
+      "head": "7affd6638f09c26d6acbb763f8e3032392dc487e",
+      "digest": "405261c1caa32f126c43324cd598faaf0cc9e97f5a82316400dc5f5c8d244819",
+      "eligible": 2077,
+      "sampled": 2110,
+      "maxLines": 96480
+    },
+    "awslabs/aidlc-workflows": {
+      "branch": "main",
+      "head": "2a800cf625b1e1ac3a53e5ae520dbd3e15f6ec7f",
+      "digest": "da5db0324d7165dbb358c6d61b08577aa50ddede8396c0695b3e4c4f66d40662",
+      "eligible": 2119,
+      "sampled": 2132,
+      "maxLines": 46042
+    },
+    "libredb/libredb-studio": {
+      "branch": "main",
+      "head": "11934f0b851edc390da5a7965860547bca206347",
+      "digest": "4db92544155c74b728a62e18e36d637c18483d3d2aed95a8bd46e407d949cbd8",
+      "eligible": 1349,
+      "sampled": 1365,
+      "maxLines": 217885
+    },
+    "CodeWithCJ/SparkyFitness": {
+      "branch": "main",
+      "head": "b349fa3067e51f7fecf42b540f8e84dba850d9b9",
+      "digest": "221a2176c9fc5ec102eb8df755817005f7fb688b3e80f68926d58f745bf07cd3",
+      "eligible": 1848,
+      "sampled": 1885,
+      "maxLines": 147796
+    },
+    "trycompai/comp": {
+      "branch": "main",
+      "head": "77dd09d8688d7b145656a0ee29c31fc9ba67e5f2",
+      "digest": "1c759b8982f4979b70f1f44b2120445b7259a4f1abcabace5a85736c06570bb7",
+      "eligible": 2167,
+      "sampled": 2246,
+      "maxLines": 103142
+    },
+    "anthropics/claude-plugins-community": {
+      "branch": "main",
+      "head": "d384e89be45cda3353221d11b877b9b2c869d7b6",
+      "digest": "42e0f4f3f30a01b24f77e03de3c817b8b1e2b7a82f27a0bf344d9167cc529910",
+      "eligible": 2275,
+      "sampled": 2277,
+      "maxLines": 9624
+    },
+    "chaterm/Chaterm": {
+      "branch": "main",
+      "head": "20fcd0d78f0adeb8ea3080ebaf5d28d520d56caf",
+      "digest": "4bef2c300c3ddb094c34ceec925549c1e24578f59e55639dbe2013a104232b32",
+      "eligible": 1601,
+      "sampled": 1625,
+      "maxLines": 25230
+    },
+    "generalaction/emdash": {
+      "branch": "main",
+      "head": "58cd82b099e9c9d61139f2fc72c727d384cf0e26",
+      "digest": "3b9cbbd01038e64c31a9b9e2bb1de2e4b14bd5ca6d54ab011d3998ed22ca5277",
+      "eligible": 1802,
+      "sampled": 1902,
+      "maxLines": 94403
+    },
+    "alookai/alook": {
+      "branch": "main",
+      "head": "b344239b43037a9cf826c9b64fd601751c8aa71c",
+      "digest": "3af440b0eb41b911c9127115faaaeababd401aeae80b6b9dd138e1d85089cce0",
+      "eligible": 983,
+      "sampled": 1078,
+      "maxLines": 86322
+    },
+    "getsentry/toolkit": {
+      "branch": "main",
+      "head": "5e82e8ee1f4085f53951e913fd8a788ea4812911",
+      "digest": "a11c436ad5ee30f36860e92a3eaeaddbe44407bb4805d15581e031f101f870fd",
+      "eligible": 1427,
+      "sampled": 1450,
+      "maxLines": 66311
+    },
+    "vercel/workflow": {
+      "branch": "main",
+      "head": "d565fe5bac663e70cc9bd204ec90305055aa37c1",
+      "digest": "f7c1f5493fee3931eb0f23a5074c96b664af45e927d03be51509aa7976da8fc8",
+      "eligible": 2042,
+      "sampled": 2109,
+      "maxLines": 92855
+    },
+    "dyad-sh/dyad": {
+      "branch": "main",
+      "head": "bbd4588e22a823699c20116d990f2b05bbf66392",
+      "digest": "3f3964b4afcb670952705a6f6ed9a9b08978aa1861699a94b0c65e82f017a453",
+      "eligible": 2073,
+      "sampled": 2101,
+      "maxLines": 40611
+    },
+    "npmx-dev/npmx.dev": {
+      "branch": "main",
+      "head": "4b8254c98218fe70e3790c4aa39eefead55c2a31",
+      "digest": "0fe364b7923131667c58107013f2c0665e35dc25b6a8e2ae078c552be6b1b761",
+      "eligible": 1947,
+      "sampled": 1968,
+      "maxLines": 39593
+    },
+    "abhigyanpatwari/GitNexus": {
+      "branch": "main",
+      "head": "f5035a94a10d9d26936ba2bd21532c0f48dae92c",
+      "digest": "7b43fc8661539e9970aacfff53d56b422123ce9061738a08141de185a2dc949c",
+      "eligible": 1660,
+      "sampled": 1708,
+      "maxLines": 227835
+    },
+    "open-inspect/background-agents": {
+      "branch": "main",
+      "head": "c529466b28775b9d21c915f8521999a9fcad4096",
+      "digest": "673a550836bbab14df5c2522acc0482ebd67fbca5812350b0c535c44485690eb",
+      "eligible": 1937,
+      "sampled": 1981,
+      "maxLines": 54173
+    },
+    "lklynet/aurral": {
+      "branch": "main",
+      "head": "2d946e5ec29a00487a6233cb127acc3ad1cd0864",
+      "digest": "e0dee380bedf5b1e8f16f10bb25c70296d36d03231eeee27042a69d727548ea6",
+      "eligible": 1015,
+      "sampled": 1038,
+      "maxLines": 541636
+    },
+    "yukiyokotani/office-open-xml-viewer": {
+      "branch": "main",
+      "head": "818b2724f162b84aab71b17c19ad41ff135f3427",
+      "digest": "fec74040b3276d25689ffe149d4b44b48a48af39c530a7a65a6b90ec7381e57d",
+      "eligible": 1608,
+      "sampled": 1688,
+      "maxLines": 241357
+    },
+    "openops-cloud/openops": {
+      "branch": "main",
+      "head": "3aca41c52d56757685729b6f384d06edd127b9e7",
+      "digest": "de349206d2d6a4ff2e62d58d81b7163db7e35dc91637024607bd40bf3ada4ad4",
+      "eligible": 1946,
+      "sampled": 1951,
+      "maxLines": 47897
+    },
+    "voidzero-dev/vite-plus": {
+      "branch": "main",
+      "head": "684dbaf8ed1dc514b37dc1889c50b793097da287",
+      "digest": "b644728c6cb5b364f3712f8111ffb4af0d658f950994aae7027623bc034da8fd",
+      "eligible": 1869,
+      "sampled": 1897,
+      "maxLines": 39475
+    },
+    "open-pencil/open-pencil": {
+      "branch": "master",
+      "head": "dabfacd81b9d12df784b6202a8da3e5077174e11",
+      "digest": "3df794836a98de0e6974c933c714be68d94d2b7e61e04d5e762babc82debe57a",
+      "eligible": 1082,
+      "sampled": 1237,
+      "maxLines": 37227
+    },
+    "SkillfulAgents/Gamut": {
+      "branch": "main",
+      "head": "da04ceb0e58b386ef944435dc2c86daeaca0ff51",
+      "digest": "e7e2fcf9877fe5604d745b033dec46bd6fd2dee5d87db747f6830b1c888b4c38",
+      "eligible": 1395,
+      "sampled": 1404,
+      "maxLines": 44503
+    },
+    "artokun/comfyui-mcp": {
+      "branch": "main",
+      "head": "4498b63c839fd7b1259b1b537524d165a2fc28fc",
+      "digest": "6d8cf58935ad1eba26592f0e541f0557acae3e3d78ba1f9bbb30c4012025f67d",
+      "eligible": 1782,
+      "sampled": 1790,
+      "maxLines": 148477
+    },
+    "cloudflare/agents": {
+      "branch": "main",
+      "head": "add0fdde1ba1fd051522ac32c144ff0a2e5854ba",
+      "digest": "f0d2d26ba45f424b02c4076557ef89afb9a86dc78a7567e0b977afd277601897",
+      "eligible": 1319,
+      "sampled": 1378,
+      "maxLines": 62740
+    },
+    "EKKOLearnAI/ekko-studio": {
+      "branch": "main",
+      "head": "49c016998c74478bd029c3fed73338b7742c651a",
+      "digest": "fe387b547c02686d050df051332a259f0fc86604999f6145b72b70027153a421",
+      "eligible": 1602,
+      "sampled": 1687,
+      "maxLines": 268423
+    },
+    "nicobailon/pi-subagents": {
+      "branch": "main",
+      "head": "5d9cde8aec8f0ab44a4716f9b0ee2d4c9af2ffb0",
+      "digest": "cb5daed257282bb6f63c9e3b7126d38f37a8e916f8e3bfeec611f012d593a139",
+      "eligible": 1580,
+      "sampled": 1581,
+      "maxLines": 32548
+    },
+    "rmyndharis/OpenWA": {
+      "branch": "main",
+      "head": "ce29874d3c14911d1118f875290e7652589eeb5c",
+      "digest": "2a6d41bb3a5276539bf8e481ab82f7203367f921e7498ce7f0c6e33d8e37a446",
+      "eligible": 1464,
+      "sampled": 1465,
+      "maxLines": 61740
+    },
+    "jackwener/OpenCLI": {
+      "branch": "main",
+      "head": "03f01ac95bee1a3d444377537507d8b763eb7f64",
+      "digest": "e221a18fb071cbd974ccc0554b90fedb44fce800f0052ca6f7f69c4ed5571382",
+      "eligible": 1420,
+      "sampled": 1427,
+      "maxLines": 168436
+    },
+    "ag-ui-protocol/ag-ui": {
+      "branch": "main",
+      "head": "ba56da743b1522fb938ba529e04f0d5d9a720915",
+      "digest": "f45b9e155a43f0d0a188782802aa47fb13a921be2f50f7cfcb29ae1df83e7a76",
+      "eligible": 1518,
+      "sampled": 1543,
+      "maxLines": 351270
+    },
+    "affaan-m/ECC": {
+      "branch": "main",
+      "head": "2cf567c031dc11b42375b90924b6bbeed6bed43e",
+      "digest": "0b009e00bc9ae11e7073a8bbd135b962030e7345ac28bdf9e5c8bffdd951f983",
+      "eligible": 1094,
+      "sampled": 1111,
+      "maxLines": 55906
+    },
+    "ChromeDevTools/chrome-devtools-mcp": {
+      "branch": "main",
+      "head": "db3c3b2d1782632410a174621f7a3b146d3ce263",
+      "digest": "c0166f10c9cb16c8c6b4b707391da0f88ee36cae17ce0fd89dc035becd3e2a60",
+      "eligible": 1521,
+      "sampled": 1581,
+      "maxLines": 59537
+    },
+    "colbymchenry/codegraph": {
+      "branch": "main",
+      "head": "6b9839fe13e62d8ea2836f49dbd043b0ef05b398",
+      "digest": "276fd0df7f4a80e25b14b91649b1d32bc30c93ea4df99aeba71b4a5ae250922d",
+      "eligible": 1237,
+      "sampled": 1283,
+      "maxLines": 15605
+    },
+    "ThinkInAIXYZ/deepchat": {
+      "branch": "dev",
+      "head": "7cbaeea8402a1bdc641574bb8f7a34469e6ca1c0",
+      "digest": "1c09214166e298c44ca7882ba594ca180238cfbb7086216232d8c1bd606a91c2",
+      "eligible": 1188,
+      "sampled": 1218,
+      "maxLines": 885298
+    },
+    "earendil-works/pi": {
+      "branch": "main",
+      "head": "44c44ee2188c2ff9de33e815408415327e336918",
+      "digest": "ed08d5c2a22c1d2bd94a2b8f6ed482db5e71d545a06f123364db0a49f2feaf0a",
+      "eligible": 1127,
+      "sampled": 1135,
+      "maxLines": 23718
+    },
+    "millionco/react-doctor": {
+      "branch": "main",
+      "head": "6477745de287cea9bae6aecf6d8847d280ba5ee3",
+      "digest": "5f6ea1eca868377302b9d7c5742662327414ce7ab98d5fa2058edc955c7cb505",
+      "eligible": 1133,
+      "sampled": 1144,
+      "maxLines": 97741
+    },
+    "askalf/dario": {
+      "branch": "master",
+      "head": "000f224a33c5d54ce9e8804db37a4fc1e19f9754",
+      "digest": "72e13f6442a1813f99298ae6389659a0c3275dfd37e019b23599f388af3748bc",
+      "eligible": 1308,
+      "sampled": 1317,
+      "maxLines": 6420
+    },
+    "toolsdk-ai/toolsdk-mcp-registry": {
+      "branch": "main",
+      "head": "09ad6e69a86d50f50250e86a3c16be1145841625",
+      "digest": "0b3ca9e15b37f8e85d08265fbd061761102916a588df0a7b8968ded34df47b16",
+      "eligible": 1197,
+      "sampled": 1203,
+      "maxLines": 103033
+    },
+    "greenfield-inc/Pane": {
+      "branch": "main",
+      "head": "4f12d1f04d3a1fe0e42b3cb6f6be65f30a281504",
+      "digest": "c18c6409868b7f1d0204780c365a768f17a8e4019e156ea08da3822561f6a3a9",
+      "eligible": 833,
+      "sampled": 863,
+      "maxLines": 29458
+    },
+    "GoogleChrome/modern-web-guidance-src": {
+      "branch": "main",
+      "head": "473cb7037e079edfb101076a6e30c33c9d4050cd",
+      "digest": "e2101e6fc004797e644d7a8ea577f07fdf2a79eb5926255505c862ac07404f76",
+      "eligible": 1265,
+      "sampled": 1283,
+      "maxLines": 133339
+    },
+    "Twigpine/openclaude": {
+      "branch": "main",
+      "head": "eeea7c6cf84398ca4e5c8d85e25b887d8accc311",
+      "digest": "e80cf195c7ea7bdd972a5068b3303484aa54b236948c55cee3ffd2de5f031ae7",
+      "eligible": 1264,
+      "sampled": 1280,
+      "maxLines": 21818
+    },
+    "Tencent/teamai-cli": {
+      "branch": "main",
+      "head": "9439bc2d2a043b17967b76e5bc36b01fc9fd239e",
+      "digest": "151848883180596541c15390f56283049ecfc0b1afc2ce9e218ed173dc7935f4",
+      "eligible": 1127,
+      "sampled": 1129,
+      "maxLines": 129776
+    },
+    "github/awesome-copilot": {
+      "branch": "main",
+      "head": "162f673bfd07588d9b5ae48517b5327cbe93dc54",
+      "digest": "4322dd8be03d103c65638f2fe328adb378cc9a8a98f90f277383597e9abae4c7",
+      "eligible": 1058,
+      "sampled": 1114,
+      "maxLines": 64607
+    },
+    "vybestack/llxprt-code": {
+      "branch": "main",
+      "head": "3e5bdab983bc8829ff6896cbb25e8e7b555217cf",
+      "digest": "bfdacb37ddceea22b1e590594eac5f494936cfd37467803cc8d989bf2b83003b",
+      "eligible": 1338,
+      "sampled": 1351,
+      "maxLines": 520695
+    },
+    "mengxi-ream/read-frog": {
+      "branch": "main",
+      "head": "ae609f052c3535e0d1156b808094494c9e4f32be",
+      "digest": "127f38ad03e93a78c3f92b6021a9191e0864690813143d1013cf2c6d894a45fa",
+      "eligible": 936,
+      "sampled": 960,
+      "maxLines": 74788
+    },
+    "EveryInc/compound-engineering-plugin": {
+      "branch": "main",
+      "head": "b36a974c487bce058a2374a25a19958b21971777",
+      "digest": "66c062126511627869e986b1080265bc5a47ec37009110993a933d2652f162eb",
+      "eligible": 1256,
+      "sampled": 1270,
+      "maxLines": 86862
+    },
+    "kuest/prediction-market": {
+      "branch": "main",
+      "head": "2a45252231ba790c4a4f4f929e38f5eda2c53144",
+      "digest": "1370acc0e35fd44b9ebdd357422a42f3fc9b162c965eb6b3be0c9eac6def5696",
+      "eligible": 1032,
+      "sampled": 1045,
+      "maxLines": 107499
+    },
+    "anomalyco/opentui": {
+      "branch": "main",
+      "head": "56d37916b2f37f72271c2b557e18b9221ef5dabd",
+      "digest": "b7be4e4ede8e4978dc501fa1f653b12bf93c5156d31213d72af45abdd0ffdc85",
+      "eligible": 1155,
+      "sampled": 1189,
+      "maxLines": 669380
+    },
+    "Psysonic/psysonic": {
+      "branch": "main",
+      "head": "6f6fcee9591c97884b51df8c750d9498c62f9524",
+      "digest": "a89b197f823fbb3c62b9e10667fea2e79556f552dab2b10e61c5f58849098bcf",
+      "eligible": 1225,
+      "sampled": 1245,
+      "maxLines": 347326
+    },
+    "AtomicBot-ai/atomic-agent": {
+      "branch": "main",
+      "head": "50b410e4e654cb86ba0a5973cd259f63fc7dd4db",
+      "digest": "3385aac755e261c8fcf443774e9ac3a8f65c2e3092e0c27c207368b64427de59",
+      "eligible": 287,
+      "sampled": 299,
+      "maxLines": 256122
+    },
+    "TanStack/ai": {
+      "branch": "main",
+      "head": "9be2ebd0658bb0fbc91be3b570e6e5b5851e714a",
+      "digest": "c1da16fa03ef03d736712592e72243cb4434e7cec05b1c6a3095cb4e8c467c9f",
+      "eligible": 1231,
+      "sampled": 1251,
+      "maxLines": 414573
+    },
+    "nrslib/takt": {
+      "branch": "main",
+      "head": "2ae685cfa0e5c86d8a29c25f690a7826a0a8e51a",
+      "digest": "c58fd06f99d095a58cec12c2276ed98b895ccd16de2ca6bcbaef81d0fcadd3da",
+      "eligible": 1091,
+      "sampled": 1096,
+      "maxLines": 189806
+    },
+    "traceroot-ai/traceroot": {
+      "branch": "main",
+      "head": "9d8612d07c9f3f81477e6cc646b8cca9bbaab17e",
+      "digest": "2e3139eaf600fa907e1c6f05908139554ffbf683816ca74388514e42a10740d7",
+      "eligible": 697,
+      "sampled": 728,
+      "maxLines": 39238
+    },
+    "aeonfun/diel-cloud": {
+      "branch": "main",
+      "head": "8597ffa56dffa2b10af0da401fd2f0d9cb95f60e",
+      "digest": "90bfa821081d25e3b65ebdb9bc90e4c6f37f3f371544b5870fef1475a874aa2f",
+      "eligible": 1153,
+      "sampled": 1211,
+      "maxLines": 38062
+    },
+    "tiann/hapi": {
+      "branch": "main",
+      "head": "183ce6a39f298df691f8258cfda13eee47084e1d",
+      "digest": "e9b040c73672eac9c7ccc0e75fb725d950958391834e89c853f3c592d28d649c",
+      "eligible": 1003,
+      "sampled": 1012,
+      "maxLines": 15109
+    },
+    "boxlite-ai/boxlite": {
+      "branch": "main",
+      "head": "5f1e4201e7b9ea83e621d58559de446d31f6f686",
+      "digest": "e1476f959b644250a546a613973a06d68adb263ee75ac530d0e610be96c534f7",
+      "eligible": 1175,
+      "sampled": 1216,
+      "maxLines": 138634
+    },
+    "Nano-Collective/nanocoder": {
+      "branch": "main",
+      "head": "3e3d46eea59b456886e1b33b40967d73be8ec605",
+      "digest": "e1ddb77fc0268a1bc15ff50a007be0c020acee8f43b2e7aa04879a368898f3eb",
+      "eligible": 847,
+      "sampled": 880,
+      "maxLines": 21663
+    },
+    "getnao/nao": {
+      "branch": "main",
+      "head": "b18adfc8a3c465c448aea86796e69b3af669d785",
+      "digest": "eec493b3695b62c94c4da77b491e82639ea5939683e194881a78f8c51551feb7",
+      "eligible": 938,
+      "sampled": 960,
+      "maxLines": 227849
+    },
+    "YishenTu/claudian": {
+      "branch": "main",
+      "head": "0cccf7588e026ca28ba081d9165d3e15a412025c",
+      "digest": "49c06ff46b0735fcbfec7c4121208d5de99ffe7c2512b3931b76be436d77121a",
+      "eligible": 1017,
+      "sampled": 1020,
+      "maxLines": 167600
+    },
+    "getkimchi/kimchi": {
+      "branch": "master",
+      "head": "ad83ec6899f6cbbbc4db812f77af5c3361d601de",
+      "digest": "e31ecb6193ae88218956cb3c02e8fcd20fdd4c368bb411a6f9d8373bdf8105bc",
+      "eligible": 1205,
+      "sampled": 1212,
+      "maxLines": 33535
+    },
+    "getagentseal/codeburn": {
+      "branch": "main",
+      "head": "fd4ad88ad45abd96e2c18034871ba703e24aa55f",
+      "digest": "1769cfa1366a5ae2409bbff7d203eba249f89f6a9a68b7c625bce152c0e53758",
+      "eligible": 1050,
+      "sampled": 1094,
+      "maxLines": 242121
+    },
+    "CherryHQ/cherry-studio-app": {
+      "branch": "main",
+      "head": "2cda1ce5c4f8efb126974192bb582c7ea4ce96c0",
+      "digest": "40d3f55f53053812e2dd6993defa0e3a73e313294f5e6e6b1d91fe109b03d6a5",
+      "eligible": 538,
+      "sampled": 560,
+      "maxLines": 93601
+    },
+    "xinnan-tech/xiaozhi-esp32-server": {
+      "branch": "main",
+      "head": "1c119ce8a73e7b6711ab51a58c3419220905b967",
+      "digest": "a8108ee0afcddc587aa361d4773746b0c82e1610449c7439adac0e46afe78d3b",
+      "eligible": 1046,
+      "sampled": 1141,
+      "maxLines": 17484
+    },
+    "HelpCode-ai/anythingmcp": {
+      "branch": "main",
+      "head": "cd2abf5aadc7ee48d85774e9eb0fc8e8be2124d9",
+      "digest": "1c9a96a33416e5e27f13a9404d005c6eb2962318a945942a864a6eedab1c64e7",
+      "eligible": 847,
+      "sampled": 851,
+      "maxLines": 213145
+    },
+    "first-fluke/oh-my-agent": {
+      "branch": "main",
+      "head": "b5837191d39795745a478a63478003816366702a",
+      "digest": "872468185f065b37c3e1f7e706ae314e187ba60a8c604322d722f156558813c6",
+      "eligible": 925,
+      "sampled": 938,
+      "maxLines": 64376
+    },
+    "mongodb-js/mongodb-mcp-server": {
+      "branch": "main",
+      "head": "28dccf50a8accf03b88e0947693c5231ce96e120",
+      "digest": "9a9db8c6107fe4292f65927ab51e7896744e82079922633322cf127d0977ff83",
+      "eligible": 1098,
+      "sampled": 1101,
+      "maxLines": 31326
+    },
+    "thedaviddias/llms-txt-hub": {
+      "branch": "main",
+      "head": "c62bcba61d1ba5170e1f05733b6884b8ee4483ed",
+      "digest": "42f9267cb6c83580781303208d0325e0d5a69a7aab1cd3a232980f665d82989f",
+      "eligible": 1117,
+      "sampled": 1124,
+      "maxLines": 45540
+    },
+    "tashfeenahmed/freellmapi": {
+      "branch": "main",
+      "head": "cd776072de268565269662eddc849188ce298930",
+      "digest": "1f95ef9777c33183526b3340792517d9e07c14ab9b23f97f5b2fbd070062493b",
+      "eligible": 948,
+      "sampled": 978,
+      "maxLines": 38240
+    },
+    "glincker/thesvg": {
+      "branch": "main",
+      "head": "254a12699a4389a66312affc9c067f16cf9b9b90",
+      "digest": "c55b6dd631e55141b0c6abc11cb52c807c6c649c81fd1ec87321939eb40e00ae",
+      "eligible": 993,
+      "sampled": 1012,
+      "maxLines": 110751
+    },
+    "papra-hq/papra": {
+      "branch": "main",
+      "head": "8475d32791d0bc3bb5f45c8da9daf164d6ff3c0c",
+      "digest": "cbd87c8dca1b6e84c7c5c3b35936be3d27be1c66a96868c46e9d769702e56855",
+      "eligible": 1045,
+      "sampled": 1076,
+      "maxLines": 44308
+    },
+    "ilysenko/codex-desktop-linux": {
+      "branch": "main",
+      "head": "6328aa6c974e8dfe2e0a7061e96a9038ae30d583",
+      "digest": "f2ee26d72277f6d65688656834852490fc7ea28c5508852a18c115da2253fe85",
+      "eligible": 1032,
+      "sampled": 1036,
+      "maxLines": 19252
+    },
+    "mattpocock/course-video-manager": {
+      "branch": "main",
+      "head": "1b147aa5d1901f878f5e5d92f014842ddb90301b",
+      "digest": "8302d488c689f9c266a33269390cd563f19eb87cd32454cd447d8a9fc32c05ec",
+      "eligible": 860,
+      "sampled": 868,
+      "maxLines": 38726
+    },
+    "antdv-next/antdv-next": {
+      "branch": "main",
+      "head": "d856c19f05115867731b74bc354431b8a99e0816",
+      "digest": "0a4630cbf83604a545fc67df0c8b399b9e3dd80e08196593077e107b1f686d9f",
+      "eligible": 823,
+      "sampled": 825,
+      "maxLines": 37040
+    },
+    "oblien/openship": {
+      "branch": "main",
+      "head": "496175d8881d683d027effd8a3073f2f54985e19",
+      "digest": "d5c3524db3071ce7a758e12299a0bd38ddbba4307a6e5466c90619e904fd35a1",
+      "eligible": 746,
+      "sampled": 783,
+      "maxLines": 76663
+    },
+    "TabularisDB/tabularis": {
+      "branch": "main",
+      "head": "66e732c74c93fd8c7171e06ea465550a0b655895",
+      "digest": "7d1e4b2f40359291d0d5ab9cc240492c001ab9ba041c5f2eb9c1754f11d24b2b",
+      "eligible": 776,
+      "sampled": 791,
+      "maxLines": 18035
+    },
+    "timothepoznanski/Poznote": {
+      "branch": "main",
+      "head": "e827c2b438ecb11f6b6b4995c386dd8481d0b0ab",
+      "digest": "585c33871d01ca46161b891676b318314b31406cf2aff9b75b482d3eeeec68d1",
+      "eligible": 903,
+      "sampled": 965,
+      "maxLines": 30924
+    },
+    "openstory-so/openstory": {
+      "branch": "main",
+      "head": "376bd76d48974ace18bf3fe6d65eaf0e319a74bb",
+      "digest": "f39004e34b135d50531a4b91077bdaef9f4a999dbe3ac09b0c57079911bb9ebf",
+      "eligible": 999,
+      "sampled": 1027,
+      "maxLines": 570409
+    },
+    "rynfar/meridian": {
+      "branch": "main",
+      "head": "257f35016a21dbf9a12d87f10d4762d7acef9365",
+      "digest": "d32ded7853f785d181e99275108d43401823ba1b669a2cd84c649a5f58107e0c",
+      "eligible": 915,
+      "sampled": 924,
+      "maxLines": 202641
+    },
+    "alvinunreal/oh-my-opencode-slim": {
+      "branch": "master",
+      "head": "6876d1926ae82b2c7d1e92d934dce5e616f5e395",
+      "digest": "29fb6c099deafe6f4577f381347d02771fc7c3cc7575c5045c90f8835b53a11f",
+      "eligible": 909,
+      "sampled": 932,
+      "maxLines": 109850
+    },
+    "pascalorg/editor": {
+      "branch": "main",
+      "head": "297a880032d408fc8ab6d7320fbe873b73a241b9",
+      "digest": "7f4a4a1aec92d8a3fe60cf092abc8398df26eda40b9d022c8dff0a6ecfcdd31a",
+      "eligible": 785,
+      "sampled": 849,
+      "maxLines": 150993
+    },
+    "InsForge/InsForge": {
+      "branch": "main",
+      "head": "5339d7bf8094e1bd874272f1f11ab57226137980",
+      "digest": "c39d1ddd0b59014dd8b47745bde18eecd9d00f1756417e95df734757003d5963",
+      "eligible": 973,
+      "sampled": 1016,
+      "maxLines": 56659
+    },
+    "manaflow-ai/manaflow": {
+      "branch": "main",
+      "head": "ab4858e45862c73f431c5f45947b550d10b73f96",
+      "digest": "432cfef81be82412bed33365df865d6b001d3aaffd0a05dda097be94b57a69fb",
+      "eligible": 852,
+      "sampled": 865,
+      "maxLines": 41078
+    },
+    "samanhappy/mcphub": {
+      "branch": "main",
+      "head": "5a5a8aa4b08130fb891b3d6eeb1d29877edb9840",
+      "digest": "ae3b12a1660293d25a1f978259e1903445639f56627cc9beb00c69009b99141b",
+      "eligible": 851,
+      "sampled": 876,
+      "maxLines": 76797
+    },
+    "agentclientprotocol/claude-agent-acp": {
+      "branch": "main",
+      "head": "53364f570a4905c79a848e12412c83263fb5b307",
+      "digest": "6b8890380bb363938dd62a6d11d7417c46759f8cc2d2a6cfcbc663c421230a1d",
+      "eligible": 897,
+      "sampled": 905,
+      "maxLines": 145109
+    },
+    "TencentCloudBase/CloudBase-AI-Toolkit": {
+      "branch": "main",
+      "head": "e507f03f43dbc743c32aa413a26dc6e169de64be",
+      "digest": "e7af2ee3eaa2336afcbff386af0df183e9dd348a314ee391e4a94dbd57ecd923",
+      "eligible": 844,
+      "sampled": 894,
+      "maxLines": 125256
+    },
+    "diggerhq/opencomputer": {
+      "branch": "main",
+      "head": "90319deef5572e46a8aaf026bdc32de65f517ee2",
+      "digest": "99cd740026151e22a78bc472a6256adefc443ad9cbfcf1226224abf51dc5d47a",
+      "eligible": 757,
+      "sampled": 765,
+      "maxLines": 215567
+    },
+    "evloghq/evlog": {
+      "branch": "main",
+      "head": "ad226763fcb7865bfe16f97b417398eb8196bf92",
+      "digest": "00445684a8848424116c69b630729d657770ed5fc70f87e0b6b467f71090e228",
+      "eligible": 755,
+      "sampled": 767,
+      "maxLines": 47295
+    },
+    "thunderbird/thunderbolt": {
+      "branch": "main",
+      "head": "0ce81bde7c1d97aef02d1e1dae592b8372e41449",
+      "digest": "4c40664ecb03b0de7eef548db5b7dcaceeabf39fb61ee882f08e0a4f8f2dfaaf",
+      "eligible": 831,
+      "sampled": 854,
+      "maxLines": 45369
+    },
+    "screentinker/screentinker": {
+      "branch": "main",
+      "head": "8bcb80f805f13f400d5d7f26c965cd6f665018cd",
+      "digest": "514e1d4891ae0eaa62dc9d346ff3c4894a6560359a6c2158e5f5b862fba0a193",
+      "eligible": 623,
+      "sampled": 642,
+      "maxLines": 18398
+    },
+    "OWASP/cve-lite-cli": {
+      "branch": "main",
+      "head": "074b10caf44715ee23e0fd83c5a3a2b20b916b5f",
+      "digest": "b0580cbd5b67fbf84d31bb3fda0da18f9cdf69874517d5b38f647adfbfe59d25",
+      "eligible": 725,
+      "sampled": 759,
+      "maxLines": 148746
+    },
+    "voidzero-dev/void": {
+      "branch": "main",
+      "head": "1ce37c4c2814780407fc9256ea29879be26424fa",
+      "digest": "593241bd167b535db7a4e138dafb3b128f2fb7865a70df7f726983f45e6c9d40",
+      "eligible": 527,
+      "sampled": 531,
+      "maxLines": 86724
+    },
+    "software-mansion/argent": {
+      "branch": "main",
+      "head": "0f387ac14ac9701a1a2415d2934475eb51047363",
+      "digest": "ac9064db386aaf546dd2088fcc78515efea7ee04d54a6906966154c8eff10bfe",
+      "eligible": 709,
+      "sampled": 759,
+      "maxLines": 32221
+    },
+    "foldkit/foldkit": {
+      "branch": "main",
+      "head": "fc919b58e85de5603ca20d15ef7900eb43572d5e",
+      "digest": "f230a6340f930b726b2072d6878c41a38242d2d4ca1c8a33f096d92d909a0999",
+      "eligible": 930,
+      "sampled": 951,
+      "maxLines": 483501
+    },
+    "openagents-org/openagents": {
+      "branch": "develop",
+      "head": "ee4a1d8da9f5000598d3763a4d2398de469d9966",
+      "digest": "b6c3a753c22f3688290762557ff6bff8edd50fd83594bd9e12d011878a4b523c",
+      "eligible": 578,
+      "sampled": 604,
+      "maxLines": 46853
+    },
+    "github/squad": {
+      "branch": "dev",
+      "head": "1c70b12d564d8cb318389ac825cdbf893b9faa9d",
+      "digest": "43dd15b26d24ebabf0f209f64a0a473f3afa74db15d1207d0715d8c2b89ea337",
+      "eligible": 807,
+      "sampled": 816,
+      "maxLines": 35709
+    },
+    "google/adk-js": {
+      "branch": "main",
+      "head": "b0f884a887ad674cd3d1f87afbce43e07f36b346",
+      "digest": "3a905f087fc4d3b04c6efab0b11001408425e54447859e0f4541e6aa15971ccb",
+      "eligible": 773,
+      "sampled": 773,
+      "maxLines": 20779
+    },
+    "upstash/context7": {
+      "branch": "master",
+      "head": "40454194c400cbd1b67711362ba0e756ce74aae4",
+      "digest": "98b4212e4df869622755c0b5fca9c4b83e4bb41b6717b29515804f87e77decfc",
+      "eligible": 665,
+      "sampled": 717,
+      "maxLines": 5666
+    },
+    "rowboatlabs/rowboat": {
+      "branch": "main",
+      "head": "01cee38eead5d9ba3f6bad3c476ccebfc636f278",
+      "digest": "9d6ad405888a97622002303dac6567918515f382ab104770054cae0e1fe21289",
+      "eligible": 620,
+      "sampled": 661,
+      "maxLines": 63498
+    },
+    "eigent-ai/eigent": {
+      "branch": "main",
+      "head": "aad2a191899caf9c2e65dcaa6d7011297981f72d",
+      "digest": "0267f4f93748a8ecf512b26a218271d93b003975f2513eb43615601d9071b263",
+      "eligible": 696,
+      "sampled": 736,
+      "maxLines": 85269
+    },
+    "stagewise-io/stagewise": {
+      "branch": "main",
+      "head": "b2f8b0023baa67e2b6ed65458d9c255177e10da8",
+      "digest": "bf66667baadbb0ba03c5f01e9630ed3920b0827ae13775ec6aa2300d8ea3f2bc",
+      "eligible": 884,
+      "sampled": 930,
+      "maxLines": 107601
+    },
+    "CoWork-OS/CoWork-OS": {
+      "branch": "main",
+      "head": "03c01f56eed6905d8ab31fcdae967bbac2c78ed9",
+      "digest": "0c27228694d86d72189b729101cc505917765fe604913508190ebba732e4b930",
+      "eligible": 671,
+      "sampled": 688,
+      "maxLines": 95151
+    },
+    "recallnet/js-recall": {
+      "branch": "main",
+      "head": "f29bc088863f9c527ec4179937b9b793c1085e7b",
+      "digest": "de6d1916f918bf1024728d2b3012b59f24a480924a6e6d029ea610b998118169",
+      "eligible": 878,
+      "sampled": 914,
+      "maxLines": 95640
+    },
+    "Doezer/Questarr": {
+      "branch": "main",
+      "head": "1d676a897a2d88cf65127483509ddaebedd15255",
+      "digest": "37fbdfb64cf4ed46276f5f1ba1d40059ecbca8aa6ff1d964b0d33580bbd9d882",
+      "eligible": 497,
+      "sampled": 514,
+      "maxLines": 30498
+    },
+    "vllm-project/recipes": {
+      "branch": "main",
+      "head": "ca1f79460cd4c8e9e73c9f079caccce10b3b0271",
+      "digest": "8ade1b7aeee082348274eefce016ea84d929e7950051141625c3ea94f3486c3a",
+      "eligible": 846,
+      "sampled": 849,
+      "maxLines": 20776
+    },
+    "VoltAgent/voltagent": {
+      "branch": "main",
+      "head": "856c0a415566993b8cd8032e8266ef459be7c6cc",
+      "digest": "1c4b8ed9fd5db76c53c598def3385f86d48ba170c1a597f0bac6b4fef9de92c8",
+      "eligible": 844,
+      "sampled": 861,
+      "maxLines": 31111
+    },
+    "nanocoai/nanoclaw": {
+      "branch": "main",
+      "head": "8952f31ee11cc64fe0a03c4080d01b42e5b45a82",
+      "digest": "4a6f4dfad44454bc1eb3dc683e03dd3a2948a03e7dad8ffe4ef50fa78aab95a0",
+      "eligible": 765,
+      "sampled": 775,
+      "maxLines": 57082
+    },
+    "Zoo-Code-Org/Zoo-Code": {
+      "branch": "main",
+      "head": "5782b0b7a4cf3cd832a27a61b15a6c28937ef2d8",
+      "digest": "37f188cb7c15985541b525e0163f51309e428dd5e0deb1cdf083ef870698ebc9",
+      "eligible": 736,
+      "sampled": 775,
+      "maxLines": 21885
+    },
+    "THU-MAIC/OpenMAIC": {
+      "branch": "main",
+      "head": "b6d39ddda5c6888b2d2371d67177e7c6bbf2eed9",
+      "digest": "aa6c445d1070679a0c8957009d9425270ffefae759fa089d8b8a6491f927f786",
+      "eligible": 789,
+      "sampled": 805,
+      "maxLines": 149666
+    },
+    "Fission-AI/OpenSpec": {
+      "branch": "main",
+      "head": "4f28a56a994ddbcdd647c1639036ab8c8b6d62a6",
+      "digest": "15e2e872ef602015f87da70cb1c4d9fbbcff23f97c3e6daf59cd55122fac8804",
+      "eligible": 824,
+      "sampled": 829,
+      "maxLines": 54271
+    },
+    "apify/apify-mcp-server": {
+      "branch": "master",
+      "head": "4483b760e2eb43cec93c7502ec9647c3fefbe776",
+      "digest": "7abb7b640f425b9c9b728f9fa52f975b2339df642a5ce3fe77524d84474be130",
+      "eligible": 791,
+      "sampled": 805,
+      "maxLines": 24261
+    },
+    "vierisid/jarvis": {
+      "branch": "main",
+      "head": "9a55b4362e862923e774f8d7ee6349194374ac84",
+      "digest": "01f3b87c989120f23102b3c363373fed6b27072fd765457573b1dd0421915242",
+      "eligible": 838,
+      "sampled": 846,
+      "maxLines": 71513
+    },
+    "dataease/SQLBot": {
+      "branch": "main",
+      "head": "dd7b86db25ac638026c7f2572ddae34016c0bf0c",
+      "digest": "29a9c7a95946d5fbc16941f4ba2ae5108b9c371272797f35b3ed311992315c57",
+      "eligible": 744,
+      "sampled": 750,
+      "maxLines": 85715
+    },
+    "agegr/pi-web": {
+      "branch": "main",
+      "head": "5a4db4915f587ea4ef44096db04d315e17d58833",
+      "digest": "1e03afe26f553f49a1c08f3a6adbd9863fff499617919a95a1191121a17a4574",
+      "eligible": 549,
+      "sampled": 553,
+      "maxLines": 9411
+    },
+    "raphaelsalaja/pond": {
+      "branch": "main",
+      "head": "3926c189b7153ab1de18ba5fe8ef57dad19c4874",
+      "digest": "c42539eca59ede823ac593236d8b42810ecb4647de7ca2980d176330c914102d",
+      "eligible": 317,
+      "sampled": 331,
+      "maxLines": 21680
+    },
+    "framerslab/agentos": {
+      "branch": "master",
+      "head": "1fb6fd771b26070ab09b70d1b8b773809c720565",
+      "digest": "b553702cef4ee6cbf488f17c5609a36cbdedd73bb152e0fc4b2a05c31a8560d1",
+      "eligible": 624,
+      "sampled": 625,
+      "maxLines": 39100
+    },
+    "elmohq/elmo": {
+      "branch": "main",
+      "head": "25a93274e35cb220a4d8355a5cfa832ee7ca3a27",
+      "digest": "a221e44f5dbc2f9a4f49de0ffc07e7f3cacb9b9db73f41de69242b677d98e7d4",
+      "eligible": 717,
+      "sampled": 731,
+      "maxLines": 54862
+    },
+    "vercel/chat": {
+      "branch": "main",
+      "head": "5ce44669edda8815c7321db55fd3b854478fb83e",
+      "digest": "1f21b2c26d08ef8fd16679eafb142cc5a434d4f6a7d82a3bcdb5633eca5be4ef",
+      "eligible": 702,
+      "sampled": 720,
+      "maxLines": 13268
+    },
+    "chaitin/PandaWiki": {
+      "branch": "main",
+      "head": "051e27b2a7817ab056fc2b0966bf9a5cd5187ea6",
+      "digest": "4a776befcc2fc8fd08fb4675f1312aea9d85e7cc4d5fd926d74d7214cd1fd3e1",
+      "eligible": 705,
+      "sampled": 850,
+      "maxLines": 62179
+    },
+    "openworkflowdev/openworkflow": {
+      "branch": "main",
+      "head": "9c7617c4afbc396c4317aed080cd13a6b53b1aaf",
+      "digest": "359086b6328466411e3a0e4488ee89163fae5c5535e9df571acc4a8a1c3f77d1",
+      "eligible": 751,
+      "sampled": 753,
+      "maxLines": 3389
+    },
+    "mlightcad/mlightcad": {
+      "branch": "main",
+      "head": "ebf52f6a786c90232023b32dd8fe989026b6e8e9",
+      "digest": "fe6dae7640ade53ed6ab81dccd326bd282e74256e9c25c90ea516984ec467a80",
+      "eligible": 674,
+      "sampled": 677,
+      "maxLines": 728463
+    },
+    "modem-dev/hunk": {
+      "branch": "main",
+      "head": "5547a0cf1f58da1cd053e2f8b461287ae07229a9",
+      "digest": "10e91cce07d9e44acc4fbc5314c89b10053b851ca3042c68e4ec5d14115e61b8",
+      "eligible": 758,
+      "sampled": 792,
+      "maxLines": 24302
+    },
+    "zereight/gitlab-mcp": {
+      "branch": "main",
+      "head": "a24874babf51a98a736eed32f3dec1ca86ac33f8",
+      "digest": "ff57892f96ae3ccebbba8d0af3fdff0526180a40e9f8c79cc1e125c53dba0848",
+      "eligible": 647,
+      "sampled": 671,
+      "maxLines": 11384
+    },
+    "dmno-dev/varlock": {
+      "branch": "main",
+      "head": "590cf73e60ae90bd994ce2fe83907847a9d07da9",
+      "digest": "803f2b2c9a6417c05904c0ad092cb419c710e9b23a3956007f4cce5c15c4d57f",
+      "eligible": 776,
+      "sampled": 801,
+      "maxLines": 29125
+    },
+    "agentforce314/clawcodex": {
+      "branch": "main",
+      "head": "a64e464e5ee3934e50fd01229d7ac187e5e2e421",
+      "digest": "91bb63bdc5c8e04686ac7476a95e17c315059ec3eb42566c043bcdcd8d9eeecc",
+      "eligible": 193,
+      "sampled": 198,
+      "maxLines": 24437
+    },
+    "tractorjuice/arc-kit": {
+      "branch": "main",
+      "head": "f8b61a5f6246f4a89178b983eb67164ebe528dda",
+      "digest": "68692bdc3f274959326fdb52129eea195340da77373fbe3db321ad476eb60699",
+      "eligible": 622,
+      "sampled": 684,
+      "maxLines": 711244
+    },
+    "truffle-ai/dexto": {
+      "branch": "main",
+      "head": "cac83e0f1d606857a80eaadd8ad255d4272fd74e",
+      "digest": "279e2e7add604b216ffcb1eda59b6b4e1c2d9767de812ce19d70443f9197b27c",
+      "eligible": 713,
+      "sampled": 741,
+      "maxLines": 59501
+    },
+    "adminsyspro/proxcenter-ui": {
+      "branch": "main",
+      "head": "176fec26dc1010f2b8c2333d16b4dcf119443105",
+      "digest": "56a6cec4d9464fad460be25eae725c58ee80a197f9c53cb77441f93a4c5c30e2",
+      "eligible": 619,
+      "sampled": 627,
+      "maxLines": 66622
+    },
+    "dietrichmax/colota": {
+      "branch": "main",
+      "head": "939a15590e3aaaa41fc766d570819bc35c1da3e5",
+      "digest": "49b09408ed0d2c1d1be604f120ad91cbd9acfc4ae39332d17c866d226c293f4f",
+      "eligible": 471,
+      "sampled": 489,
+      "maxLines": 37811
+    },
+    "Intrect-io/OpenSwarm": {
+      "branch": "main",
+      "head": "94a844c75532cc7ebb4cbb5b4a442539889b7685",
+      "digest": "bbeb61e8dc5723da33747d20a560df24f3b174dc0c4fed06a1113d462ad2d7f9",
+      "eligible": 729,
+      "sampled": 736,
+      "maxLines": 17440
+    },
+    "conventional-changelog/commitlint": {
+      "branch": "master",
+      "head": "bc516a168a1408506ed7873479fc7428ffdcd6ed",
+      "digest": "72154144efa0231651450359a4bb64905ad32f12e0360b94bb116f5502559012",
+      "eligible": 756,
+      "sampled": 762,
+      "maxLines": 17487
+    },
+    "dockview/dockview": {
+      "branch": "master",
+      "head": "d9e3c5de13aa9604212705a71c1ee2cdb4640afd",
+      "digest": "d0f97859de522651871fab0b24cf31611edcfc23ee6e975715c3536941b56a19",
+      "eligible": 398,
+      "sampled": 409,
+      "maxLines": 30159
+    },
+    "AmanVarshney01/create-better-t-stack": {
+      "branch": "main",
+      "head": "cb30121f9a11639ca773f48a241f4a35974788de",
+      "digest": "7485ec8169ea233072b4316540762ba460dae24c20a415ab6ad21cfcd4a93502",
+      "eligible": 755,
+      "sampled": 760,
+      "maxLines": 140521
+    },
+    "open-wa/wa-automate-nodejs": {
+      "branch": "master",
+      "head": "84dd468150ed24a76637b0ddbcbbf4a668683e8b",
+      "digest": "0cf84729e40b7a4f7541f9e148ffb49a95a6f12d53e51f0d3746f0ad81e01b9b",
+      "eligible": 29,
+      "sampled": 34,
+      "maxLines": 74625
+    },
+    "puckeditor/puck": {
+      "branch": "main",
+      "head": "ad52042cb8ee9986a3d4cc89ac6d91deb1a43e34",
+      "digest": "329d030ba285f67c7704915a2eb294c35cace09a217291c51c2fd74654cf35b4",
+      "eligible": 438,
+      "sampled": 441,
+      "maxLines": 34639
+    },
+    "NASA-AMMOS/3DTilesRendererJS": {
+      "branch": "master",
+      "head": "11d084ce0038a0a79fc86db747dd36e4086ed5ae",
+      "digest": "c6ae074a06bd179f18f87d649103482b4daaf2d66487ffbe7fdb53db5120d455",
+      "eligible": 383,
+      "sampled": 383,
+      "maxLines": 52088
+    },
+    "karakeep-app/karakeep": {
+      "branch": "main",
+      "head": "9283ea4dcb0b6907bd65cecd7048a0495ed10138",
+      "digest": "19b180a2d4f495fded292157a3b76f509aea64d495cb6635f81ec14352f5cf8a",
+      "eligible": 569,
+      "sampled": 577,
+      "maxLines": 20224
+    },
+    "l5yth/potato-mesh": {
+      "branch": "main",
+      "head": "99511b9864e4cb4a8b56a54c1f1995588734c088",
+      "digest": "2ce780d8443d9e7f2576634606db94714ac719689a0dd290e49655a386ff5afe",
+      "eligible": 733,
+      "sampled": 749,
+      "maxLines": 86824
+    },
+    "kando-menu/kando": {
+      "branch": "main",
+      "head": "cb6171b86cf2c73bd5e0d677604f0cd10ab67ae2",
+      "digest": "97695e297d7c75218f862e161e21a2cc94259afb814c7eb518d9861afa99c3ac",
+      "eligible": 367,
+      "sampled": 373,
+      "maxLines": 23313
+    },
+    "videojs/video.js": {
+      "branch": "main",
+      "head": "5dda4237694d5c9c9205aadff75f1065b77d3cb9",
+      "digest": "0b40a11fe41c3f18cae3f7828987c409f44ed57c205a209c7020dfc46c897676",
+      "eligible": 147,
+      "sampled": 156,
+      "maxLines": 9827
+    },
+    "chrisbenincasa/tunarr": {
+      "branch": "main",
+      "head": "b4ce7bc95fb2c089ec9b1be083396c62571f1acb",
+      "digest": "27ffa1e6afe14453996cee8db575cbb069e37fbed7bbb4b0e250ed62cd4f635a",
+      "eligible": 356,
+      "sampled": 360,
+      "maxLines": 32220
+    },
+    "scratchfoundation/scratch-blocks": {
+      "branch": "develop",
+      "head": "5ff2d41ebd2a80d59d73517924ca1918a28de1bd",
+      "digest": "04597bd41e5e203eaf1fd4c6df22108100dcd6b9c59f43b67d34b1485e0b0bab",
+      "eligible": 270,
+      "sampled": 270,
+      "maxLines": 88874
+    },
+    "streetsidesoftware/vscode-spell-checker": {
+      "branch": "main",
+      "head": "1e6392d2549356e733368a6d58f7aa0be53ed971",
+      "digest": "d56a0b1bec6549456aa6034e015102cc31632947974541a5f9d52861493e3fdb",
+      "eligible": 712,
+      "sampled": 742,
+      "maxLines": 12167
+    },
+    "samchon/nestia": {
+      "branch": "master",
+      "head": "fa44d417aa2fd723e01c09c4eb40f451f6606dd8",
+      "digest": "6df43a9d35671368b92e6a7c7840a39d8b4666bd418cf72c5c7abde1dfc5b39b",
+      "eligible": 40,
+      "sampled": 40,
+      "maxLines": 67072
+    },
+    "tagspaces/tagspaces": {
+      "branch": "develop",
+      "head": "c82f0d5e99aa73ebaa6ae25145ac12e2166a0c98",
+      "digest": "cf00ba49174d1d0749bca86c6b7c3aa7d37579f19a489f93333ba9ff7e472689",
+      "eligible": 112,
+      "sampled": 112,
+      "maxLines": 44222
+    },
+    "fastapi/full-stack-fastapi-template": {
+      "branch": "master",
+      "head": "19245037d83a87900fa78a23940a315cc98c8cc4",
+      "digest": "f43fbb9ead45514282b51ff2d5835afd54e51d9fc089fae94ed1f27c7d03b596",
+      "eligible": 396,
+      "sampled": 399,
+      "maxLines": 17154
+    },
+    "kubernetes-client/javascript": {
+      "branch": "main",
+      "head": "aa1499dc87f2329494a58239f495bd2c83369cf9",
+      "digest": "ee47885cc7f592038d7bebc6e6f934bab665d52b5edc757545b9fe8615443ae0",
+      "eligible": 702,
+      "sampled": 704,
+      "maxLines": 298737
+    },
+    "Jellify-Music/App": {
+      "branch": "main",
+      "head": "acda37af07d336a6be1e03717374b095686c8646",
+      "digest": "bd33c12a21ea9cbee1f6ad103b4cd5db4b0be186cb3a297c05213d2166fedf0a",
+      "eligible": 623,
+      "sampled": 649,
+      "maxLines": 16850
+    },
+    "statelyai/xstate": {
+      "branch": "next",
+      "head": "6894e5cb18dff260306016c9569330688439471c",
+      "digest": "adcb280d4084523c852d212f2b680811aaeb11ac4077e04f47ff5f7b52a0d19d",
+      "eligible": 231,
+      "sampled": 232,
+      "maxLines": 113899
+    },
+    "timqian/chinese-independent-blogs": {
+      "branch": "master",
+      "head": "1c4ae4f6abcaa286584336fdfb9ac1544af6d46e",
+      "digest": "810701bedae332c9d389c9844a76fdecc6df5ed6d716a51bd66ca57da137fb0f",
+      "eligible": 311,
+      "sampled": 314,
+      "maxLines": 38434
+    },
+    "FailproofAI/failproofai": {
+      "branch": "main",
+      "head": "9cb48d0bab741f693eb8875ebd01946ef099a730",
+      "digest": "f09f3b5de24eba98b14ef95675140e03f88d24905261e0e2f234cf3d23ef8d9c",
+      "eligible": 631,
+      "sampled": 649,
+      "maxLines": 85239
+    },
+    "leancoderkavy/premiere-pro-mcp": {
+      "branch": "main",
+      "head": "7ebfd7f8e2b934d08ee34597ac662c6eea2f3a34",
+      "digest": "c783f5b2ee6c57e5467e38314ddf69b5f6d0aa80bd2d0f58a3faa7d35e76acf0",
+      "eligible": 553,
+      "sampled": 568,
+      "maxLines": 25635
+    },
+    "redwoodjs/sdk": {
+      "branch": "main",
+      "head": "2a874c827f7bbb916458504b3f4d3fc484447f2d",
+      "digest": "bf477add25392467e827b25736284f0f9415de21c349284aebf58535b0b3807b",
+      "eligible": 680,
+      "sampled": 710,
+      "maxLines": 46279
+    },
+    "tinymce/tinymce": {
+      "branch": "main",
+      "head": "02e8c367c61c0aa1ae706be611d072b28d9af47a",
+      "digest": "0687e5129f952e49f4ef64ac9463ba326d1a7017563ddca24167c727d2a92237",
+      "eligible": 567,
+      "sampled": 571,
+      "maxLines": 20584
+    },
+    "FreezingMoon/AncientBeast": {
+      "branch": "master",
+      "head": "12946c2446ac680112aaadcaf67907e7c5bef349",
+      "digest": "3f242e03f1649a1ed706a8801815683fa2220765bdc2b7fa3aabda4f8daa5386",
+      "eligible": 98,
+      "sampled": 101,
+      "maxLines": 13368
+    },
+    "bulwarkmail/webmail": {
+      "branch": "main",
+      "head": "2d13e5889b1e2cc58c73f3805eaf6fd8388d3d37",
+      "digest": "698b2d5488430f5737d6e9c0ae0a21b5db24cf41c871f1c510ec477c69d9615a",
+      "eligible": 184,
+      "sampled": 185,
+      "maxLines": 4588
+    },
+    "team-mirai/marumie": {
+      "branch": "main",
+      "head": "86b87fa755c6cbc2b5f9d7726842413d243a77aa",
+      "digest": "c72f39cafb6e8746573a5d728c95afa92c09f479bfb6b32d3c2f9b13eb17013a",
+      "eligible": 542,
+      "sampled": 570,
+      "maxLines": 22835
+    },
+    "evroon/bracket": {
+      "branch": "master",
+      "head": "d353b48bdb1173de8f6b670004de0aefd4195497",
+      "digest": "7e51e5a7d3465bc06db8d03e7e8ff05bd15d4421b1cde956239b58cea48ac82f",
+      "eligible": 748,
+      "sampled": 751,
+      "maxLines": 16062
+    },
+    "skeletonlabs/skeleton": {
+      "branch": "main",
+      "head": "74aa89538258dfaa5285826695a1eb98e78e43ff",
+      "digest": "3f9691754282ea894cda3c02d0a3b3e9c8240c8abcad6d6b87cc377601afdc92",
+      "eligible": 718,
+      "sampled": 740,
+      "maxLines": 31585
+    },
+    "bendlang/bend": {
+      "branch": "main",
+      "head": "6dda2093ab084e21529e1906b3d0e55b8b5ebe50",
+      "digest": "bfb51f128e49254840d731e1bda6748e681e9d9c94fd2db3b4685a9c73904dd6",
+      "eligible": 445,
+      "sampled": 454,
+      "maxLines": 5657
+    },
+    "getmaxun/maxun": {
+      "branch": "develop",
+      "head": "ccadb6f243bd315cceb5d527ff2cc1ecb2b8e0c3",
+      "digest": "6f537a7ac429717795e97c9c027b87093871c31c4a805816ad3fae39476fd0cc",
+      "eligible": 580,
+      "sampled": 589,
+      "maxLines": 18771
+    },
+    "docmost/docmost": {
+      "branch": "main",
+      "head": "b0185ffecb9af59892fe617c32def3530f1a9d8b",
+      "digest": "75805d6364bd05a99219debc60ebed1cd235b18790b4d5792514b53019e9804c",
+      "eligible": 396,
+      "sampled": 506,
+      "maxLines": 5669
+    },
+    "TiddlyWiki/TiddlyWiki5": {
+      "branch": "master",
+      "head": "a7a18d434351bc8ab6dce6996b5e926299c46047",
+      "digest": "03183f12860ef668f63de5a478c09cb18ad486c1c6038c2d34a471f09642070e",
+      "eligible": 342,
+      "sampled": 346,
+      "maxLines": 9393
+    },
+    "pwa-builder/PWABuilder": {
+      "branch": "main",
+      "head": "9897a31a5f5f71e3741fadd8558fb59f09c6534f",
+      "digest": "504f211e9b2efda4db25db127625573c2962e7823fd50ed2d3472d5eaf6168c7",
+      "eligible": 308,
+      "sampled": 323,
+      "maxLines": 27954
+    },
+    "tridactyl/tridactyl": {
+      "branch": "master",
+      "head": "8e184038938b549ae7716ad0319eacc4101141cf",
+      "digest": "899406817df68b627f1cf06a2adddea3aa1c270ef2d6316c515d723e0a67c2ea",
+      "eligible": 106,
+      "sampled": 106,
+      "maxLines": 7456
+    },
+    "Portkey-AI/gateway": {
+      "branch": "main",
+      "head": "669825cbe89ee51569918b8f78a9db486fd69dd4",
+      "digest": "6e66a19f6543cde668bbe43f62e20e86dae6bc5ec3db27427fd0370b5c1bcf50",
+      "eligible": 366,
+      "sampled": 367,
+      "maxLines": 6661
+    },
+    "adobe/skills": {
+      "branch": "main",
+      "head": "ea723eb193b6cf7c50853852c05c064d69d5bfbe",
+      "digest": "261155b141e4cc2b1cc0aa4d50c8d0f1615ba6817751b430201cf3e25f3b0c2f",
+      "eligible": 439,
+      "sampled": 446,
+      "maxLines": 59921
+    },
+    "pierrecomputer/pierre": {
+      "branch": "main",
+      "head": "7451d26e6909d79d6a4611165d6694d11f9e9d2e",
+      "digest": "e209d510d7be63a2d6c848ab7d2b08b439b18ae55210e9386bbc8cf2d5abaca6",
+      "eligible": 622,
+      "sampled": 647,
+      "maxLines": 968601
+    },
+    "openseadragon/openseadragon": {
+      "branch": "master",
+      "head": "07f5034a6d6846bf6d1847e9850c9410aafee98d",
+      "digest": "c2ad6f20d9d059d63798fb51b695b2fe09208263c4dc142bc4e7f4d8f446e21a",
+      "eligible": 122,
+      "sampled": 126,
+      "maxLines": 5615
+    },
+    "ix-infrastructure/Ix": {
+      "branch": "main",
+      "head": "1d13724e528f2b3ce2ac38d0cce26c6ee3d64c01",
+      "digest": "f85c76f73c71e81853d20704cd5b6a08b0430f68e5d65fa10421ab93b5520bbf",
+      "eligible": 640,
+      "sampled": 675,
+      "maxLines": 30996
+    },
+    "emberjs/ember.js": {
+      "branch": "main",
+      "head": "6ec37f8e57ab969c18ff948ab02925cc6f12888e",
+      "digest": "bb2432a533fed3d77aa612b1fde6c772ceae9696d6bbcf4de082b987f0f237e8",
+      "eligible": 453,
+      "sampled": 454,
+      "maxLines": 125369
+    },
+    "openclaw/acpx": {
+      "branch": "main",
+      "head": "489a204f60bfb509df12079ab951cb141cca84a9",
+      "digest": "724dae3971d1f08415dc06a13800a9d521c47f63a2f431f5c3400321104cd060",
+      "eligible": 646,
+      "sampled": 648,
+      "maxLines": 32142
+    },
+    "NuvioMedia/NuvioTVSmart": {
+      "branch": "main",
+      "head": "71ec177e1e6e9630f62b8c811ee06d70d4505867",
+      "digest": "b61f833cf7fe021278e344aea5e8613d50303888df4d7f019be8f7c8e8255526",
+      "eligible": 232,
+      "sampled": 237,
+      "maxLines": 61297
+    },
+    "urzeye/ophel": {
+      "branch": "main",
+      "head": "e72f043752a80bcbac148fe4a3b06a68b7f017da",
+      "digest": "a848d092f8cf8ea57a871c3c3ca9e8182782ae82327ced1d778c75025b10e078",
+      "eligible": 640,
+      "sampled": 655,
+      "maxLines": 52300
+    },
+    "DeadWaveWave/opencove": {
+      "branch": "main",
+      "head": "9caae8bd088fc264bac9f49dfc65edb32047030d",
+      "digest": "3d0245119beb5287d8a275b058270b52f872c18486616c49fccb2b0d9f83d9b5",
+      "eligible": 559,
+      "sampled": 565,
+      "maxLines": 20327
+    },
+    "NginxProxyManager/nginx-proxy-manager": {
+      "branch": "develop",
+      "head": "04832b3f30fecdcf1d866deab894a8c0936831b7",
+      "digest": "0bcb7e53d01da62b0e40df9f805c051be75104eb0d2dce377c772103216da58e",
+      "eligible": 330,
+      "sampled": 332,
+      "maxLines": 2721
+    },
+    "nteract/semiotic": {
+      "branch": "main",
+      "head": "f2f969ccf038fa862e3e82bd47cb1a14f1b9dd85",
+      "digest": "ba296a22742f990816f14804e01b37208c92a1bb9893cefbe5ff46ce1c0eddb7",
+      "eligible": 442,
+      "sampled": 592,
+      "maxLines": 62165
+    },
+    "alpic-ai/skybridge": {
+      "branch": "main",
+      "head": "826ab29bff44b35920d862c595d3f6e24a02a70c",
+      "digest": "c7d7f2f75924d94350f566a70431c5c734d7f3b6e53dfd3c05030c15f3f47994",
+      "eligible": 659,
+      "sampled": 723,
+      "maxLines": 28007
+    },
+    "Piebald-AI/tweakcc": {
+      "branch": "main",
+      "head": "bfb37d913fd0568d2d7073f7cc452c83a92691d6",
+      "digest": "cd5f7552b96a01177aff50e1335359474e2d2d0fe723b00c8c3343010a9b60f9",
+      "eligible": 703,
+      "sampled": 715,
+      "maxLines": 142868
+    },
+    "ValueCell-ai/ClawX": {
+      "branch": "main",
+      "head": "14e6c6d0d659cfd58b272db2d65387d450e1662a",
+      "digest": "8ef5bf0afa60c65b04da8ee5a39a43592f4b12ea67ca9cd0a61850ff3bae1dea",
+      "eligible": 684,
+      "sampled": 705,
+      "maxLines": 41808
+    },
+    "simple-icons/simple-icons": {
+      "branch": "develop",
+      "head": "781ea2f03e98ed37c848e83d76b443eaa0165213",
+      "digest": "b33acfd7f470dd2f41a2266269d9b9e749cc70ef0bed1755d170642dbb310054",
+      "eligible": 633,
+      "sampled": 634,
+      "maxLines": 37282
+    },
+    "useLexora/Lexora": {
+      "branch": "master",
+      "head": "8d051f1e7f19cf55fda72614dc93ec86cea7a747",
+      "digest": "83a23aacd063d8e9c0753e77b8a1a1b0d76f1b84ab2d771fdbf62c82a255f323",
+      "eligible": 497,
+      "sampled": 520,
+      "maxLines": 66125
+    },
+    "beefproject/beef": {
+      "branch": "master",
+      "head": "3edbaec9f14e3a951cf7ca971292e494fa6d9991",
+      "digest": "94904320a587a931720571dc239843d1ce390a0221f274e6fb1b0c3e47fd39be",
+      "eligible": 286,
+      "sampled": 286,
+      "maxLines": 38451
+    },
+    "OWASP/threat-dragon": {
+      "branch": "main",
+      "head": "8368466f62fa8d02964729669a11aedb8d76e735",
+      "digest": "9154f26c60d870ac39a68a7aed4d03105c5e97574f728a84c6d2a8e7caa757ab",
+      "eligible": 330,
+      "sampled": 346,
+      "maxLines": 26512
+    },
+    "Viren070/AIOStreams": {
+      "branch": "main",
+      "head": "00440a175d36777643ebf285ea077be2a5a36b15",
+      "digest": "1e62178a44dc3ea629344d5a91001b30276a22832c6a55806c96640ad5c2a62f",
+      "eligible": 582,
+      "sampled": 587,
+      "maxLines": 59157
+    },
+    "melonjs/melonJS": {
+      "branch": "master",
+      "head": "b723f0991a3ba2c2cf415296ce57a23733532ccc",
+      "digest": "b4d6eeb80e192d1edadff4be51a52dbffc10bd633c8711b90f070611460fb53a",
+      "eligible": 418,
+      "sampled": 457,
+      "maxLines": 13151
+    },
+    "gridstack/gridstack.js": {
+      "branch": "master",
+      "head": "52aab1a07963bc25aefa571c8f1b03f9f0d9cecd",
+      "digest": "99cded81fb1e4db303be269da35322410ea9bef8ac0f4335f62abeb9d0413242",
+      "eligible": 351,
+      "sampled": 351,
+      "maxLines": 26721
+    },
+    "mattpocock/sandcastle": {
+      "branch": "main",
+      "head": "e9efea51fda10725ddf9eea7342bccdda7e58328",
+      "digest": "9f8129dd997be307007d85d6174b8ca9ec57be2235c15b6147ad94c9910f9399",
+      "eligible": 442,
+      "sampled": 443,
+      "maxLines": 6579
+    },
+    "gitranks/gitranks-ui": {
+      "branch": "main",
+      "head": "a81936dec68bcef4b4f750ca66008219bce4f620",
+      "digest": "5ea90b4b6351b8b6fae16b7b41415b0eb2b200d89eed6837219412aad9fe92ff",
+      "eligible": 261,
+      "sampled": 269,
+      "maxLines": 18382
+    },
+    "vercel-labs/open-agents": {
+      "branch": "main",
+      "head": "71cac9f3874b3fcd0082a3f3db7ce63db87feafd",
+      "digest": "a551a9ce6b4a7f9457dff99ab71fe2f2bc64705f220137dbc7ddc5131dacdde1",
+      "eligible": 700,
+      "sampled": 707,
+      "maxLines": 19893
+    },
+    "meta/stylex": {
+      "branch": "main",
+      "head": "8aad6b615170471684021562e3898a2e0df594c9",
+      "digest": "77f0d25fd8d1f9e723910604b43b5ebd98ebb225f94e88638d4014c8f2fc47a5",
+      "eligible": 602,
+      "sampled": 614,
+      "maxLines": 742833
+    },
+    "0-AI-UG/cate": {
+      "branch": "main",
+      "head": "c143198bf9aad27c7601acd91bf394477d4685a9",
+      "digest": "e7bb6e86032212dc551b529a5715bbb8e2854daa7b7fd5e82152092e42b4a473",
+      "eligible": 616,
+      "sampled": 639,
+      "maxLines": 35957
+    },
+    "rohitg00/awesome-claude-code-toolkit": {
+      "branch": "main",
+      "head": "973bc97dd71d12612e223c73e8976c72261dfcfb",
+      "digest": "346dedb229feb8e97cea4f101690202409de1d2642ab637cb23be6aa5e0c5e44",
+      "eligible": 180,
+      "sampled": 180,
+      "maxLines": 1480
+    },
+    "xiaolai/vmark": {
+      "branch": "main",
+      "head": "f63242536496536be7e33a29172f5d2f367a932d",
+      "digest": "107bd4e155ead6015265064e75415faeaf15c0957ae509c8c7379c9ef703ba76",
+      "eligible": 245,
+      "sampled": 254,
+      "maxLines": 505198
+    },
+    "mcp-use/mcp-use": {
+      "branch": "main",
+      "head": "d514bd712f78d0d6d06e433943a708991141a1ce",
+      "digest": "5c1934f182b87de0146402c3983f2a91389c77c179cfb2fa1953120621dfc4d1",
+      "eligible": 544,
+      "sampled": 571,
+      "maxLines": 36701
+    },
+    "maptiler/tileserver-gl": {
+      "branch": "master",
+      "head": "77026a52de7fed532b9af4a11d33f8e720dc5f9d",
+      "digest": "622ad27219de7c7eaffba0feac7aaad39fa2188c0e68debd37fbf9ae0a01633c",
+      "eligible": 688,
+      "sampled": 693,
+      "maxLines": 9068
+    },
+    "walinejs/waline": {
+      "branch": "main",
+      "head": "6b27e45af9cf1cf05aaddc78f850067fe0398d6e",
+      "digest": "4977ad6bb6604fc3139ef4afe5a1f0a2c73a2302f1026fb49b1ad2a8b1dd839f",
+      "eligible": 141,
+      "sampled": 143,
+      "maxLines": 12315
+    },
+    "Snailclimb/JavaGuide": {
+      "branch": "main",
+      "head": "6e958c53bcfbc4cda42a93ae1b6a73aa70456d4e",
+      "digest": "498965b530ed5e304f08e3d1f665b212b5247640c000743a7a6d2784dbc656b9",
+      "eligible": 167,
+      "sampled": 167,
+      "maxLines": 7664
+    },
+    "mermaid-js/mermaid-live-editor": {
+      "branch": "develop",
+      "head": "2353aa0322e1ad236aa287ac78e38d0f3c2b770d",
+      "digest": "5e4172117f684151262364eb570234965a07fbedfb236ce64fb1728684d9bf51",
+      "eligible": 117,
+      "sampled": 117,
+      "maxLines": 15680
+    },
+    "palantir/blueprint": {
+      "branch": "develop",
+      "head": "73bd6c6bebb16c30bb473f03d430f39cc68dead7",
+      "digest": "7b328dc8294467a9a427c17f674365a6284575d6ed8fb1a1acee7b00b19d0c3f",
+      "eligible": 544,
+      "sampled": 545,
+      "maxLines": 34996
+    },
+    "OI-wiki/OI-wiki": {
+      "branch": "master",
+      "head": "baa9908b188de0020c7ce2a9e37b1e5b24b18f8f",
+      "digest": "3aa777824c1f160577291f640a1da3efec1828d31820a7b259188e47e004486a",
+      "eligible": 658,
+      "sampled": 690,
+      "maxLines": 36140
+    },
+    "felixmosh/bull-board": {
+      "branch": "master",
+      "head": "f032a51f27ca3f217f2fb749505a5fa4a6c48f4f",
+      "digest": "27e25fd5c44ad5b7bc29f684c8f7aa4d788b83b88367d5942b3fbe8e9dec62c3",
+      "eligible": 275,
+      "sampled": 376,
+      "maxLines": 8390
+    },
+    "Azure/AKS": {
+      "branch": "master",
+      "head": "3cc2f527711fc62669d75c8a82a264e1c5462286",
+      "digest": "b770e788b8b58dde34bc99996160ba86fbae2188a36863267a51d5ec6f582e2e",
+      "eligible": 241,
+      "sampled": 307,
+      "maxLines": 29806
+    },
+    "MrLesk/Backlog.md": {
+      "branch": "main",
+      "head": "6225062e62bcf103819bba858c7f67daead99ac7",
+      "digest": "012fc18641dd4dc045016c7712b179ff8d110437099c688d651f60cc16c88093",
+      "eligible": 563,
+      "sampled": 576,
+      "maxLines": 40287
+    },
+    "faker-js/faker": {
+      "branch": "next",
+      "head": "bd90f14c1a716d19de80b05aa70b02e50d36cc48",
+      "digest": "c995c3a682ec25e0b9333d1f4310575710d4449215e06b8ba55f2bb3f697108d",
+      "eligible": 651,
+      "sampled": 651,
+      "maxLines": 36897
+    },
+    "fosrl/pangolin": {
+      "branch": "main",
+      "head": "54a1d493c852d355ebbe4260e314d14e0407a281",
+      "digest": "037dedac5057d80a943b962c59833c2b8acd8747cea1a23c91c36f53f95f2de6",
+      "eligible": 466,
+      "sampled": 490,
+      "maxLines": 64319
+    },
+    "mercurjs/mercur": {
+      "branch": "main",
+      "head": "ca7b9977ee8bf401898c2f54b6850ff298554a07",
+      "digest": "9235f53de75d2def8b61d69ea053c8fce6833679a3e013b78b0e0bdcb2c30470",
+      "eligible": 425,
+      "sampled": 436,
+      "maxLines": 421095
+    },
+    "cloudflare/cloudflare-os": {
+      "branch": "main",
+      "head": "d66b51e94d156ef4bbf97de4027060563e2c2e8e",
+      "digest": "19753fba55f1b642e6d21f81ed2540454bd95aff6708ea206632deee5409d097",
+      "eligible": 486,
+      "sampled": 503,
+      "maxLines": 34514
+    },
+    "lfnovo/open-notebook": {
+      "branch": "main",
+      "head": "cc6f340a9e66bfba20d9481b82730351afb254dd",
+      "digest": "ad78c54153f4f31c8c667cd8197ad3bbc8361832a75860ff824d0396f9f83c7d",
+      "eligible": 573,
+      "sampled": 580,
+      "maxLines": 19511
+    },
+    "NativeScript/NativeScript": {
+      "branch": "main",
+      "head": "3525b342e0e5eb0306feef8549ccc2fd42c5bddb",
+      "digest": "470b7d20d0850c9ac0fdfebcd7e3adea1c1df37be01bd676edd6093ea4dcd974",
+      "eligible": 379,
+      "sampled": 402,
+      "maxLines": 163799
+    },
+    "GD4AI/obsidian-llm-wiki": {
+      "branch": "main",
+      "head": "5ed449b58d5bb7dd9cff4696b23ea99a5a679792",
+      "digest": "4de7eb555570a46700c7de4fd22c27bdd4468a660f051831337d8f4c555ceafa",
+      "eligible": 578,
+      "sampled": 584,
+      "maxLines": 10499
+    },
+    "mozilla/rhino": {
+      "branch": "master",
+      "head": "cd01c2cb6b46523e88c03c4f7cb6ae1b3ba348db",
+      "digest": "25c720d0169a3ce4c0e5ee633046becc8dab84af1a0ee55543c59fad887adc3f",
+      "eligible": 504,
+      "sampled": 513,
+      "maxLines": 201395
+    },
+    "zylos-ai/zylos-core": {
+      "branch": "main",
+      "head": "019cd6683e94fc8a647e2020b965df453ad51948",
+      "digest": "a24df36c6432649081d838b64f3ff4150975b80f97611ea11227fe8e748b54e4",
+      "eligible": 427,
+      "sampled": 433,
+      "maxLines": 17333
+    },
+    "James-Yu/LaTeX-Workshop": {
+      "branch": "master",
+      "head": "f4a161f03785ac0bbc048ad4b6acce7f58ff8e1b",
+      "digest": "46091b1ae148e13385bd259b899d9ac1852c9131d9f90d9eac20e121a7fa31a5",
+      "eligible": 130,
+      "sampled": 132,
+      "maxLines": 7689
+    },
+    "samchon/typia": {
+      "branch": "master",
+      "head": "021b8a7e3a171581921f84b6a8b5185b31c913da",
+      "digest": "17b5424fe9262e5c32ad8976f1617f6b6852b348da281b077a0afc6fa723c76b",
+      "eligible": 33,
+      "sampled": 34,
+      "maxLines": 163637
+    },
+    "cyrusagents/cyrus": {
+      "branch": "main",
+      "head": "3ad60819fd3764801cbc5dacea2c9a0bea9a5855",
+      "digest": "114205874c76bcf63a1ea8bdbb0e13789175af82928a6e069e1c1e6ceeedcf38",
+      "eligible": 628,
+      "sampled": 637,
+      "maxLines": 33483
+    },
+    "cloudflare/kumo": {
+      "branch": "main",
+      "head": "582d2df7f12200fd9fce5e52ae51c668c5d0eef1",
+      "digest": "f8b82e90a7a6b9c77dcfec51281dc2b6eee27063389d45c6b11ce58f35b88eb9",
+      "eligible": 653,
+      "sampled": 654,
+      "maxLines": 26895
+    },
+    "rohitg00/agentmemory": {
+      "branch": "main",
+      "head": "e70910adbd24a89224a608656c26039522fcadb1",
+      "digest": "c881b19df1f7b5bfb45a06b607cabb70ffb6e06cf15b1a4ec4b3605bd4eeae1c",
+      "eligible": 476,
+      "sampled": 502,
+      "maxLines": 51057
+    },
+    "RocketChat/Rocket.Chat.ReactNative": {
+      "branch": "develop",
+      "head": "69a5449809c7211b8b4aca1c471413484a28454e",
+      "digest": "2623123b7909f0169cae8c0d95740457e9b4506319a80424da825ffae9e57824",
+      "eligible": 628,
+      "sampled": 645,
+      "maxLines": 383130
+    },
+    "xiufengsun/TokenTracker": {
+      "branch": "main",
+      "head": "96a2e532c9efd5cfbc687bb1dbaf7f1d32dfdde4",
+      "digest": "57d25a512c49f79f6662bf53a34e12403cf20bdce0af2f0f24ac5f69c96aa10b",
+      "eligible": 447,
+      "sampled": 489,
+      "maxLines": 37827
+    },
+    "Voxelum/x-minecraft-launcher": {
+      "branch": "master",
+      "head": "dfc739bacfe433f1416c12b03d1df31fe63be00d",
+      "digest": "bdd08cff88599764121028164b616d7047f1d64be0c42f7644871e326c5280e3",
+      "eligible": 190,
+      "sampled": 196,
+      "maxLines": 11133
+    },
+    "hedgedoc/hedgedoc": {
+      "branch": "develop",
+      "head": "7b938256239d3da4d26c54364c680c27ee85fe11",
+      "digest": "4ea400ff5df6bf055952f7c48b0dc01d39463c65cab2c52c3a75f733c31341cd",
+      "eligible": 427,
+      "sampled": 427,
+      "maxLines": 40972
+    },
+    "nestjs/typeorm": {
+      "branch": "master",
+      "head": "97241a93edf2f8bec45dbb786b8be122db936d3a",
+      "digest": "efaef21218d7c7c44bfb34e1e77518756f332407bf27dbb1c7cb40ecdf5a8c29",
+      "eligible": 517,
+      "sampled": 517,
+      "maxLines": 10040
+    },
+    "openlit/openlit": {
+      "branch": "main",
+      "head": "c5e46fec20e33741b143ff0399962fb752729bc2",
+      "digest": "662e86b094e80b8b7dce27bbb65c4e50ac36df1722b7cfb5246bab3056ae9cf8",
+      "eligible": 500,
+      "sampled": 529,
+      "maxLines": 48298
+    },
+    "Milkdown/milkdown": {
+      "branch": "main",
+      "head": "830ccff1f8a3104d0da75088338d24d6fb2efff0",
+      "digest": "ad5f446d09c27441ffc7a19f521b5d4bdc23d30abfcc6d2720cce5c45dfc7a89",
+      "eligible": 559,
+      "sampled": 560,
+      "maxLines": 4475
+    },
+    "textlint/textlint": {
+      "branch": "master",
+      "head": "8c0cfe572e40216344a4e5f3c13447500520f68c",
+      "digest": "fd9f84f1fadf65bb0b42d157e2fc6d7bc584bd9c5c3f8c66d2b0f27036fb0dcc",
+      "eligible": 645,
+      "sampled": 650,
+      "maxLines": 62132
+    },
+    "emqx/MQTTX": {
+      "branch": "main",
+      "head": "57d59c44f73db16da700b992e7dc58f079acabcf",
+      "digest": "85acf4399aae1e8f8022fd4f601aae8e1f54f9607ce5fb6ed8d68d6a4146dd00",
+      "eligible": 206,
+      "sampled": 208,
+      "maxLines": 2483
+    },
+    "warden-protocol/wardenprotocol": {
+      "branch": "main",
+      "head": "87de7ce612da2740f5d9a0ab2bec5ab3fff3bd10",
+      "digest": "ded769fe08fd930f4135163a4c94695c5c0c204331f641f12f767d7c1db5e546",
+      "eligible": 517,
+      "sampled": 559,
+      "maxLines": 17827
+    },
+    "getumbrel/umbrel": {
+      "branch": "master",
+      "head": "d6fc036223c499763b2e0b3963be49bedf3e7466",
+      "digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "eligible": 0,
+      "sampled": 0,
+      "maxLines": 0
+    },
+    "huntabyte/bits-ui": {
+      "branch": "main",
+      "head": "b742f2b843bbef6a1c5ce7200efbb85d7e0e363a",
+      "digest": "974911615726286a67b6551ed73492562b5d05c3dffb03c7a6fbb0e739601b9d",
+      "eligible": 577,
+      "sampled": 585,
+      "maxLines": 17474
+    },
+    "kentcdodds/kentcdodds.com": {
+      "branch": "main",
+      "head": "020194318a6096fd064dadb369232c3aeadecd77",
+      "digest": "aceb30f15ac12b64d54a42bc225b4f57275a18ede6c9958553239537bdff702d",
+      "eligible": 304,
+      "sampled": 311,
+      "maxLines": 45072
+    },
+    "ridafkih/keeper.sh": {
+      "branch": "main",
+      "head": "81a056c2d35b3fb073f213c9af0c982589eb7203",
+      "digest": "037e9adbfae95cfe68c0c549ea508b5232d532a06b67fd03d5e8928b58060cbc",
+      "eligible": 503,
+      "sampled": 564,
+      "maxLines": 35342
+    },
+    "nicotsx/zerobyte": {
+      "branch": "main",
+      "head": "bdc43a60c7d81b5d6b51e4f935a8ecdf3e3f71a8",
+      "digest": "721e8a5cf31043ccd44b3d575096053e3fddd0d38e1668eac09bdf5ce71dee2d",
+      "eligible": 532,
+      "sampled": 541,
+      "maxLines": 94596
+    },
+    "obsidianmd/obsidian-help": {
+      "branch": "master",
+      "head": "50c20c5bae8441eb229711dd85c52f9c15f4e4b1",
+      "digest": "8091cf0047793e357a735e8eed8c42180e89ebba3eea43d44be2e3d71cff78dd",
+      "eligible": 127,
+      "sampled": 154,
+      "maxLines": 756
+    },
+    "effector/effector": {
+      "branch": "master",
+      "head": "a886579005b8df2691297f41d7d0a84de42de839",
+      "digest": "5be5ee02f33b23e5ec97a4071234c8494e0dd9b007c1fb82bdbe2f693e929114",
+      "eligible": 94,
+      "sampled": 96,
+      "maxLines": 56862
+    },
+    "pact-foundation/pact-js": {
+      "branch": "master",
+      "head": "84fcb43719f6601e7cb4eae60ca251cf4c568e98",
+      "digest": "f6dc67c772d6d07db3cf63728fac244c16926760d63ee65f273f3e99f89f7c4d",
+      "eligible": 563,
+      "sampled": 566,
+      "maxLines": 63753
+    },
+    "embedpdf/embed-pdf-viewer": {
+      "branch": "main",
+      "head": "401af2f8dbf90b36b7b6dcad165cf80ff31fa791",
+      "digest": "2c70681070182a3a8cade04a4f857d22abef7be59c1769d724c949c0a20c6406",
+      "eligible": 411,
+      "sampled": 501,
+      "maxLines": 72270
+    },
+    "platers/obsidian-linter": {
+      "branch": "master",
+      "head": "a527e7f9a0d4ef5ac960237b0eccce4f001bf345",
+      "digest": "16ec763ca6b0a9f52688acf613c76d8d81e98e885cd2496409b5293e30ae2bb4",
+      "eligible": 132,
+      "sampled": 133,
+      "maxLines": 14717
+    },
+    "serverless/serverless": {
+      "branch": "main",
+      "head": "06864f54e54ef9a3f77ac844f49e915373657469",
+      "digest": "bc47a271959ca3940b31e1b425617785d94b9896a587dbacc20b8f74e28be3d0",
+      "eligible": 633,
+      "sampled": 635,
+      "maxLines": 82181
+    },
+    "ant-design/x": {
+      "branch": "main",
+      "head": "c55073f0ec7410423257cd9bcb08b2a8fdb87a3c",
+      "digest": "a68f33e87a28ba643ff7986aeb794d3714ca5fd5cb292122396c4fc1a9543957",
+      "eligible": 425,
+      "sampled": 443,
+      "maxLines": 214796
+    },
+    "BetterDB-inc/monitor": {
+      "branch": "master",
+      "head": "cd4587c6a0615a0eba4586b8a97d008717661fe4",
+      "digest": "c0d8ddd2c8c1ed7e7bdf7e558a3dfc6a93c794e792bbecd1cceeeb1fb908452c",
+      "eligible": 396,
+      "sampled": 448,
+      "maxLines": 29274
+    },
+    "humanlayer/humanlayer": {
+      "branch": "main",
+      "head": "4537129dc271ad7544b63b9768af1a04ea33000c",
+      "digest": "c14f5ca6ef49941b6261f7368ff58862bd708b7a4bde04282995f4fe6f2a0f48",
+      "eligible": 490,
+      "sampled": 503,
+      "maxLines": 13939
+    },
+    "drl990114/MarkFlowy": {
+      "branch": "main",
+      "head": "75d0e3662e5bab0e7df23d8b79654fe3b0b816d1",
+      "digest": "91e08ede15f4098d5fef398daf1bd4e9143347141293910aa2b13ed1661a59a7",
+      "eligible": 65,
+      "sampled": 69,
+      "maxLines": 15758
+    },
+    "opensheetmusicdisplay/opensheetmusicdisplay": {
+      "branch": "develop",
+      "head": "3bfed9f002360c06ee036272fb412d4e2d2edb83",
+      "digest": "28cc1e0d52a7582dc7fce1deffd584cc200770c13fe4001f5aa1b5d800bdb0d7",
+      "eligible": 307,
+      "sampled": 313,
+      "maxLines": 57989
+    },
+    "spacebarchat/server": {
+      "branch": "master",
+      "head": "70e45220454615f2b087da3d4cd22bd580ab42e1",
+      "digest": "792de9f549c642fd95497aac6f7b081dc1de7e5ffae51ba5034c4b3ff8a79021",
+      "eligible": 209,
+      "sampled": 216,
+      "maxLines": 5026
+    },
+    "opennextjs/opennextjs-cloudflare": {
+      "branch": "main",
+      "head": "9b00e2ce96c1d02fa52b6ed7346995bd48a8f71f",
+      "digest": "1dce4b5126a2aaca64d1dd15767ef5ac509595f26b579c50ffe8cc950f43cc54",
+      "eligible": 607,
+      "sampled": 629,
+      "maxLines": 50384
+    },
+    "dolanmiu/docx": {
+      "branch": "master",
+      "head": "281b154e100667b7d050f5e645a2f15ec5219057",
+      "digest": "e5cdeb90c4e19758e937ac20ad69151eac99fa0ed95c5e9d14949d8614de38c6",
+      "eligible": 490,
+      "sampled": 605,
+      "maxLines": 37509
+    },
+    "cloudflare/sandbox-sdk": {
+      "branch": "main",
+      "head": "61cac81b53334b314e4a4daf04486b9cee9b65c2",
+      "digest": "14bf0d4878ed072f847017aa2999926132a2faf5a4b13402734cd8bcbaa715c2",
+      "eligible": 593,
+      "sampled": 608,
+      "maxLines": 46149
+    },
+    "jpudysz/react-native-unistyles": {
+      "branch": "main",
+      "head": "a444dfdc2ee39da1e7f370cabac7e5d084432baf",
+      "digest": "13b067a2fce68624f8417b1042779ea2adbb8edb011e03e73d11d02b3c3e61d4",
+      "eligible": 139,
+      "sampled": 144,
+      "maxLines": 8386
+    },
+    "CopilotKit/aimock": {
+      "branch": "main",
+      "head": "46050ecb7ed9924b9e7d46e1046f4f6c3757bf3f",
+      "digest": "84cb0b81fbbd53ba97d95b56ec8b12388dd12aeef639c7996931f98100841850",
+      "eligible": 412,
+      "sampled": 424,
+      "maxLines": 38786
+    },
+    "nuxt-modules/i18n": {
+      "branch": "main",
+      "head": "723d62ed712892964455738c0428ba255578eae4",
+      "digest": "90efed21a4638929ae329e16e298bbd5886ae529aa01a68660d79292d10483ef",
+      "eligible": 299,
+      "sampled": 299,
+      "maxLines": 21507
+    },
+    "microsoft/playwright-mcp": {
+      "branch": "main",
+      "head": "e6d269a903f871649bea0a8e00bd85a3fe1b724e",
+      "digest": "eb4bd0088b35d13bb54c1e76519e9ae086d4037fccc8a995b81c6e5663de18f8",
+      "eligible": 587,
+      "sampled": 594,
+      "maxLines": 9739
+    },
+    "NG-ZORRO/ng-zorro-antd": {
+      "branch": "master",
+      "head": "01d9ee4500cc3870b76c3530243947c072d6cc11",
+      "digest": "a009507b891a1e408350af2e8a0a46b78a579a1bbc1391c5e32070bfbacda5fd",
+      "eligible": 615,
+      "sampled": 618,
+      "maxLines": 43757
+    },
+    "microlinkhq/browserless": {
+      "branch": "master",
+      "head": "4061b6a1c0c0f0f8d301020f917ef540c126e601",
+      "digest": "19745181a6f5c55ad3ef902ac35f8bd6a6f0cc81d3a633d57251f171be9fb91a",
+      "eligible": 339,
+      "sampled": 354,
+      "maxLines": 7478
+    },
+    "denoland/std": {
+      "branch": "main",
+      "head": "e2aa1cc84730b1c855a022620521f93b663d7207",
+      "digest": "2ce008b38fe0e3173e441bc3caf87613cd31178630997c0ff91b9b5ab222753c",
+      "eligible": 616,
+      "sampled": 617,
+      "maxLines": 13812
+    },
+    "aljazceru/awesome-nostr": {
+      "branch": "main",
+      "head": "8f1563793bafa151db83af9846bdf846530173dc",
+      "digest": "86eb990533bd5ccf66f92e1a1367490457dfe067a70a77386b25eec5a175b551",
+      "eligible": 228,
+      "sampled": 229,
+      "maxLines": 1148
+    },
+    "baidu/amis": {
+      "branch": "master",
+      "head": "b07b9e53a69eacb5dc179b17f28fe8b7e86092c5",
+      "digest": "963f182a90587f9e9a3c2e7ea2934a0d79fd007507e5fe1d41fe74b459aa821f",
+      "eligible": 396,
+      "sampled": 397,
+      "maxLines": 11824
+    },
+    "silverbulletmd/silverbullet": {
+      "branch": "main",
+      "head": "77ca0bb3d7db289aa500ec07bfefe867e8ac1946",
+      "digest": "5197e2dd8b064f5aea7993210bc15225924a1f76f04f86e1b7b95ce1a7b05d0f",
+      "eligible": 265,
+      "sampled": 268,
+      "maxLines": 31160
+    },
+    "gluestack/gluestack-ui": {
+      "branch": "main",
+      "head": "aac957f8891e06388a1c7a73ae56041870e1a297",
+      "digest": "098bf333a68321eae5f85281362429dd1d343fa372b9ea48c8161ec8499737a6",
+      "eligible": 97,
+      "sampled": 106,
+      "maxLines": 14288
+    },
+    "streamich/memfs": {
+      "branch": "master",
+      "head": "2a74f83e90b870fe8ded86b37907c20950cd7090",
+      "digest": "dd3b9d14ca651b2b1ce25a0aa962e1a94243ab447ca6936d4a2272aa97ae8ced",
+      "eligible": 119,
+      "sampled": 119,
+      "maxLines": 64500
+    },
+    "bytedance/flowgram.ai": {
+      "branch": "main",
+      "head": "6b7c2ee0c457ea951b95777a67d316f0fdfb127f",
+      "digest": "dacb209d9b4ef6f60b503e4c32aeaa5c2a8f29ebe4c5e28e62b1be198e071785",
+      "eligible": 564,
+      "sampled": 607,
+      "maxLines": 22814
+    },
+    "AzureAD/microsoft-authentication-library-for-js": {
+      "branch": "dev",
+      "head": "9769f4b401856571e0fe8b48e4467b0459feda36",
+      "digest": "ad9bba3891665488fa667b1def3cff4dc4067ce6698deddf6d91fbe17e826917",
+      "eligible": 345,
+      "sampled": 347,
+      "maxLines": 64452
+    },
+    "inokawa/virtua": {
+      "branch": "main",
+      "head": "8e49ea10ed28ba8dd1b0f66a8746d97758842b86",
+      "digest": "5c9030835659d01b80f1f0b15fa6adf9ccc6e211bdf90d2f61af18214d88dbc9",
+      "eligible": 261,
+      "sampled": 261,
+      "maxLines": 36403
+    },
+    "semantic-release/semantic-release": {
+      "branch": "master",
+      "head": "01b51b878730def2688c59405bf9946ed402c6b3",
+      "digest": "b2b7e7afc334c705f7481b7a9956ee1f2f909c8d54b43946ca33b53bf811497a",
+      "eligible": 530,
+      "sampled": 531,
+      "maxLines": 4960
+    },
+    "GoogleChrome/lighthouse": {
+      "branch": "main",
+      "head": "a2b69cfb3bb70b64352ea733bdd2444e56650ea8",
+      "digest": "70a50e452b52f221c4c5ca66a9e60525687aa672e33c0228b769fac654606858",
+      "eligible": 569,
+      "sampled": 575,
+      "maxLines": 59843
+    },
+    "kaplayjs/kaplay": {
+      "branch": "master",
+      "head": "a46f6bd5fba2a53aa28178e1643dfc53c9a0e2da",
+      "digest": "6d28774969e2d23347bd66f380a23c6617dd451770e41723669287c54e8eaafb",
+      "eligible": 303,
+      "sampled": 317,
+      "maxLines": 14398
+    },
+    "serhii-londar/open-source-mac-os-apps": {
+      "branch": "master",
+      "head": "d53086d35f9935145f9b1ed8f3f53fd95b2f69b0",
+      "digest": "1576c021a5b0d7d4336f48a0ee0f681a315a365cd6cc8af045a6b0bfb22f1923",
+      "eligible": 374,
+      "sampled": 377,
+      "maxLines": 684
+    },
+    "microsoft/azure-devops-mcp": {
+      "branch": "main",
+      "head": "1369e35d651cc443263e52e04eea62ee4b4e9d5b",
+      "digest": "e578fa6b91a7ab7734052b7f5612edeb9ad2ac164c75733a5a4155600d9f1643",
+      "eligible": 571,
+      "sampled": 583,
+      "maxLines": 20631
+    },
+    "slackapi/bolt-js": {
+      "branch": "main",
+      "head": "0464d6eaaed32a267463ae58bdd3fde7ada3e774",
+      "digest": "c0d96ae6f099894b20e4cb1b2a6f7de48fc7271ea11424719c80b86298c590e1",
+      "eligible": 587,
+      "sampled": 595,
+      "maxLines": 14729
+    },
+    "basecamp/lexxy": {
+      "branch": "main",
+      "head": "07330d4784aa4219b220b0223cf26554073c2f0b",
+      "digest": "d78ca5862354533a5091909d8cf2cef7818789c6c3e7e8fe609a73c942f9a013",
+      "eligible": 433,
+      "sampled": 585,
+      "maxLines": 4909
+    },
+    "chrismaltby/gb-studio": {
+      "branch": "develop",
+      "head": "c346fdfaffbd5c6a11da45d5ec2a24dbbbb68f54",
+      "digest": "47c67d9fb96db7d34010ba5296efcaa10c2e5ec4e0981067b220f1a82e503b87",
+      "eligible": 199,
+      "sampled": 208,
+      "maxLines": 4357
+    },
+    "holistics/dbml": {
+      "branch": "master",
+      "head": "15bd570036fc17ca22219fe25434831f03c62c94",
+      "digest": "7d480ad2fa6275798c66720038e2250f9dd6196747027d426244fee826fb3f16",
+      "eligible": 256,
+      "sampled": 259,
+      "maxLines": 978353
+    },
+    "jonwiggins/optio": {
+      "branch": "main",
+      "head": "a0ce671851d1eff684378c517592a795327a2cfd",
+      "digest": "f379d3d4a277c2c656cb9a44f7d992dbcf0f327c5f4526ac76301ad626897227",
+      "eligible": 420,
+      "sampled": 429,
+      "maxLines": 29610
+    },
+    "tinylibs/tinybench": {
+      "branch": "main",
+      "head": "fa11af2f6a56d2c9fc716c48be722cf67048d671",
+      "digest": "bbba3122ee5799e3ed4913b47aa531554714c49c925b3633d2d49062934a10e9",
+      "eligible": 408,
+      "sampled": 408,
+      "maxLines": 3382
+    },
+    "obgnail/typora_plugin": {
+      "branch": "master",
+      "head": "fab6c70442f664384beedbfe0d51d2a41c6e7021",
+      "digest": "eb9d7c2252eda5eb5b8f7ce1a9975ac69afd07cc442860a4f98c363d2a8e32fb",
+      "eligible": 30,
+      "sampled": 32,
+      "maxLines": 12811
+    },
+    "BuilderIO/builder": {
+      "branch": "main",
+      "head": "9a827f610c8400f1a4af02d936089bcbdfeee597",
+      "digest": "52f76ee189e1e6b1ea489de3f7fcbf1a44ab328c62fa0ddcf1de2295f393e5c5",
+      "eligible": 530,
+      "sampled": 544,
+      "maxLines": 46232
+    },
+    "KarpelesLab/teamclaude": {
+      "branch": "master",
+      "head": "eac8cf41f6d3d6cf6c7416b4b11cac17aefaf8c3",
+      "digest": "72906673c3f4c27b7d9c1c8a23116a77b8ae1266e497007b660a8eab961dcc80",
+      "eligible": 469,
+      "sampled": 472,
+      "maxLines": 4175
+    },
+    "microsoft/vscode-cpptools": {
+      "branch": "main",
+      "head": "8545f96b2ae4803eddf5c7ca2dd23a820257edf6",
+      "digest": "482d88ca5692a666e19c9dcd11aefc28b8f05738a060a0f03a849fff15bb5cd5",
+      "eligible": 587,
+      "sampled": 588,
+      "maxLines": 7956
+    },
+    "ng-packagr/ng-packagr": {
+      "branch": "main",
+      "head": "72b6a17aaf0533d10d6c8b8d462c12540cc60c6a",
+      "digest": "3629778299e38e5f1be4e47926496d4e2ed4cee2302e2f846854b348c8a229c5",
+      "eligible": 399,
+      "sampled": 399,
+      "maxLines": 26373
+    },
+    "Marker-Inc-Korea/AutoRAG": {
+      "branch": "main",
+      "head": "b3c5c3c6d2b4f0261d765342a7587cc0f296b848",
+      "digest": "f41a6b2fb1fedb13858fbbabed894854b35001ccea8fb7bdba9eff1847db12ef",
+      "eligible": 475,
+      "sampled": 491,
+      "maxLines": 19568
+    },
+    "vuejs/create-vue": {
+      "branch": "main",
+      "head": "857c0d15b0ad76a662cd5105e87742494f106735",
+      "digest": "15c6fc4f66edb5e54b9365e98ef3754102d5e387ba9a6208bc9fe26d5b6c4007",
+      "eligible": 465,
+      "sampled": 468,
+      "maxLines": 3371
+    },
+    "DayuanJiang/next-ai-draw-io": {
+      "branch": "main",
+      "head": "de622acf32337e7310ad6c5503300d78efd125f1",
+      "digest": "92c770172ce55b2305bc2baf030107198a072fd361c7a46aaa1e2c996a4fe7be",
+      "eligible": 538,
+      "sampled": 556,
+      "maxLines": 43424
+    },
+    "apostrophecms/apostrophe": {
+      "branch": "main",
+      "head": "d0f922501d53f9fa623b98064900e56e5d7af9b9",
+      "digest": "12e6de2261e0c8bf7f40a757adab9075c27404927533c68dede1072fb581e0bc",
+      "eligible": 548,
+      "sampled": 552,
+      "maxLines": 86461
+    },
+    "salesforce/lwc": {
+      "branch": "master",
+      "head": "67161b881bc755825167e686e889b4bb35876463",
+      "digest": "0b2ce5edb213f7d12d4777d79527c128caee7c24a0f93e77b937ae6ee7cd18cb",
+      "eligible": 526,
+      "sampled": 529,
+      "maxLines": 151525
+    },
+    "SwiftOldDriver/iOS-Weekly": {
+      "branch": "master",
+      "head": "043be0602fe16ce9431d3be04413cac8fc5f3c69",
+      "digest": "8fbd2459916782eaceeb6189d76983cb13790574715fac90d79aefa5e9349903",
+      "eligible": 92,
+      "sampled": 96,
+      "maxLines": 3669
+    },
+    "vscode-icons/vscode-icons": {
+      "branch": "master",
+      "head": "79db4aed9f78fd24fe25a70b1d13774422af94fe",
+      "digest": "c367e3e7d1118def36fc12385b8563be57dc3d7aa2d2160e324ae3b5026f73c6",
+      "eligible": 551,
+      "sampled": 552,
+      "maxLines": 9118
+    },
+    "kizuna-ai-lab/sokuji": {
+      "branch": "main",
+      "head": "8d341b953cb5fb5a2a7d3edea0c81e4c1ea0bf09",
+      "digest": "1ab1e2a489949dcb134a5c4958cf4ba2d07ce693248b2dffca2985d0c7f03ecc",
+      "eligible": 292,
+      "sampled": 301,
+      "maxLines": 49503
+    },
+    "line/line-bot-mcp-server": {
+      "branch": "main",
+      "head": "52242ded9da1e111fdec543a87a901059c9107d1",
+      "digest": "77f7555e97636bdd56fc6effcac7fb6e07d05a0b8c14c9558a8bc91601434434",
+      "eligible": 573,
+      "sampled": 575,
+      "maxLines": 2765
+    },
+    "violentmonkey/violentmonkey": {
+      "branch": "master",
+      "head": "dd34c86e9176fc8c983d526ad6a24a3d838c023e",
+      "digest": "5d07783f5f45c6bf394d619d20eaa1f8fc3bfe95a97128513b849e4cbcd18573",
+      "eligible": 84,
+      "sampled": 84,
+      "maxLines": 21515
+    },
+    "birobirobiro/awesome-shadcn-ui": {
+      "branch": "main",
+      "head": "4549d12c33317189ccf21cdd18736379c500f648",
+      "digest": "f7d6bf0f3e5000b78140a081de43616b7753f0f2657b7a8b5a03488e05ab7453",
+      "eligible": 379,
+      "sampled": 383,
+      "maxLines": 9702
+    },
+    "bitfocus/companion": {
+      "branch": "main",
+      "head": "6ab133ef2a904ac9a265208fa8a4b412c3a4e705",
+      "digest": "77293357cb74de72a07714919b06c989b03754ba638716af7be3b41e73087203",
+      "eligible": 445,
+      "sampled": 469,
+      "maxLines": 22658
+    },
+    "mockoon/mockoon": {
+      "branch": "main",
+      "head": "08717029aa0c5588304e5a61e276d1e96c29f270",
+      "digest": "b09c50bd985eca5dabeee987ce411cbb76366b4fe44b413180c5dd93c1de9310",
+      "eligible": 416,
+      "sampled": 420,
+      "maxLines": 74040
+    },
+    "gchq/CyberChef": {
+      "branch": "master",
+      "head": "f35acd51000e21f23c1381c4063173f241045a01",
+      "digest": "15b1e213dd7351c88981a6e11cd133fe890a035b67321b46e5fd2613118cfc26",
+      "eligible": 409,
+      "sampled": 411,
+      "maxLines": 8718
+    },
+    "open-multi-agent/open-multi-agent": {
+      "branch": "main",
+      "head": "0c2e3a4d6ef7f7258b839132c48d9ff97055c2c8",
+      "digest": "3daba226d38c44691bf291821647bfda5e3fd10b0d80932c316a39ed53657bab",
+      "eligible": 453,
+      "sampled": 466,
+      "maxLines": 122484
+    },
+    "RaspberryPiFoundation/blockly": {
+      "branch": "main",
+      "head": "fa61c1f4d992c2f01a0ee8344cdf3162003f821d",
+      "digest": "e7ce2be03bb1db3897ec2b7db37b27527bb0b15501ca63a25f9f73e47b9fda7a",
+      "eligible": 471,
+      "sampled": 492,
+      "maxLines": 469228
+    },
+    "f5/unovis": {
+      "branch": "main",
+      "head": "e48d25eb8ede893996ba87261116f711e60f2fd4",
+      "digest": "453f44ab8151f9ad5ad47032a64ee5bcf43ab8539892622d494f346894fdb7f2",
+      "eligible": 301,
+      "sampled": 312,
+      "maxLines": 54174
+    },
+    "graphql/graphiql": {
+      "branch": "main",
+      "head": "4d2e30ccec06a6231f620320da98d9325c5cd736",
+      "digest": "eb745441d06a7b24c0229c4e176cedb05958bf686fc42f7146fce549d11753fd",
+      "eligible": 349,
+      "sampled": 356,
+      "maxLines": 46720
+    },
+    "huntabyte/shadcn-svelte": {
+      "branch": "main",
+      "head": "bca34ee5996de4a66df8be376961b09a1d95cdb2",
+      "digest": "ba7892739265ee3a17951992cb4e8df0153cd005b2c31c9040ab8632c2ec9c5c",
+      "eligible": 348,
+      "sampled": 360,
+      "maxLines": 54981
+    },
+    "ljtn/epiq": {
+      "branch": "main",
+      "head": "da023ed9a608b012ed490af517309bd18a847e89",
+      "digest": "047ac279689ead79561ec1bc31b2e689268841820dc09ef8490807ba475e2a14",
+      "eligible": 496,
+      "sampled": 515,
+      "maxLines": 13644
+    },
+    "cinnyapp/cinny": {
+      "branch": "dev",
+      "head": "e02b7a656f5fc46d0edfff75bf5cda140770f33c",
+      "digest": "a1c28a228fa14397a6e9993586b36cf1cbd14c39fe9c02f3fa99fa47fe788ef0",
+      "eligible": 336,
+      "sampled": 339,
+      "maxLines": 22780
+    },
+    "riba2534/happyclaw": {
+      "branch": "main",
+      "head": "4600087d9e013410d44dd6da8b78877ba3040cf6",
+      "digest": "5ed2b50c9d5274c5613a393376a2b05612e25feef4d8ff75e942b22ad8c85384",
+      "eligible": 420,
+      "sampled": 428,
+      "maxLines": 133518
+    },
+    "vuepress-theme-hope/vuepress-theme-hope": {
+      "branch": "main",
+      "head": "9f7ed10d6e22fd602bceb244208f082de6a2ef4c",
+      "digest": "54e6c9df6dcc8dfd436101499b9ace72be8d609427a685b7b8fee1f98d828ba8",
+      "eligible": 175,
+      "sampled": 182,
+      "maxLines": 30584
+    },
+    "DetachHead/basedpyright": {
+      "branch": "main",
+      "head": "5684da2cb9ac28a52d37d6d34bd4c3f311475c98",
+      "digest": "3b361500a76b55b04a53096316af3025752a03de3e78d12d974e4ac60f12e06d",
+      "eligible": 292,
+      "sampled": 305,
+      "maxLines": 3974
+    },
+    "iblai/os": {
+      "branch": "main",
+      "head": "8376adad29d6b1be36d4f3f8d15da017887bb0c1",
+      "digest": "6e17e787cd6ebf6b60feb96073bf573b4ca22137b1749aed5b3a65b305a07b2d",
+      "eligible": 423,
+      "sampled": 441,
+      "maxLines": 33477
+    },
+    "FranciscoMoretti/chat-js": {
+      "branch": "main",
+      "head": "3891ea00a6c702e91834670f4dd0a157545bb412",
+      "digest": "80fad31a68af9ac3baf9fbc1835f63ccef9b40f35b739c3b4cdd74b35a99c7c1",
+      "eligible": 406,
+      "sampled": 445,
+      "maxLines": 76813
+    },
+    "ax-llm/ax": {
+      "branch": "main",
+      "head": "21205f98be12ed598c68c00337fcf92cf984c93a",
+      "digest": "b1f50d8b1f37ae9ed5c5e09c02169f91051ba09517ce1b8855aaa49dbd9f4f00",
+      "eligible": 378,
+      "sampled": 404,
+      "maxLines": 146987
+    },
+    "fonoster/fonoster": {
+      "branch": "main",
+      "head": "615133e6272a7929d235934b34331f5daca51bed",
+      "digest": "220b4dcf608067b17d27204f85a3718c3a77ba87c6a9b06eb02d5712788e7a0d",
+      "eligible": 332,
+      "sampled": 359,
+      "maxLines": 49548
+    },
+    "rpearce/react-medium-image-zoom": {
+      "branch": "main",
+      "head": "e52e442cb5c48c6ef3d0cbc68bf852c15b74c091",
+      "digest": "b6a94222c2125c64c7441bffe0665147d46bbc53395aca949e6838d3253c945e",
+      "eligible": 258,
+      "sampled": 258,
+      "maxLines": 25367
+    },
+    "chthollyphile/folia-major": {
+      "branch": "main",
+      "head": "20381e2ad5faa65f5effd6419c918ab10c8d1761",
+      "digest": "c43e5b28bde5c0acaa31b2019a98bf54a864c660636dcc213868c7fcced28ae5",
+      "eligible": 405,
+      "sampled": 418,
+      "maxLines": 67858
+    },
+    "langchain-ai/deepagentsjs": {
+      "branch": "main",
+      "head": "4d2113ec2e7d573199580b8bdfabe84da70ed140",
+      "digest": "5ffa7f5733a49b9b818c18a1cdadc1d0831c98d412c9d8b7be24495b3713aa1a",
+      "eligible": 514,
+      "sampled": 517,
+      "maxLines": 28304
+    },
+    "SonicJs-Org/sonicjs": {
+      "branch": "main",
+      "head": "5832fd8bf074ad1bdc4aafdd60620e3f2fad7bfd",
+      "digest": "78594041330280ebd1e22ad3e12fb2896371f69131b8d5b9c19fabf39a45ea89",
+      "eligible": 424,
+      "sampled": 443,
+      "maxLines": 234247
+    },
+    "playcanvas/supersplat": {
+      "branch": "main",
+      "head": "ad944eb8aca6eb0eff8c8e9f0e1848b269761b13",
+      "digest": "30100b66a8c6db8a25776b6b8b64baaeb7a27c065e20a25298449ee4587586bc",
+      "eligible": 385,
+      "sampled": 400,
+      "maxLines": 11049
+    },
+    "datopian/portaljs": {
+      "branch": "main",
+      "head": "fc7ccd651459549a962c8b7aa08f60f8849fd9a5",
+      "digest": "844b3e95c972be4c4ecbfa5c582c65405dd418025ad4c9bb41103abe80744452",
+      "eligible": 202,
+      "sampled": 234,
+      "maxLines": 63625
+    },
+    "open-circle/valibot": {
+      "branch": "main",
+      "head": "80bf019bae6d60ddf3325678ea5278cfc3fe002c",
+      "digest": "91330f2a730073a36757da76148e557b989e584dce2ff680f078dcca720f39f6",
+      "eligible": 220,
+      "sampled": 227,
+      "maxLines": 11001
+    },
+    "Ark0N/Codeman": {
+      "branch": "master",
+      "head": "1a0d11961c1fabc9e9b44f22e3bd18d32846b8d9",
+      "digest": "4f2955f9ed723359a217d901b772edf5d75c55be89ca6dc00a33a817e3f54c3a",
+      "eligible": 390,
+      "sampled": 415,
+      "maxLines": 17480
+    },
+    "scriptscat/scriptcat": {
+      "branch": "main",
+      "head": "7bfd077f7ca6dd218af8de38b3afdc96dd7e1507",
+      "digest": "29b2b45e8feab8cf17df478c341338d3a33c7d5b40df42b7bbfdd5781c923d92",
+      "eligible": 367,
+      "sampled": 369,
+      "maxLines": 92682
+    },
+    "marionettejs/marionette": {
+      "branch": "master",
+      "head": "1d90cc2e6282eb38613de735affa9b125edb9f76",
+      "digest": "1e7c44272dae6206a835a08008c628ae845856be449bf3382bb18485697f9ceb",
+      "eligible": 67,
+      "sampled": 68,
+      "maxLines": 20999
+    },
+    "aws-amplify/amplify-js": {
+      "branch": "main",
+      "head": "d1d038eabdbe8644e725ac47a2659277b7a0d18f",
+      "digest": "0b6d0e080bf4a7f2dbad7358c9e697a3774b81cf39f23d163e424659500498a7",
+      "eligible": 329,
+      "sampled": 331,
+      "maxLines": 90825
+    },
+    "Softeria/ms-365-mcp-server": {
+      "branch": "main",
+      "head": "119cd2baca7fee52652e0bfeaf5e20c184ab67fb",
+      "digest": "8ebaa6532dddc8a176d5bf49fe70c7a0f20aa563d7c48f654709b4501765909b",
+      "eligible": 502,
+      "sampled": 504,
+      "maxLines": 33570
+    },
+    "libp2p/js-libp2p": {
+      "branch": "main",
+      "head": "8c05200c925eba0b641a5d538e8f8eea5a67418c",
+      "digest": "0915913dd2ff7b24954f806d0ea31af81191f9958d46b6afc545bfb6dfff4a02",
+      "eligible": 470,
+      "sampled": 473,
+      "maxLines": 18023
+    },
+    "sindresorhus/type-fest": {
+      "branch": "main",
+      "head": "3e079170b4a928a045d02d10af7a1c5c8c044f2c",
+      "digest": "1528564af20e29738bd711e3e710ffd52dc32f4a2ceeb75c8ca0c3c935778f38",
+      "eligible": 223,
+      "sampled": 223,
+      "maxLines": 2502
+    },
+    "47ng/nuqs": {
+      "branch": "next",
+      "head": "edaa1446d000887b10f41d43e9f72b7191e19daa",
+      "digest": "768173d1d5230740e6b527ec31d738a01d55771ed93fd905edefebf3bdced71f",
+      "eligible": 433,
+      "sampled": 453,
+      "maxLines": 10302
+    },
+    "Martian-Engineering/lossless-claw": {
+      "branch": "main",
+      "head": "c67cc08daf961535a9aa54d5bfa754377ac0e880",
+      "digest": "be2094c90c512ff8757a94fc60f78db44eb7a2cde2cd41ae6337c2dc8cf4c8ef",
+      "eligible": 508,
+      "sampled": 510,
+      "maxLines": 49762
+    },
+    "WhiskeySockets/Baileys": {
+      "branch": "master",
+      "head": "4203cf94bd27257d678c90d38ec49953c852bbdd",
+      "digest": "e5a047885769a0c041f83d22f9205b6c62178cb81c74973dc609b9f7820ba396",
+      "eligible": 225,
+      "sampled": 225,
+      "maxLines": 214883
+    },
+    "langwatch/scenario": {
+      "branch": "main",
+      "head": "c4441c13f6bffb81838f9506423469a672206cf1",
+      "digest": "e3acd0c0dc979cac35da7500da2eab1117739e6b1962ddd44a9c8f86ef2b1ab6",
+      "eligible": 485,
+      "sampled": 507,
+      "maxLines": 40226
+    },
+    "Tencent/cherry-markdown": {
+      "branch": "dev",
+      "head": "5795ea97728ca90fee02bde7b4dd0c747495afc8",
+      "digest": "1cc7eea3d9011702e6f9f6fd876264d5f96e0df57229854c9da338d5343c74f7",
+      "eligible": 261,
+      "sampled": 266,
+      "maxLines": 31391
+    },
+    "wormhole-foundation/wormhole": {
+      "branch": "main",
+      "head": "6c77a63b2cbc16b645f5a4398df3299392755b1f",
+      "digest": "a3ccf5ebddc361470d821c711fad00ad45d653d97d40ec167b83ff29e13fe39d",
+      "eligible": 492,
+      "sampled": 501,
+      "maxLines": 42767
+    },
+    "CoreBunch/Instatic": {
+      "branch": "main",
+      "head": "337b8c59e6b4f387ceeb1b427721cd7d92a4dc6a",
+      "digest": "8c3aca0afce68ef95cceb49a076a6f964c442d3e3b56d3ebd8bb58423e6ed031",
+      "eligible": 320,
+      "sampled": 330,
+      "maxLines": 17598
+    },
+    "google/closure-compiler": {
+      "branch": "master",
+      "head": "7610d05c700c0e2441c5712eaa138529d1b2da5b",
+      "digest": "ef53cce7885f4080aa32fbdbd49926b487f408486e4bc7d4b650c5a2eba2c94d",
+      "eligible": 82,
+      "sampled": 82,
+      "maxLines": 306
+    },
+    "vercel-labs/skills": {
+      "branch": "main",
+      "head": "fbf1a44bbc4ba991ba6efdba08580f82dbbb8c75",
+      "digest": "f7793ad3bdbbc1dde9a22c14c8eb642f26ca55ec33311f74c66beaff35a23d0a",
+      "eligible": 349,
+      "sampled": 349,
+      "maxLines": 5556
+    },
+    "kysely-org/kysely": {
+      "branch": "master",
+      "head": "ed80b2c83e179a1eed486a4a7483a5785eeff776",
+      "digest": "ec755285ba26bbf932489ff637096a960b0bf24ced9375bf27ad92d6c44e60ba",
+      "eligible": 303,
+      "sampled": 311,
+      "maxLines": 46894
+    },
+    "The-Vibe-Company/companion": {
+      "branch": "main",
+      "head": "c950f6f1019bbf7f670e1f069f4c58b21a0ad240",
+      "digest": "128db4056b214ae8884ecbe5c0afcb3ff875be8417d359f613f26cad45b7911b",
+      "eligible": 519,
+      "sampled": 536,
+      "maxLines": 18007
+    },
+    "aws/jsii": {
+      "branch": "main",
+      "head": "79e31b185eae506ad8b1ecc757037612702e635d",
+      "digest": "78e5204947895217610fbde8d3b44f5f534050a74f4fb1e5c48b2b5731375d1b",
+      "eligible": 415,
+      "sampled": 417,
+      "maxLines": 21736
+    },
+    "iorate/ublacklist": {
+      "branch": "master",
+      "head": "5437c5f95b8e6c6764cc98eac70da2a22b5ebfa7",
+      "digest": "a6532f1ec1bc99911e2dab2649091419fc0173dd150d88c2da63a725b756391f",
+      "eligible": 325,
+      "sampled": 355,
+      "maxLines": 9948
+    },
+    "raineorshine/npm-check-updates": {
+      "branch": "main",
+      "head": "a6038ed5d031db1f9020b82967d8332955b9ffae",
+      "digest": "ef352e1b0fe9e379d7c45db71ddc45ddc4323d72cd0e5d649e042d68eac0e409",
+      "eligible": 380,
+      "sampled": 384,
+      "maxLines": 6759
+    },
+    "slidevjs/slidev": {
+      "branch": "main",
+      "head": "d6246eaf5087668cffa4756c9efa723a64fe4e96",
+      "digest": "851ceafbe995d413264dac32d3e4506b18977e7de7e584ac4a7f7162b761a832",
+      "eligible": 328,
+      "sampled": 330,
+      "maxLines": 7252
+    },
+    "AIEraDev/Clypra": {
+      "branch": "master",
+      "head": "91937c498287fb633b13b002164ed5035828f3ed",
+      "digest": "451ebf4ca441f2dcaf9ab83f11e3f59a97b24a9327272552b335e5686676ab99",
+      "eligible": 466,
+      "sampled": 481,
+      "maxLines": 84746
+    },
+    "hargata/lubelog": {
+      "branch": "main",
+      "head": "b515838bf084d5c26a759b1d33ed476df6d93db8",
+      "digest": "0123b1182283a368f19692ab300452878a194da55c23c3b36d9fa4fb5944e997",
+      "eligible": 172,
+      "sampled": 182,
+      "maxLines": 10010
+    },
+    "mattermost/desktop": {
+      "branch": "master",
+      "head": "5ee33b8698c53b033afb973a1c8b570edf63848d",
+      "digest": "4ed3683d686b5c2b16ccb7e0b10ff6c6acaea4feb6a5c8dc13ab20e0409a46e2",
+      "eligible": 426,
+      "sampled": 428,
+      "maxLines": 34095
+    },
+    "tradingview/lightweight-charts": {
+      "branch": "master",
+      "head": "f095ffc364579ae2b218aa84649c341411bc7bac",
+      "digest": "fa374637c1a3d3b7a17e47bd66254fe63f70b0fc4b69c1ffff949546c70ca33c",
+      "eligible": 147,
+      "sampled": 149,
+      "maxLines": 41571
+    },
+    "wevm/wagmi": {
+      "branch": "main",
+      "head": "1f2f114a12ffe1fe670213e1a2c1e27f9af97e09",
+      "digest": "9bdd27828107db14e13c176ced827c45c4dc399d37ac4c2600c9d5f74da948f5",
+      "eligible": 305,
+      "sampled": 306,
+      "maxLines": 44964
+    },
+    "actions/toolkit": {
+      "branch": "main",
+      "head": "01538f29fbbf970ef8b044790b8c4f5139406db2",
+      "digest": "4390cad410ce13f5aea653dcc1d4df5bf5f25a74eb312522b514c20e9161373e",
+      "eligible": 172,
+      "sampled": 176,
+      "maxLines": 16698
+    },
+    "fishjar/kiss-translator": {
+      "branch": "dev",
+      "head": "6dd7ef79d0f0c6d06166df81d1d8e6b5184cfa2c",
+      "digest": "11ea69e92d0ae89e46ef7db908c16cf86b092819517f1f577d9f6588a556669c",
+      "eligible": 27,
+      "sampled": 28,
+      "maxLines": 20349
+    },
+    "docsy/docsy": {
+      "branch": "main",
+      "head": "f4504bed917540998c83f72271059b100d5e40a3",
+      "digest": "e7af6ef1eb58cd47f203d174fc80711803173910c814882cc523f5d705616816",
+      "eligible": 477,
+      "sampled": 494,
+      "maxLines": 6502
+    },
+    "postalsys/emailengine": {
+      "branch": "master",
+      "head": "761106a78ab87574f80882691f0fd88455516512",
+      "digest": "e0ee675ab4ae19d9a483fe7ebc344927d680d8153d1021daa4f10c943446eb17",
+      "eligible": 167,
+      "sampled": 171,
+      "maxLines": 21433
+    },
+    "TheOrcDev/8bitcn-ui": {
+      "branch": "main",
+      "head": "b7a07ffa699448d075958e768f2898cbe4d3444b",
+      "digest": "223551da485ed2204b2e26c2edbf9d08d1152a2fe85ae3ba16cc8b652f5d1bc1",
+      "eligible": 440,
+      "sampled": 501,
+      "maxLines": 21382
+    },
+    "web-scrobbler/web-scrobbler": {
+      "branch": "master",
+      "head": "767901d098be305548de3f8a1b8dba2508d9fd33",
+      "digest": "4f23e6a79b5b378f78c7b09c8e5a61cbe1060dfd9be4e6ee1d533d6ce65f099b",
+      "eligible": 492,
+      "sampled": 493,
+      "maxLines": 18160
+    },
+    "cursor/plugins": {
+      "branch": "main",
+      "head": "6e5454d3122958dd6a90e7299668a37cf2440ec3",
+      "digest": "c9c54d955dde2c75caf9ccf1a5540ade9ed952bcc2ebdf41b656dcbb34df83bb",
+      "eligible": 285,
+      "sampled": 385,
+      "maxLines": 63842
+    },
+    "miurla/morphic": {
+      "branch": "main",
+      "head": "3519a783427e437ffaa6755fe3d337116677d363",
+      "digest": "b982ae94ac3732b99677ca0974b1dfd18edd389401888c4759f7d2e6100b1300",
+      "eligible": 330,
+      "sampled": 347,
+      "maxLines": 8782
+    },
+    "wickenico/WailBrew": {
+      "branch": "main",
+      "head": "5ef17712187b6d4fc30e314322ebdecfac81c1ef",
+      "digest": "81a4214456e210251ff90bbf6bf102ace875bd8304485b3ee4b5869ab1213d7d",
+      "eligible": 431,
+      "sampled": 432,
+      "maxLines": 8373
+    },
+    "dotansimha/graphql-code-generator": {
+      "branch": "master",
+      "head": "453dee4ecb7017a4caafd6b121c4a524726800fb",
+      "digest": "750b4df4c4db1900cc414beefd78ca880de5a0477286cf34cfe6dac3c360b9ca",
+      "eligible": 504,
+      "sampled": 511,
+      "maxLines": 76908
+    },
+    "foundation/yeti": {
+      "branch": "develop",
+      "head": "dc356c4b7d44a3f8001d381645905f512e0cbed9",
+      "digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "eligible": 0,
+      "sampled": 1,
+      "maxLines": 0
+    },
+    "coreyhaines31/marketingskills": {
+      "branch": "main",
+      "head": "52e78c716af775e50b80f72025413872aa0b09b5",
+      "digest": "27cabb6612e26961b0471d86b6281f741339e3c2321e335f9f6d8556e64ca483",
+      "eligible": 173,
+      "sampled": 177,
+      "maxLines": 31847
+    },
+    "material-extensions/vscode-material-icon-theme": {
+      "branch": "main",
+      "head": "a13e818f353cf02ba5349ee7b371693e202781e8",
+      "digest": "aa6b3d75f2f3c354c5fd47eb84403891511737fc749c4a275aa94bd68701daa5",
+      "eligible": 409,
+      "sampled": 414,
+      "maxLines": 5506
+    },
+    "invoicerr-app/invoicerr": {
+      "branch": "dev",
+      "head": "92200c45e5babcc5b24f9fa751d90c3e8581049e",
+      "digest": "bef99985276f81071f60f1302af3c5eaa673c6c1e9ca9b3e221715dcd7519ce5",
+      "eligible": 322,
+      "sampled": 334,
+      "maxLines": 15700
+    },
+    "Dictionarry-Hub/profilarr": {
+      "branch": "develop",
+      "head": "f0064576e2ab34433d28cda2d7f38dba42863cc6",
+      "digest": "9112473cd13fa9a40f09752983ae000e0bf55a80984d809d14b776bc6aa258ae",
+      "eligible": 491,
+      "sampled": 495,
+      "maxLines": 69857
+    },
+    "ReactiveX/rxjs": {
+      "branch": "master",
+      "head": "aa809af2ec0a51475253c9be17aeb42e1206215e",
+      "digest": "f7033a99f35aa43002a6c2160d30e0283b568d2ad1b74d4318753095fe026281",
+      "eligible": 7,
+      "sampled": 7,
+      "maxLines": 4134
+    },
+    "made-in-common/fontaine": {
+      "branch": "main",
+      "head": "c30f7477fb9c436d92f465259bcc91942f9db8f9",
+      "digest": "73fb010b91cfbe56c343558a37f4d42bca0ade7ce69936403bb347c9c490902f",
+      "eligible": 402,
+      "sampled": 408,
+      "maxLines": 10854
+    },
+    "retorquere/zotero-better-bibtex": {
+      "branch": "master",
+      "head": "0c578ffca7f4b89a72c542b434d61d5f7f6a4a4b",
+      "digest": "66746b21efa6c2fb538986cf29c3b7e3a5c5b574d5629d362c460a5f26bf86d5",
+      "eligible": 16,
+      "sampled": 16,
+      "maxLines": 185
+    },
+    "JoshuaKGoldberg/TypeStat": {
+      "branch": "main",
+      "head": "af98b690476992af96c0c6a635260ee9b544be94",
+      "digest": "43109b3e9cfc8ef296324c4f4f44d6f17fd885e6fb48437fcd912144b4a6b089",
+      "eligible": 504,
+      "sampled": 504,
+      "maxLines": 8137
+    },
+    "inikulin/parse5": {
+      "branch": "master",
+      "head": "2a029cd621ed3e30678dc93893fbf76e3001874f",
+      "digest": "014aeb7c91bd8fb5cdb8e6a44fbc848e1cc4511934767f1d70b7d7ddd38aa781",
+      "eligible": 490,
+      "sampled": 490,
+      "maxLines": 11549
+    },
+    "lmstudio-ai/lmstudio-js": {
+      "branch": "main",
+      "head": "4ac267de2ac5e0dacfe66258c1d972a0e2610eb2",
+      "digest": "7df4803acc76d224b805d3bdf63a21a618a5a5767654300d89a9f4f461cd139d",
+      "eligible": 281,
+      "sampled": 397,
+      "maxLines": 18630
+    },
+    "vrcx-team/VRCX": {
+      "branch": "master",
+      "head": "d3a4de583c45287e943147cf266d8d7418326478",
+      "digest": "c37b68cfebdce67cab3e917b1f9ba1adee586c525e6af62cb766e6e9f840bc45",
+      "eligible": 240,
+      "sampled": 248,
+      "maxLines": 96541
+    },
+    "mochajs/mocha": {
+      "branch": "main",
+      "head": "4b1f845ab86b0555fa56b78d2f0d2c1ea2ec3e39",
+      "digest": "40f87f96517e2585f1d1c0191d3fd190da19b0e32daca6db35eba2e85d63568f",
+      "eligible": 502,
+      "sampled": 506,
+      "maxLines": 79278
+    },
+    "MCSManager/MCSManager": {
+      "branch": "master",
+      "head": "701cc7722ce2d41aca6962ac20dbb0680ee96d9f",
+      "digest": "d1439aeae6f86a82abb313753e5ac6e54f3910302981187ff7ec9c75767d358a",
+      "eligible": 240,
+      "sampled": 244,
+      "maxLines": 37022
+    },
+    "aeharding/voyager": {
+      "branch": "main",
+      "head": "197921d7172047f89b6e3d3e872f149ed2feb44b",
+      "digest": "4e5d4d568c521a31dd047c1785570fc22a5216ffcfe685a03379b1599132ff0e",
+      "eligible": 371,
+      "sampled": 377,
+      "maxLines": 18991
+    },
+    "poooi/poi": {
+      "branch": "master",
+      "head": "a8316b55c458da00fa2f7fe4ad7d1ca1c20a2123",
+      "digest": "3a640ae2dd32bcfe68ea0530a452b5e741eb410d95d1c7d0636ba12b3b793970",
+      "eligible": 83,
+      "sampled": 87,
+      "maxLines": 13711
+    },
+    "cashew-labs/libretto": {
+      "branch": "main",
+      "head": "b51b733914db6a99b42b6e24ff836adf2f8ea07b",
+      "digest": "b612ae12633c051b9ae176b0161756fa81b8733f0c24f69fd091af680df79b30",
+      "eligible": 367,
+      "sampled": 398,
+      "maxLines": 37032
+    },
+    "jeffvli/feishin": {
+      "branch": "development",
+      "head": "6945af695f2eaa81b4d483ff3810f94f3ad21503",
+      "digest": "b172350565e8017a280f391d3ec96931f86145f45ad724378c6ea0b755f4d0da",
+      "eligible": 321,
+      "sampled": 331,
+      "maxLines": 35797
+    },
+    "coder/code-server": {
+      "branch": "main",
+      "head": "751866207549b7ba49ae5a9145fb56ae07bf2ea7",
+      "digest": "8e9488b1a2140726b03079c17ff5a0c3843559dd228bb7005fb2c344038b6d24",
+      "eligible": 284,
+      "sampled": 371,
+      "maxLines": 1117
+    },
+    "mohitagw15856/pm-claude-skills": {
+      "branch": "main",
+      "head": "dd1b8b145aaa4642dc255774221c7455cfc57b06",
+      "digest": "23713f50efe351933102c1aaa954a08db4eaf6290c49a89ef10df45f5b0c70f9",
+      "eligible": 377,
+      "sampled": 417,
+      "maxLines": 266756
+    },
+    "ooples/token-optimizer-mcp": {
+      "branch": "master",
+      "head": "f69998d4da1ad75e37253a6918d68605da24b408",
+      "digest": "9c87b9a4089a01a3ec709ea5f069b902b92ff90f4b85b4c625589ce905d68a3b",
+      "eligible": 444,
+      "sampled": 460,
+      "maxLines": 285304
+    },
+    "kanbn/kan": {
+      "branch": "main",
+      "head": "e6c23e74b20bda73ca37e6f4f9cb7df40f75bb00",
+      "digest": "2d97873d3688eece9be28a49d1bb478ca8c0f8c433f9a13afa131e2eae176877",
+      "eligible": 399,
+      "sampled": 405,
+      "maxLines": 92919
+    }
+  }
+}

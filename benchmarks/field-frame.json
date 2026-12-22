@@ -1,0 +1,1979 @@
+{
+  "time": "2026-12-21T21:02:11.010Z",
+  "algorithm": "SHA-256 over LF-normalized UTF-8 contents",
+  "digests": {
+    "benchmarks/field-sampling.md": "dab0042e646a992611f53bfecc8541f87bc425027936b2870215c5a9fa17b266",
+    "benchmarks/external-frame.json": "6bd4e68eef0fa9c06c8be3b21f723c59b5123840518a483653eb2c04fe2ffb91",
+    "benchmarks/external-lock.json": "bde4d840bdfb0bf263815279bc2066bb4629859e7daf2dd61744ecca48e2b231",
+    "benchmarks/external-outcomes.json": "d96e2604220da1156faac0c8089cd188c3dcb0de7f2d243c87822fdd595dac47",
+    "benchmarks/history-lock.json": "02238a89ad0443f5020844bdc1d226e7e704ef067424ccaa0c51a3c5233a90a2",
+    "benchmarks/priority-protocol.md": "826982375d02644067e7dae030b4c8a24a109d29c4f22010c3c0fd6287861741"
+  },
+  "window": {
+    "from": "2025-01-01T00:00:00Z",
+    "to": "2026-11-15T23:59:59Z",
+    "through": "2026-12-18T23:59:59Z"
+  },
+  "ruleset": "3ed8df92012864135d1c2bb352652c26f32d48ed177764bb8f4f1333a8eeeb76",
+  "activity": {
+    "previous": 76,
+    "additional": 141,
+    "frame": 1587,
+    "ignored": []
+  },
+  "projects": {
+    "tscircuit/tscircuit": {
+      "language": "TypeScript",
+      "stars": 3224,
+      "branch": "main",
+      "head": "82e1029849c42adcaafd51d1f62e32b284e2b3a6",
+      "size": 12242,
+      "merged": 5843,
+      "changes": 5632
+    },
+    "posit-dev/positron": {
+      "language": "TypeScript",
+      "stars": 4390,
+      "branch": "main",
+      "head": "ad07a9c415ba4b811917885f6d2807136a2429b0",
+      "size": 413714,
+      "merged": 7082,
+      "changes": 4698
+    },
+    "cloudflare/workers-sdk": {
+      "language": "TypeScript",
+      "stars": 4837,
+      "branch": "main",
+      "head": "9edc37d27941d2fc636460dcff62e56f2580cd38",
+      "size": 170535,
+      "merged": 8254,
+      "changes": 4577
+    },
+    "jellyfin/jellyfin-web": {
+      "language": "JavaScript",
+      "stars": 4056,
+      "branch": "master",
+      "head": "3442d92d65d281b264a13c3337a5d10d21c581c2",
+      "size": 217490,
+      "merged": 4276,
+      "changes": 5726
+    },
+    "carbon-design-system/carbon-components-svelte": {
+      "language": "TypeScript",
+      "stars": 2931,
+      "branch": "master",
+      "head": "7cf7ab8fc02fc80261ef28d677d2ec48fff144d9",
+      "size": 175287,
+      "merged": 4224,
+      "changes": 6763
+    },
+    "zed-industries/extensions": {
+      "language": "JavaScript",
+      "stars": 2015,
+      "branch": "main",
+      "head": "4bb96184380da86d03147829ac274043c250b41c",
+      "size": 9785,
+      "merged": 5359,
+      "changes": 4094
+    },
+    "surveyjs/survey-library": {
+      "language": "TypeScript",
+      "stars": 4952,
+      "branch": "master",
+      "head": "e297fd681f50907ca216f0b00dce3fe292de5883",
+      "size": 400330,
+      "merged": 4757,
+      "changes": 3868
+    },
+    "remix-project-org/remix-project": {
+      "language": "TypeScript",
+      "stars": 3131,
+      "branch": "master",
+      "head": "58aa28e6c1e4bb8063535d6fca9c5f8e13ddc2fd",
+      "size": 362171,
+      "merged": 3628,
+      "changes": 8135
+    },
+    "medplum/medplum": {
+      "language": "TypeScript",
+      "stars": 2881,
+      "branch": "main",
+      "head": "5934d372d99d2378f1e27573c15f73febf825a1e",
+      "size": 485763,
+      "merged": 7471,
+      "changes": 3446
+    },
+    "supabase/cli": {
+      "language": "TypeScript",
+      "stars": 2486,
+      "branch": "develop",
+      "head": "22748767d038c05284a86f6e221f4754dde4aed3",
+      "size": 368344,
+      "merged": 3784,
+      "changes": 3210
+    },
+    "rocicorp/mono": {
+      "language": "TypeScript",
+      "stars": 3471,
+      "branch": "main",
+      "head": "a3ad03d029899d340a396c6c6b9772cf3bf61daf",
+      "size": 472658,
+      "merged": 5545,
+      "changes": 3178
+    },
+    "openupm/openupm": {
+      "language": "JavaScript",
+      "stars": 1933,
+      "branch": "master",
+      "head": "ba9f81a392442484a669cfe180ff3a20263dbfd0",
+      "size": 24831,
+      "merged": 6501,
+      "changes": 3136
+    },
+    "liam-hq/liam": {
+      "language": "TypeScript",
+      "stars": 5202,
+      "branch": "main",
+      "head": "c138d8d934ff412ff19a4d078a1872212c78467b",
+      "size": 150802,
+      "merged": 3002,
+      "changes": 10396
+    },
+    "kubb-labs/kubb": {
+      "language": "TypeScript",
+      "stars": 1884,
+      "branch": "main",
+      "head": "13b1a8d11b0cf605432b039b8d9978ea8c7921bf",
+      "size": 148920,
+      "merged": 2780,
+      "changes": 6572
+    },
+    "traycerai/traycer": {
+      "language": "TypeScript",
+      "stars": 1915,
+      "branch": "main",
+      "head": "3c5fe25b699ca70246b7725549b2271ee20fad6e",
+      "size": 383476,
+      "merged": 4314,
+      "changes": 2665
+    },
+    "aws/aws-toolkit-vscode": {
+      "language": "TypeScript",
+      "stars": 1998,
+      "branch": "master",
+      "head": "8ce9fbeb32a92370800297f675b994594b878401",
+      "size": 176687,
+      "merged": 3723,
+      "changes": 2603
+    },
+    "streetsidesoftware/cspell": {
+      "language": "TypeScript",
+      "stars": 1713,
+      "branch": "main",
+      "head": "7c9f9efd4887271618f7ebc7efee79900dd5a5e4",
+      "size": 491033,
+      "merged": 6027,
+      "changes": 2477
+    },
+    "mempool/mempool": {
+      "language": "TypeScript",
+      "stars": 2910,
+      "branch": "master",
+      "head": "e954415968783836f0237e1b5d720badbd951f3a",
+      "size": 107608,
+      "merged": 3736,
+      "changes": 2370
+    },
+    "linuxfoundation/crowd.dev": {
+      "language": "TypeScript",
+      "stars": 3377,
+      "branch": "main",
+      "head": "77a65de049ca97d22fe567807cb28bb7935d5d1e",
+      "size": 66038,
+      "merged": 3946,
+      "changes": 2331
+    },
+    "MALSync/MALSync": {
+      "language": "TypeScript",
+      "stars": 3058,
+      "branch": "master",
+      "head": "bd24c0c172ad637a29d6f185f630531200559723",
+      "size": 25233,
+      "merged": 2305,
+      "changes": 3193
+    },
+    "XRPLF/xrpl-dev-portal": {
+      "language": "TypeScript",
+      "stars": 2326,
+      "branch": "master",
+      "head": "cef1341d2299165e35c62359134c6b0648b9c44c",
+      "size": 420145,
+      "merged": 2304,
+      "changes": 2909
+    },
+    "microsoft/vscode-mssql": {
+      "language": "TypeScript",
+      "stars": 1932,
+      "branch": "main",
+      "head": "bc84f919f345eec3492e88da8bb6938ce35c0669",
+      "size": 250316,
+      "merged": 3142,
+      "changes": 2274
+    },
+    "generaltranslation/inlang": {
+      "language": "TypeScript",
+      "stars": 2016,
+      "branch": "main",
+      "head": "ccda075b94b1bb4d89da770aba3ba98fde1e7961",
+      "size": 252614,
+      "merged": 2210,
+      "changes": 2303
+    },
+    "BlueWallet/BlueWallet": {
+      "language": "TypeScript",
+      "stars": 3388,
+      "branch": "master",
+      "head": "043e36733359828dcf3dae9154623db6272832cc",
+      "size": 218035,
+      "merged": 5247,
+      "changes": 2208
+    },
+    "phcode-dev/phoenix": {
+      "language": "JavaScript",
+      "stars": 3029,
+      "branch": "main",
+      "head": "88598e4a58a6c14e1720b0240b9e8c4b524090d0",
+      "size": 218965,
+      "merged": 2172,
+      "changes": 3102
+    },
+    "UI5/webcomponents": {
+      "language": "TypeScript",
+      "stars": 1805,
+      "branch": "main",
+      "head": "7902973d4ce8d58d0c9a4e438ae2947b11ef537f",
+      "size": 199832,
+      "merged": 4453,
+      "changes": 2166
+    },
+    "Shelf-nu/shelf.nu": {
+      "language": "TypeScript",
+      "stars": 3074,
+      "branch": "main",
+      "head": "7593cc5410e4250db32dc0e98ce29102d365a2b9",
+      "size": 111543,
+      "merged": 2145,
+      "changes": 8913
+    },
+    "warp-drive-data/warp-drive": {
+      "language": "TypeScript",
+      "stars": 3161,
+      "branch": "main",
+      "head": "809dc336f89ae408d8e858f6503a2a07cc09cf99",
+      "size": 405581,
+      "merged": 2329,
+      "changes": 2133
+    },
+    "wevm/viem": {
+      "language": "TypeScript",
+      "stars": 3643,
+      "branch": "main",
+      "head": "136c163e5fbd7ece8faa10b640cb78154672a503",
+      "size": 455690,
+      "merged": 3166,
+      "changes": 2047
+    },
+    "bitpay/bitcore": {
+      "language": "TypeScript",
+      "stars": 4978,
+      "branch": "master",
+      "head": "c46fe994c7f7f18ffc03b0bbdae1cb797dd49740",
+      "size": 181934,
+      "merged": 2021,
+      "changes": 2400
+    },
+    "SchemaStore/schemastore": {
+      "language": "JavaScript",
+      "stars": 3904,
+      "branch": "master",
+      "head": "b647cd60d8c458568d1ca69b6565cb5b2e2f9707",
+      "size": 45464,
+      "merged": 5623,
+      "changes": 1975
+    },
+    "scraly/developers-conferences-agenda": {
+      "language": "JavaScript",
+      "stars": 2011,
+      "branch": "main",
+      "head": "9a71cd8b1b16cd78017f7200f93e6859ecbd0b2a",
+      "size": 17759,
+      "merged": 2178,
+      "changes": 1956
+    },
+    "DestinyItemManager/DIM": {
+      "language": "TypeScript",
+      "stars": 2180,
+      "branch": "master",
+      "head": "6d19cdf86972abba25f12e870bad1aea3c973c03",
+      "size": 489475,
+      "merged": 5919,
+      "changes": 1927
+    },
+    "getsentry/sentry-react-native": {
+      "language": "TypeScript",
+      "stars": 1832,
+      "branch": "main",
+      "head": "863b489734972f9119986288466cf6693e30a5ec",
+      "size": 106579,
+      "merged": 2564,
+      "changes": 1897
+    },
+    "ParabolInc/parabol": {
+      "language": "TypeScript",
+      "stars": 2023,
+      "branch": "master",
+      "head": "99d6c01589bf4d7e389cad42d9659608bb56111b",
+      "size": 168989,
+      "merged": 5589,
+      "changes": 1892
+    },
+    "primer/react": {
+      "language": "TypeScript",
+      "stars": 3959,
+      "branch": "main",
+      "head": "4dca8fd23d53c4b5686ac9302d999750942f2590",
+      "size": 427683,
+      "merged": 4910,
+      "changes": 1887
+    },
+    "VisActor/VTable": {
+      "language": "TypeScript",
+      "stars": 3705,
+      "branch": "develop",
+      "head": "559b47dc74e9a2732a2b1a6a70190c492d8348a5",
+      "size": 171593,
+      "merged": 1880,
+      "changes": 3875
+    },
+    "garden-co/classic-jazz": {
+      "language": "TypeScript",
+      "stars": 2534,
+      "branch": "main",
+      "head": "e51832fd1f495a771d89f9c26aa9f6a62c3e0690",
+      "size": 197656,
+      "merged": 1780,
+      "changes": 7510
+    },
+    "dotnet/vscode-csharp": {
+      "language": "TypeScript",
+      "stars": 3084,
+      "branch": "main",
+      "head": "49f86200b9bfe518603644ac576db6df016b5882",
+      "size": 51760,
+      "merged": 1757,
+      "changes": 2573
+    },
+    "web-infra-dev/modern.js": {
+      "language": "TypeScript",
+      "stars": 5056,
+      "branch": "main",
+      "head": "1c222172c2f34e7b1ecca5fb386e16da41770320",
+      "size": 359508,
+      "merged": 6880,
+      "changes": 1740
+    },
+    "aws-powertools/powertools-lambda-typescript": {
+      "language": "TypeScript",
+      "stars": 1798,
+      "branch": "main",
+      "head": "5f8d7585b7f061f9146c50ae505fda72d0d6a8ea",
+      "size": 52286,
+      "merged": 3687,
+      "changes": 1708
+    },
+    "VisActor/VChart": {
+      "language": "TypeScript",
+      "stars": 1863,
+      "branch": "develop",
+      "head": "8add72fe935f54a73e71dc50f2aaa04bb08033df",
+      "size": 349070,
+      "merged": 1656,
+      "changes": 1840
+    },
+    "redpanda-data/console": {
+      "language": "TypeScript",
+      "stars": 4359,
+      "branch": "master",
+      "head": "d23f4850fa6c98a6c8a0c616d6bd7c2ef4d445e9",
+      "size": 102742,
+      "merged": 1656,
+      "changes": 2980
+    },
+    "camunda/camunda-modeler": {
+      "language": "JavaScript",
+      "stars": 1746,
+      "branch": "develop",
+      "head": "a1def44d3dd1a9bdc2562ab22c0403a99016edc2",
+      "size": 205192,
+      "merged": 1736,
+      "changes": 1643
+    },
+    "umap-project/umap": {
+      "language": "JavaScript",
+      "stars": 1651,
+      "branch": "master",
+      "head": "9f4eef9d833b8a3aeb8ee836f6ee35ba11a2316b",
+      "size": 97570,
+      "merged": 1642,
+      "changes": 2218
+    },
+    "ncdai/chanhdai.com": {
+      "language": "TypeScript",
+      "stars": 2462,
+      "branch": "main",
+      "head": "74ad65f1ece913bccc999555a122060e404c87dc",
+      "size": 30831,
+      "merged": 1639,
+      "changes": 3978
+    },
+    "mezonai/mezon": {
+      "language": "TypeScript",
+      "stars": 2050,
+      "branch": "main",
+      "head": "af1dffb4b897c45a9706963fa8bf76c021330f7f",
+      "size": 242669,
+      "merged": 1612,
+      "changes": 16859
+    },
+    "web-infra-dev/rspress": {
+      "language": "TypeScript",
+      "stars": 2386,
+      "branch": "main",
+      "head": "6b44601d25a66117ae1b8eddb88e4179d0cd0aee",
+      "size": 38431,
+      "merged": 2780,
+      "changes": 1601
+    },
+    "huggingface/huggingface.js": {
+      "language": "TypeScript",
+      "stars": 2650,
+      "branch": "main",
+      "head": "725462209dfd4e01638f728e07e25e98dd3fa462",
+      "size": 23287,
+      "merged": 1818,
+      "changes": 1593
+    },
+    "event-catalog/eventcatalog": {
+      "language": "TypeScript",
+      "stars": 3030,
+      "branch": "main",
+      "head": "eb272a6b723b1d32c114aa59f053c170bb19acd5",
+      "size": 234724,
+      "merged": 1830,
+      "changes": 1539
+    },
+    "frappe/crm": {
+      "language": "JavaScript",
+      "stars": 4167,
+      "branch": "develop",
+      "head": "446f880a86619b052a14cbd4cf3c08b1e3b1381b",
+      "size": 135499,
+      "merged": 1522,
+      "changes": 6309
+    },
+    "cloudscape-design/components": {
+      "language": "TypeScript",
+      "stars": 2710,
+      "branch": "main",
+      "head": "6ba772e101e80a14c0df90661432a95c8aa7fdf6",
+      "size": 72019,
+      "merged": 3747,
+      "changes": 1511
+    },
+    "open-telemetry/opentelemetry-demo": {
+      "language": "TypeScript",
+      "stars": 3506,
+      "branch": "main",
+      "head": "a361d0079be62ebd375be2b9655623b232dec9c2",
+      "size": 63986,
+      "merged": 2675,
+      "changes": 1484
+    },
+    "platformatic/platformatic": {
+      "language": "JavaScript",
+      "stars": 2204,
+      "branch": "main",
+      "head": "d3f797f029ee3f0082d6d3c557bf21b5e125674e",
+      "size": 69253,
+      "merged": 3852,
+      "changes": 1460
+    },
+    "streamlabs/desktop": {
+      "language": "TypeScript",
+      "stars": 4893,
+      "branch": "master",
+      "head": "5d5d8de9b222affcb49f59280606fa554716adf7",
+      "size": 249277,
+      "merged": 2079,
+      "changes": 1438
+    },
+    "sushi-labs/sushiswap": {
+      "language": "TypeScript",
+      "stars": 1940,
+      "branch": "master",
+      "head": "dbf55d22e292ce7d2352985d582347797eb1f086",
+      "size": 288863,
+      "merged": 1681,
+      "changes": 1435
+    },
+    "Maintainerr/Maintainerr": {
+      "language": "TypeScript",
+      "stars": 2496,
+      "branch": "development",
+      "head": "f4c2e9532dac40dc2bc3a9b359ad5fe1a74983ac",
+      "size": 30800,
+      "merged": 1424,
+      "changes": 3218
+    },
+    "obsidian-tasks-group/obsidian-tasks": {
+      "language": "TypeScript",
+      "stars": 4165,
+      "branch": "main",
+      "head": "3a8c8f5d9326f96a5990d279f3621aa1fc12cc9d",
+      "size": 66449,
+      "merged": 1422,
+      "changes": 4856
+    },
+    "parca-dev/parca": {
+      "language": "TypeScript",
+      "stars": 5036,
+      "branch": "main",
+      "head": "f3811f8979818e23563df8e9cc85acfb59af90a9",
+      "size": 158910,
+      "merged": 5537,
+      "changes": 1422
+    },
+    "zoriya/Kyoo": {
+      "language": "TypeScript",
+      "stars": 2575,
+      "branch": "master",
+      "head": "a8cf4e12976e498dcb0cc0baab56a66060ee4cbe",
+      "size": 110821,
+      "merged": 1407,
+      "changes": 2637
+    },
+    "auth0/nextjs-auth0": {
+      "language": "TypeScript",
+      "stars": 2319,
+      "branch": "main",
+      "head": "7e862d5218e988f98547debe1b1ee28eb645ecbd",
+      "size": 28343,
+      "merged": 1385,
+      "changes": 1605
+    },
+    "software-mansion/TypeGPU": {
+      "language": "TypeScript",
+      "stars": 3399,
+      "branch": "main",
+      "head": "63e8f698724b8e0506db7f3068f0144c3f4193ae",
+      "size": 368263,
+      "merged": 1379,
+      "changes": 1489
+    },
+    "gristlabs/grist-core": {
+      "language": "TypeScript",
+      "stars": 12230,
+      "branch": "main",
+      "head": "5fecfbce4c4c482c768fa74c69facde2971fb6a7",
+      "size": 57642,
+      "merged": 1372,
+      "changes": 2325
+    },
+    "vikejs/vike": {
+      "language": "TypeScript",
+      "stars": 5846,
+      "branch": "main",
+      "head": "e1f51bbd2963f8b5b5b5fd5ac1a6b0e7e5713312",
+      "size": 50128,
+      "merged": 1369,
+      "changes": 2678
+    },
+    "latitude-dev/latitude-llm": {
+      "language": "TypeScript",
+      "stars": 4779,
+      "branch": "development",
+      "head": "aefab7c39e4f3ed55d9715daea9adb8d3ed37e6f",
+      "size": 416580,
+      "merged": 1358,
+      "changes": 4942
+    },
+    "reactive/data-client": {
+      "language": "TypeScript",
+      "stars": 2039,
+      "branch": "master",
+      "head": "ac2d1654586de4f5e8d7e9913e47b50281972945",
+      "size": 460408,
+      "merged": 4014,
+      "changes": 1353
+    },
+    "RabbyHub/Rabby": {
+      "language": "TypeScript",
+      "stars": 1953,
+      "branch": "develop",
+      "head": "fde1fd87350151ec2d45769b0f66948a2fd7cec3",
+      "size": 205357,
+      "merged": 2836,
+      "changes": 1350
+    },
+    "suitenumerique/docs": {
+      "language": "TypeScript",
+      "stars": 17050,
+      "branch": "main",
+      "head": "2f11e887679c330d09a327f9655ec64197459b01",
+      "size": 187363,
+      "merged": 1348,
+      "changes": 2089
+    },
+    "edrlab/thorium-reader": {
+      "language": "TypeScript",
+      "stars": 2997,
+      "branch": "develop",
+      "head": "37f92cf3f059e53d05b797b60296f85ce00f35ab",
+      "size": 152450,
+      "merged": 1345,
+      "changes": 1616
+    },
+    "appium/appium-inspector": {
+      "language": "TypeScript",
+      "stars": 1934,
+      "branch": "main",
+      "head": "ff39c32ebeec32cd217c91b133f50600cbc9344c",
+      "size": 80976,
+      "merged": 2602,
+      "changes": 1329
+    },
+    "gnmyt/MySpeed": {
+      "language": "JavaScript",
+      "stars": 3074,
+      "branch": "development",
+      "head": "12242237b2dcd19f1997450f28580a7a48734ca3",
+      "size": 16732,
+      "merged": 1328,
+      "changes": 1425
+    },
+    "nodejs/nodejs.org": {
+      "language": "TypeScript",
+      "stars": 6887,
+      "branch": "main",
+      "head": "21d5dd04a17fa5394b2b826e1ccc7033a1f171e9",
+      "size": 119514,
+      "merged": 3191,
+      "changes": 1328
+    },
+    "ghostery/ghostery-extension": {
+      "language": "JavaScript",
+      "stars": 1783,
+      "branch": "main",
+      "head": "7e98ec4e8a8b46b2d737ea23b8cac1259c3b92fc",
+      "size": 72250,
+      "merged": 2177,
+      "changes": 1322
+    },
+    "withastro/starlight": {
+      "language": "TypeScript",
+      "stars": 9774,
+      "branch": "main",
+      "head": "e70987ff51b5e7f2330b51d9d09173967351ed92",
+      "size": 37657,
+      "merged": 3244,
+      "changes": 1321
+    },
+    "OpenNebula/one": {
+      "language": "JavaScript",
+      "stars": 1783,
+      "branch": "master",
+      "head": "ba9cb5dabb5493269b77bd19508daf258bff4916",
+      "size": 144510,
+      "merged": 2000,
+      "changes": 1311
+    },
+    "OhMyGuus/I-Still-Dont-Care-About-Cookies": {
+      "language": "JavaScript",
+      "stars": 4301,
+      "branch": "master",
+      "head": "d4728187136f973c9fd59266b7f629a8228ea144",
+      "size": 4552,
+      "merged": 1451,
+      "changes": 1305
+    },
+    "TheOdinProject/curriculum": {
+      "language": "JavaScript",
+      "stars": 13370,
+      "branch": "main",
+      "head": "9e279dda60e45fb55c68baba1af7e8a6e075cdfc",
+      "size": 159672,
+      "merged": 5123,
+      "changes": 1304
+    },
+    "hexclave/hexclave": {
+      "language": "TypeScript",
+      "stars": 6902,
+      "branch": "dev",
+      "head": "3a28aeb39e7217a453f26326497da59a8ccbbb84",
+      "size": 122324,
+      "merged": 1304,
+      "changes": 2669
+    },
+    "transloadit/uppy": {
+      "language": "TypeScript",
+      "stars": 31121,
+      "branch": "main",
+      "head": "0e0064d326a12175787976ac4549f289b2d0dbe6",
+      "size": 462883,
+      "merged": 2195,
+      "changes": 1299
+    },
+    "aliasvault/aliasvault": {
+      "language": "TypeScript",
+      "stars": 3688,
+      "branch": "main",
+      "head": "f14f1b445e262642dc791cb2051a58f282941cc6",
+      "size": 67671,
+      "merged": 1293,
+      "changes": 5344
+    },
+    "didi/mpx": {
+      "language": "JavaScript",
+      "stars": 3952,
+      "branch": "master",
+      "head": "271bcb2cbadb57ada5c65b44cd321e98bea05dad",
+      "size": 66484,
+      "merged": 1282,
+      "changes": 4042
+    },
+    "up-for-grabs/up-for-grabs.net": {
+      "language": "JavaScript",
+      "stars": 6052,
+      "branch": "gh-pages",
+      "head": "fa442044f866c94b77627ee8e4aa012fce89f53c",
+      "size": 37363,
+      "merged": 5214,
+      "changes": 1282
+    },
+    "mRs-/Black-Friday-Deals": {
+      "language": "JavaScript",
+      "stars": 2371,
+      "branch": "master",
+      "head": "7d36b31ba47db9cee5415ade62278c9d6fc8b696",
+      "size": 6177,
+      "merged": 1743,
+      "changes": 1279
+    },
+    "modelcontextprotocol/servers": {
+      "language": "TypeScript",
+      "stars": 93067,
+      "branch": "main",
+      "head": "27190e142ff46b7795382ebdb54bff916d751726",
+      "size": 36983,
+      "merged": 1272,
+      "changes": 4506
+    },
+    "vbenjs/vue-vben-admin": {
+      "language": "TypeScript",
+      "stars": 33960,
+      "branch": "main",
+      "head": "2eb9a3556ae275b53ea5c169137fd7e12aa20ff4",
+      "size": 49750,
+      "merged": 2023,
+      "changes": 1268
+    },
+    "sindresorhus/eslint-plugin-unicorn": {
+      "language": "JavaScript",
+      "stars": 5308,
+      "branch": "main",
+      "head": "8feeda3adf30ff982d4ea561f3c33a116b624e3d",
+      "size": 19668,
+      "merged": 1655,
+      "changes": 1264
+    },
+    "zenstackhq/zenstack": {
+      "language": "TypeScript",
+      "stars": 2976,
+      "branch": "dev",
+      "head": "7687836a95a150e04a6407ca40c6d57fb0687927",
+      "size": 16807,
+      "merged": 1262,
+      "changes": 1285
+    },
+    "nestjs/swagger": {
+      "language": "TypeScript",
+      "stars": 1909,
+      "branch": "master",
+      "head": "56caee192d46bd446a329618891d3178a3c7e9cc",
+      "size": 18169,
+      "merged": 2970,
+      "changes": 1261
+    },
+    "4gray/iptvnator": {
+      "language": "TypeScript",
+      "stars": 8145,
+      "branch": "master",
+      "head": "884ebdbe4e96a91b8a5d0d39794af24aaf42ba25",
+      "size": 304907,
+      "merged": 1260,
+      "changes": 2192
+    },
+    "usekaneo/kaneo": {
+      "language": "TypeScript",
+      "stars": 10136,
+      "branch": "main",
+      "head": "846e6399b25e85016f72fb2b151ce95115145886",
+      "size": 123975,
+      "merged": 1260,
+      "changes": 4225
+    },
+    "fuma-nama/fumadocs": {
+      "language": "TypeScript",
+      "stars": 13872,
+      "branch": "dev",
+      "head": "48b3ff7af0251cc28607545a5115ceec45598296",
+      "size": 162678,
+      "merged": 1256,
+      "changes": 3163
+    },
+    "modelcontextprotocol/modelcontextprotocol": {
+      "language": "TypeScript",
+      "stars": 9982,
+      "branch": "main",
+      "head": "4f01812225e7f3862d9ebf19de6b8e173e253102",
+      "size": 107616,
+      "merged": 1248,
+      "changes": 4521
+    },
+    "netlify/cli": {
+      "language": "TypeScript",
+      "stars": 1943,
+      "branch": "main",
+      "head": "34fe1e88e763ebfd2e7b879b029e3af53014db45",
+      "size": 291786,
+      "merged": 5049,
+      "changes": 1247
+    },
+    "video-dev/hls.js": {
+      "language": "TypeScript",
+      "stars": 17105,
+      "branch": "master",
+      "head": "7d51214f06e4b129cd0a4be8d063d8ab5ce5c722",
+      "size": 241021,
+      "merged": 3972,
+      "changes": 1247
+    },
+    "RSSNext/Folo": {
+      "language": "TypeScript",
+      "stars": 39535,
+      "branch": "dev",
+      "head": "0da9abaa2eb88e354ba5ddb927631f4ac3592496",
+      "size": 79780,
+      "merged": 1243,
+      "changes": 4726
+    },
+    "saltcorn/saltcorn": {
+      "language": "JavaScript",
+      "stars": 2104,
+      "branch": "master",
+      "head": "f32b175a9fc673b4e62aa8c1da45786d7700d4d2",
+      "size": 365619,
+      "merged": 2544,
+      "changes": 1243
+    },
+    "lucide-icons/lucide": {
+      "language": "TypeScript",
+      "stars": 26664,
+      "branch": "main",
+      "head": "b13ca521ef61ef05e1ec08b9535d45e082168c6d",
+      "size": 32858,
+      "merged": 2310,
+      "changes": 1240
+    },
+    "lingodotdev/lingo.dev": {
+      "language": "TypeScript",
+      "stars": 5397,
+      "branch": "main",
+      "head": "b2e6bf0d88522b419d1dc4c34a6fcf24e2488ff7",
+      "size": 44410,
+      "merged": 1237,
+      "changes": 1388
+    },
+    "logancyang/obsidian-copilot": {
+      "language": "TypeScript",
+      "stars": 8142,
+      "branch": "master",
+      "head": "f51137c0d0b1839153e7f8f24245a957db44153f",
+      "size": 189225,
+      "merged": 1474,
+      "changes": 1234
+    },
+    "notionnext-org/NotionNext": {
+      "language": "JavaScript",
+      "stars": 11964,
+      "branch": "main",
+      "head": "6378d361d2aa7b475d17e955238180b3175a4f03",
+      "size": 275588,
+      "merged": 1231,
+      "changes": 1275
+    },
+    "Tencent/tdesign-vue-next": {
+      "language": "TypeScript",
+      "stars": 2222,
+      "branch": "develop",
+      "head": "9b2e45d357d40741ef942023c14e1fcda6899740",
+      "size": 73481,
+      "merged": 2817,
+      "changes": 1224
+    },
+    "FluentRead/FluentRead": {
+      "language": "TypeScript",
+      "stars": 11628,
+      "branch": "main",
+      "head": "a6bb37d5c7bdccfab9ab3e3f31a45efef343cf10",
+      "size": 302079,
+      "merged": 1218,
+      "changes": 4384
+    },
+    "microsoft/vscode-pull-request-github": {
+      "language": "TypeScript",
+      "stars": 2650,
+      "branch": "main",
+      "head": "0f80c742e1d1947f3a5b60776a170393e795eaf5",
+      "size": 93381,
+      "merged": 2922,
+      "changes": 1213
+    },
+    "krausest/js-framework-benchmark": {
+      "language": "JavaScript",
+      "stars": 7505,
+      "branch": "master",
+      "head": "b1b9f732a174c03f5bc9ecc8b1aeec89ff04b144",
+      "size": 202695,
+      "merged": 1438,
+      "changes": 1212
+    },
+    "DefiLlama/chainlist": {
+      "language": "JavaScript",
+      "stars": 3130,
+      "branch": "main",
+      "head": "fbf8349bfcda5f8b3ce27bde65481e03b82ba61d",
+      "size": 16929,
+      "merged": 1930,
+      "changes": 1202
+    },
+    "open-telemetry/opentelemetry-js": {
+      "language": "TypeScript",
+      "stars": 3563,
+      "branch": "main",
+      "head": "a87d84147cf5f66c6a9155ff73f0aa594f73388f",
+      "size": 114672,
+      "merged": 2713,
+      "changes": 1201
+    },
+    "rsuite/rsuite": {
+      "language": "TypeScript",
+      "stars": 8700,
+      "branch": "main",
+      "head": "4d3ca5b518421db18da5daa73c4822e9a0c26563",
+      "size": 186776,
+      "merged": 1668,
+      "changes": 1201
+    },
+    "extension-js/extension.js": {
+      "language": "TypeScript",
+      "stars": 5241,
+      "branch": "main",
+      "head": "a95c9b810512ece0cbc7681a4a39d193d2596d6d",
+      "size": 56592,
+      "merged": 1193,
+      "changes": 2855
+    },
+    "wesbos/awesome-uses": {
+      "language": "JavaScript",
+      "stars": 5321,
+      "branch": "master",
+      "head": "d2ba231138d529b85a247d3f61ef82fb0e8131e9",
+      "size": 185375,
+      "merged": 1704,
+      "changes": 1192
+    },
+    "tolgee/tolgee-platform": {
+      "language": "TypeScript",
+      "stars": 4173,
+      "branch": "main",
+      "head": "5cccf262eee9fa8436bcb6d4751561d7325546ba",
+      "size": 298093,
+      "merged": 1752,
+      "changes": 1168
+    },
+    "googleapis/js-genai": {
+      "language": "TypeScript",
+      "stars": 1740,
+      "branch": "main",
+      "head": "ec5a3ecc89462a07c71b8531a62be8512a21081c",
+      "size": 162574,
+      "merged": 1161,
+      "changes": 1378
+    },
+    "MetaCubeX/metacubexd": {
+      "language": "TypeScript",
+      "stars": 4925,
+      "branch": "main",
+      "head": "5a2b79887fb1ac92ff93aa746367d76e4caa635f",
+      "size": 293577,
+      "merged": 1585,
+      "changes": 1152
+    },
+    "nodejs/undici": {
+      "language": "JavaScript",
+      "stars": 7849,
+      "branch": "main",
+      "head": "c0b7e00bc44ed62ca9a5b75fb9c017f6093761e9",
+      "size": 19781,
+      "merged": 2867,
+      "changes": 1151
+    },
+    "prisma/prisma-examples": {
+      "language": "TypeScript",
+      "stars": 6647,
+      "branch": "latest",
+      "head": "b8732b161e856fd79a1822f04640c095161ab13a",
+      "size": 134868,
+      "merged": 6130,
+      "changes": 1147
+    },
+    "rainbow-me/rainbow": {
+      "language": "TypeScript",
+      "stars": 4401,
+      "branch": "develop",
+      "head": "cac28b278935982d5f86420dee4c2be15774a21a",
+      "size": 293676,
+      "merged": 5240,
+      "changes": 1141
+    },
+    "Acode-Foundation/Acode": {
+      "language": "JavaScript",
+      "stars": 8286,
+      "branch": "main",
+      "head": "d9d570213415d7a95445ac7ffd0a84a5f2f9d759",
+      "size": 78139,
+      "merged": 1136,
+      "changes": 1138
+    },
+    "nestjs/nest-cli": {
+      "language": "TypeScript",
+      "stars": 2211,
+      "branch": "master",
+      "head": "db7bc2fc2ebdfb3b016be732399ea0ea1e5124de",
+      "size": 57314,
+      "merged": 2655,
+      "changes": 1128
+    },
+    "tabler/tabler": {
+      "language": "TypeScript",
+      "stars": 42287,
+      "branch": "dev",
+      "head": "897d0daddc0b45e31716f7c18a3e304fbc8cf98b",
+      "size": 436042,
+      "merged": 1337,
+      "changes": 1128
+    },
+    "documenso/documenso": {
+      "language": "TypeScript",
+      "stars": 16167,
+      "branch": "main",
+      "head": "9ffe6f6dddc080e511b3dfac22e9de7f7d1f28b5",
+      "size": 287604,
+      "merged": 1548,
+      "changes": 1127
+    },
+    "webstudio-is/webstudio": {
+      "language": "TypeScript",
+      "stars": 9255,
+      "branch": "main",
+      "head": "1826be0193e96225e8c36cfcd3cba1d556573118",
+      "size": 158932,
+      "merged": 4165,
+      "changes": 1122
+    },
+    "Zettlr/Zettlr": {
+      "language": "TypeScript",
+      "stars": 14053,
+      "branch": "develop",
+      "head": "0d6f36fccba5e75342b89dbde712177e6186fc91",
+      "size": 157201,
+      "merged": 1121,
+      "changes": 1279
+    },
+    "huggingface/chat-ui": {
+      "language": "TypeScript",
+      "stars": 11082,
+      "branch": "main",
+      "head": "f59eddd70fa279c0924b80ea3bbeebc48daad942",
+      "size": 18961,
+      "merged": 1455,
+      "changes": 1114
+    },
+    "DouyinFE/semi-design": {
+      "language": "TypeScript",
+      "stars": 10862,
+      "branch": "main",
+      "head": "7db305200a2b0fd2b20f0559819f2fa55631e2ba",
+      "size": 67526,
+      "merged": 1108,
+      "changes": 1343
+    },
+    "maplibre/maputnik": {
+      "language": "TypeScript",
+      "stars": 2683,
+      "branch": "main",
+      "head": "44da872f7747345f29ae9124843bbf499da9c705",
+      "size": 335089,
+      "merged": 1292,
+      "changes": 1098
+    },
+    "onlook-dev/onlook": {
+      "language": "TypeScript",
+      "stars": 28435,
+      "branch": "main",
+      "head": "36fa3a8c4b638fdc2d04adcfdda1ad3f86cf6e8e",
+      "size": 97666,
+      "merged": 1826,
+      "changes": 1096
+    },
+    "microsoft/vscode-react-native": {
+      "language": "TypeScript",
+      "stars": 2740,
+      "branch": "master",
+      "head": "1edfa3771516ed75a72ab83b3ca907db6419f473",
+      "size": 38525,
+      "merged": 1413,
+      "changes": 1095
+    },
+    "pt-plugins/PT-depiler": {
+      "language": "TypeScript",
+      "stars": 2798,
+      "branch": "master",
+      "head": "897aa7a7de27bdf5fc84d43aa6de4df6a628a85a",
+      "size": 20751,
+      "merged": 1093,
+      "changes": 1912
+    },
+    "parse-community/parse-server": {
+      "language": "JavaScript",
+      "stars": 21401,
+      "branch": "alpha",
+      "head": "244d86ef239e469d008ad55f66bfcf58aa13cfa8",
+      "size": 159577,
+      "merged": 1350,
+      "changes": 1083
+    },
+    "cheeriojs/cheerio": {
+      "language": "TypeScript",
+      "stars": 30573,
+      "branch": "main",
+      "head": "583f88b8b1d03f2388140c8025317f9b5e2a1cfa",
+      "size": 24633,
+      "merged": 3310,
+      "changes": 1072
+    },
+    "betaflight/betaflight-app": {
+      "language": "TypeScript",
+      "stars": 3378,
+      "branch": "master",
+      "head": "a9af3ade5fa01f1f497a72e620c0976022a6145f",
+      "size": 174527,
+      "merged": 3590,
+      "changes": 1071
+    },
+    "phaserjs/phaser": {
+      "language": "JavaScript",
+      "stars": 41119,
+      "branch": "master",
+      "head": "f23171b8caf432b53c2600fe4bfdb40a608ea08e",
+      "size": 487577,
+      "merged": 1107,
+      "changes": 1070
+    },
+    "twbs/bootstrap": {
+      "language": "JavaScript",
+      "stars": 175224,
+      "branch": "main",
+      "head": "8d9ee6c2fe5588d64be36acc3689d1a0862b3b00",
+      "size": 333113,
+      "merged": 3273,
+      "changes": 1070
+    },
+    "quint-co/quint": {
+      "language": "TypeScript",
+      "stars": 2420,
+      "branch": "main",
+      "head": "6cd3bec2566995f74690dd2cb89766ddf2715284",
+      "size": 93643,
+      "merged": 1068,
+      "changes": 1813
+    },
+    "chhoumann/quickadd": {
+      "language": "TypeScript",
+      "stars": 2426,
+      "branch": "master",
+      "head": "0c72994bf707ab99f8210d1dde83cd41859144f2",
+      "size": 113787,
+      "merged": 1067,
+      "changes": 1101
+    },
+    "bigcapitalhq/bigcapital": {
+      "language": "TypeScript",
+      "stars": 4345,
+      "branch": "develop",
+      "head": "30729368263bf0bcffec8dd2e92778ccf752fd9d",
+      "size": 57752,
+      "merged": 1066,
+      "changes": 1472
+    },
+    "microsoft/rushstack": {
+      "language": "TypeScript",
+      "stars": 6517,
+      "branch": "main",
+      "head": "2814b6572403c7cb3f745e329fa9fac6a067727b",
+      "size": 246562,
+      "merged": 1632,
+      "changes": 1059
+    },
+    "pulumi/examples": {
+      "language": "TypeScript",
+      "stars": 2585,
+      "branch": "master",
+      "head": "d7c0137629c0a66e67e559285d271ac6124c988a",
+      "size": 162245,
+      "merged": 2081,
+      "changes": 1054
+    },
+    "malloydata/malloy": {
+      "language": "TypeScript",
+      "stars": 2643,
+      "branch": "main",
+      "head": "8ef917a3018fd4c94b19ab03b3ea41d7b27f254c",
+      "size": 378435,
+      "merged": 1949,
+      "changes": 1053
+    },
+    "microsoft/pxt": {
+      "language": "TypeScript",
+      "stars": 2317,
+      "branch": "master",
+      "head": "a124ae650d9a0e3ef8ec0fc8237ed8b1883f33e3",
+      "size": 374263,
+      "merged": 7135,
+      "changes": 1053
+    },
+    "wakujs/waku": {
+      "language": "TypeScript",
+      "stars": 6509,
+      "branch": "main",
+      "head": "f02df2b634ecc9571f1ce3ccf947eb0a423b734a",
+      "size": 12946,
+      "merged": 1789,
+      "changes": 1043
+    },
+    "tc39/test262": {
+      "language": "JavaScript",
+      "stars": 2883,
+      "branch": "main",
+      "head": "3bdf15a6e251c469fea90cc613486b84272785a7",
+      "size": 108691,
+      "merged": 1910,
+      "changes": 1040
+    },
+    "graphile/crystal": {
+      "language": "TypeScript",
+      "stars": 12938,
+      "branch": "main",
+      "head": "d6ed3d50169f47dc2e23634ff51d1715f7b574bd",
+      "size": 131596,
+      "merged": 1037,
+      "changes": 5942
+    },
+    "reown-com/appkit": {
+      "language": "TypeScript",
+      "stars": 5457,
+      "branch": "main",
+      "head": "6ee9c0afd62aec79bc8122718f3ab8909a038c43",
+      "size": 162460,
+      "merged": 1639,
+      "changes": 1033
+    },
+    "serverless-heaven/serverless-webpack": {
+      "language": "JavaScript",
+      "stars": 1725,
+      "branch": "master",
+      "head": "9f99defb6744d24837e630df0fb773bfe4f64942",
+      "size": 31551,
+      "merged": 1683,
+      "changes": 1026
+    },
+    "loopbackio/loopback-next": {
+      "language": "TypeScript",
+      "stars": 5096,
+      "branch": "master",
+      "head": "c5469113a71598b747ea8a3c1f6ba0648efa40f3",
+      "size": 473240,
+      "merged": 7738,
+      "changes": 1015
+    },
+    "module-federation/core": {
+      "language": "JavaScript",
+      "stars": 2699,
+      "branch": "main",
+      "head": "c3e655a220f63ba979475ae256c05d6299aa42af",
+      "size": 462687,
+      "merged": 2460,
+      "changes": 1015
+    },
+    "wxt-dev/wxt": {
+      "language": "TypeScript",
+      "stars": 10876,
+      "branch": "main",
+      "head": "3ebddf22bd0e4d57e2c0f6e1bf444c124c519536",
+      "size": 12641,
+      "merged": 1288,
+      "changes": 1013
+    },
+    "tsedio/tsed": {
+      "language": "TypeScript",
+      "stars": 3095,
+      "branch": "production",
+      "head": "ac13d8b9b10cbbc2cad7236446bccf832dbd1b7f",
+      "size": 101117,
+      "merged": 1423,
+      "changes": 1012
+    },
+    "streamyfin/streamyfin": {
+      "language": "TypeScript",
+      "stars": 5445,
+      "branch": "develop",
+      "head": "17a883932a740e77910c9d4f0ef4cf047fdb963f",
+      "size": 95913,
+      "merged": 1010,
+      "changes": 1982
+    },
+    "EFForg/privacybadger": {
+      "language": "JavaScript",
+      "stars": 3918,
+      "branch": "master",
+      "head": "31f0654fd3a03fe0d6f103b57a2eb2d2ed6d069a",
+      "size": 62897,
+      "merged": 1008,
+      "changes": 1128
+    },
+    "webpro-nl/knip": {
+      "language": "TypeScript",
+      "stars": 12875,
+      "branch": "main",
+      "head": "b2f7695b913497e679070c35169b2ba7732980bf",
+      "size": 36208,
+      "merged": 1008,
+      "changes": 2527
+    },
+    "software-mansion/react-native-gesture-handler": {
+      "language": "TypeScript",
+      "stars": 6814,
+      "branch": "main",
+      "head": "9c70dd03831dc649c2cdda8d83f40e50ad4af95a",
+      "size": 244342,
+      "merged": 1522,
+      "changes": 1007
+    },
+    "doocs/md": {
+      "language": "TypeScript",
+      "stars": 13645,
+      "branch": "main",
+      "head": "e66801a132df4609f603307d0487122bc4856842",
+      "size": 72352,
+      "merged": 1286,
+      "changes": 998
+    },
+    "electron-userland/electron-builder": {
+      "language": "TypeScript",
+      "stars": 14744,
+      "branch": "master",
+      "head": "14cab4dc53d04dd8109f8953a91d48aa66d0c39e",
+      "size": 164890,
+      "merged": 2406,
+      "changes": 989
+    },
+    "stylelint/stylelint": {
+      "language": "JavaScript",
+      "stars": 11583,
+      "branch": "main",
+      "head": "d9e259a6893b87a282644f3565f73a08111461f6",
+      "size": 39015,
+      "merged": 2289,
+      "changes": 989
+    },
+    "uswds/uswds": {
+      "language": "JavaScript",
+      "stars": 7264,
+      "branch": "develop",
+      "head": "5775d507a62a81bfa28015746bcdce17bd083f8a",
+      "size": 187719,
+      "merged": 1192,
+      "changes": 986
+    },
+    "analogjs/analog": {
+      "language": "TypeScript",
+      "stars": 3224,
+      "branch": "beta",
+      "head": "fb084c7d150ab8511f40f29d397ac578ca118de9",
+      "size": 45031,
+      "merged": 981,
+      "changes": 1997
+    },
+    "chrisvel/tududi": {
+      "language": "JavaScript",
+      "stars": 3619,
+      "branch": "main",
+      "head": "26ecf456d5cb006778199319bb1ff10b1150bd64",
+      "size": 88694,
+      "merged": 980,
+      "changes": 1535
+    },
+    "angular-eslint/angular-eslint": {
+      "language": "TypeScript",
+      "stars": 1792,
+      "branch": "main",
+      "head": "1c85cf6a01e66fb5d89aa4a73dc67726611676a6",
+      "size": 24706,
+      "merged": 1625,
+      "changes": 976
+    },
+    "toss/es-toolkit": {
+      "language": "TypeScript",
+      "stars": 11419,
+      "branch": "main",
+      "head": "66ef48a28b5dad4e054d0ced542b7214abe01375",
+      "size": 22028,
+      "merged": 1363,
+      "changes": 972
+    },
+    "prymitive/karma": {
+      "language": "TypeScript",
+      "stars": 2703,
+      "branch": "main",
+      "head": "56bff7e98926d5fd02680dbcbfb3e899b44fa9da",
+      "size": 191727,
+      "merged": 4206,
+      "changes": 968
+    },
+    "supermemoryai/supermemory": {
+      "language": "TypeScript",
+      "stars": 32279,
+      "branch": "main",
+      "head": "b458b666774ef87b8eb6fda8a52145d39b30636f",
+      "size": 216097,
+      "merged": 959,
+      "changes": 1054
+    },
+    "stryker-mutator/stryker-js": {
+      "language": "TypeScript",
+      "stars": 3532,
+      "branch": "master",
+      "head": "1ac168c7e76901e1ef7b0b8afc8e31e3e53b4e9c",
+      "size": 139726,
+      "merged": 3995,
+      "changes": 953
+    },
+    "invertase/react-native-firebase": {
+      "language": "TypeScript",
+      "stars": 12340,
+      "branch": "main",
+      "head": "98e434ee83422e0e967c087f81238082a20ec60a",
+      "size": 117779,
+      "merged": 951,
+      "changes": 1402
+    },
+    "ember-cli/ember-cli": {
+      "language": "JavaScript",
+      "stars": 3233,
+      "branch": "master",
+      "head": "52274932cb9c3a483b72d832da2217dc554eea2f",
+      "size": 30501,
+      "merged": 4297,
+      "changes": 948
+    },
+    "runtipi/runtipi": {
+      "language": "TypeScript",
+      "stars": 9763,
+      "branch": "develop",
+      "head": "939168fabade072cf5530e807818dde7ea7502ff",
+      "size": 26397,
+      "merged": 1173,
+      "changes": 947
+    },
+    "ivmartel/dwv": {
+      "language": "JavaScript",
+      "stars": 1864,
+      "branch": "develop",
+      "head": "03000ce0bfa9da1bea8169fef4ddbe19c1c7a413",
+      "size": 274910,
+      "merged": 945,
+      "changes": 2259
+    },
+    "Syknapse/Contribute-To-This-Project": {
+      "language": "JavaScript",
+      "stars": 2578,
+      "branch": "master",
+      "head": "b7927df1d9c37a9e1f742452408d23d985e4f873",
+      "size": 30537,
+      "merged": 3407,
+      "changes": 944
+    },
+    "neoclide/coc.nvim": {
+      "language": "TypeScript",
+      "stars": 25124,
+      "branch": "master",
+      "head": "ae5e433c1369e02cdb4777521051d3873ed0ea56",
+      "size": 90744,
+      "merged": 1170,
+      "changes": 941
+    },
+    "IsmaelMartinez/teams-for-linux": {
+      "language": "JavaScript",
+      "stars": 5323,
+      "branch": "main",
+      "head": "7f5f81b032fac4fed732c1314358ee48ded4bd51",
+      "size": 24542,
+      "merged": 975,
+      "changes": 938
+    },
+    "WalletConnect/walletconnect-monorepo": {
+      "language": "TypeScript",
+      "stars": 1692,
+      "branch": "v2.0",
+      "head": "7e085d2f1d9c79e6a7fce97d54e2f5f87fa547ac",
+      "size": 115377,
+      "merged": 933,
+      "changes": 1112
+    },
+    "firebase/firebase-tools": {
+      "language": "TypeScript",
+      "stars": 4506,
+      "branch": "main",
+      "head": "9f35b44a43495c4f837958a371d286c63a0f6860",
+      "size": 91361,
+      "merged": 932,
+      "changes": 1776
+    },
+    "cdk8s-team/cdk8s": {
+      "language": "JavaScript",
+      "stars": 4863,
+      "branch": "master",
+      "head": "a1bf50666f8ce3b4bc112448dba1b15a2276bb5f",
+      "size": 274843,
+      "merged": 2659,
+      "changes": 930
+    },
+    "sidorares/node-mysql2": {
+      "language": "TypeScript",
+      "stars": 4399,
+      "branch": "master",
+      "head": "12542e6a8104a4712d0cd30c231ac78751d60cc0",
+      "size": 179569,
+      "merged": 2461,
+      "changes": 923
+    },
+    "remarkablemark/html-react-parser": {
+      "language": "TypeScript",
+      "stars": 2433,
+      "branch": "master",
+      "head": "0ac7c28036d0b562de6b458c28133e2ce14b3fb3",
+      "size": 8279,
+      "merged": 2176,
+      "changes": 921
+    },
+    "gramps-project/gramps-web": {
+      "language": "JavaScript",
+      "stars": 1940,
+      "branch": "main",
+      "head": "f743d2d97f1265d2f8d627dbe15f27a71e7bcdb6",
+      "size": 21724,
+      "merged": 919,
+      "changes": 1610
+    },
+    "advplyr/audiobookshelf": {
+      "language": "JavaScript",
+      "stars": 15402,
+      "branch": "master",
+      "head": "b92e7516cdc9c865a2ba6d8b19b3042155ae3fda",
+      "size": 41644,
+      "merged": 917,
+      "changes": 1870
+    },
+    "graphql-hive/graphql-yoga": {
+      "language": "TypeScript",
+      "stars": 8537,
+      "branch": "main",
+      "head": "9c07581e29ba19e05af52335d8f9ea96e5acce76",
+      "size": 148592,
+      "merged": 1959,
+      "changes": 915
+    },
+    "unovue/reka-ui": {
+      "language": "TypeScript",
+      "stars": 7016,
+      "branch": "v2",
+      "head": "6348af090853282bd4303572b8aee15a358404ce",
+      "size": 46354,
+      "merged": 961,
+      "changes": 914
+    },
+    "processing/p5.js-web-editor": {
+      "language": "JavaScript",
+      "stars": 1726,
+      "branch": "develop",
+      "head": "a0e7c5f8958e1ae3c2bbb0c95902baf46baf6624",
+      "size": 127212,
+      "merged": 910,
+      "changes": 2651
+    },
+    "hayes/pothos": {
+      "language": "TypeScript",
+      "stars": 2631,
+      "branch": "main",
+      "head": "4a559232c3e965eb6d7612a5bf076b01f1bcf476",
+      "size": 100514,
+      "merged": 900,
+      "changes": 1323
+    },
+    "marktext/marktext": {
+      "language": "TypeScript",
+      "stars": 65157,
+      "branch": "develop",
+      "head": "b35418715b83cc1f83b66014a1d12c52886966fb",
+      "size": 95018,
+      "merged": 1433,
+      "changes": 899
+    },
+    "sitespeedio/sitespeed.io": {
+      "language": "JavaScript",
+      "stars": 5061,
+      "branch": "main",
+      "head": "4eb2e6948e8a3f4c6e492c199f8cc0f4c041da24",
+      "size": 478461,
+      "merged": 1362,
+      "changes": 897
+    },
+    "kwaroran/Risuai": {
+      "language": "TypeScript",
+      "stars": 1923,
+      "branch": "main",
+      "head": "95b12369d10604849a8b9b0fb3c6f401dd146afb",
+      "size": 89026,
+      "merged": 893,
+      "changes": 3307
+    },
+    "microsoft/rnx-kit": {
+      "language": "TypeScript",
+      "stars": 1741,
+      "branch": "main",
+      "head": "bcaaf3489ee8b0767da8c8c2f140a9ac6e154996",
+      "size": 176429,
+      "merged": 3792,
+      "changes": 888
+    },
+    "xyflow/xyflow": {
+      "language": "TypeScript",
+      "stars": 39457,
+      "branch": "main",
+      "head": "69efc8ec49fd8521326898377a568ece0870da7b",
+      "size": 47849,
+      "merged": 888,
+      "changes": 2007
+    },
+    "wcandillon/react-native-skia": {
+      "language": "TypeScript",
+      "stars": 8814,
+      "branch": "main",
+      "head": "b6f571fff5c3d454cfd50ccf7f9643dcdeef3e60",
+      "size": 372228,
+      "merged": 2056,
+      "changes": 883
+    },
+    "spartan-ng/spartan": {
+      "language": "TypeScript",
+      "stars": 3030,
+      "branch": "main",
+      "head": "bbdfe3c28a5cf187c135bd41b27354355f739848",
+      "size": 43316,
+      "merged": 881,
+      "changes": 1803
+    },
+    "GladysAssistant/Gladys": {
+      "language": "JavaScript",
+      "stars": 3299,
+      "branch": "master",
+      "head": "0e71c7e0ac0bab85e2a5d050773b650ebd1db810",
+      "size": 54298,
+      "merged": 1850,
+      "changes": 880
+    },
+    "oclif/oclif": {
+      "language": "TypeScript",
+      "stars": 9618,
+      "branch": "main",
+      "head": "1393d337e95954d8be29b136a4772944890ab89e",
+      "size": 15133,
+      "merged": 876,
+      "changes": 956
+    },
+    "weapp-tailwindcss/weapp-tailwindcss": {
+      "language": "TypeScript",
+      "stars": 1866,
+      "branch": "main",
+      "head": "20719fd0d9f33af4c4d103d3a99c180f2228d07b",
+      "size": 354952,
+      "merged": 872,
+      "changes": 3095
+    },
+    "ebkr/r2modmanPlus": {
+      "language": "TypeScript",
+      "stars": 2435,
+      "branch": "develop",
+      "head": "0fea0b8cce303182daa0a3b003e8b0f30c5008e3",
+      "size": 78901,
+      "merged": 870,
+      "changes": 1177
+    },
+    "conversejs/converse.js": {
+      "language": "JavaScript",
+      "stars": 3312,
+      "branch": "master",
+      "head": "25102fb2555ca185d371095d52ccddaf002abee9",
+      "size": 334495,
+      "merged": 865,
+      "changes": 1369
+    },
+    "margelo/nitro": {
+      "language": "TypeScript",
+      "stars": 2034,
+      "branch": "main",
+      "head": "970d7d4643acd7822a639aec907b1b52be48229a",
+      "size": 45823,
+      "merged": 863,
+      "changes": 908
+    },
+    "polkadot-js/apps": {
+      "language": "TypeScript",
+      "stars": 1821,
+      "branch": "master",
+      "head": "bfd8f80265ee4cf106431aea8c4c407a82621662",
+      "size": 368752,
+      "merged": 6961,
+      "changes": 860
+    },
+    "parse-community/parse-dashboard": {
+      "language": "JavaScript",
+      "stars": 3807,
+      "branch": "alpha",
+      "head": "6c751bc288ccb6b8a4501ac2184da6683d58a1b9",
+      "size": 24881,
+      "merged": 928,
+      "changes": 858
+    },
+    "aws-actions/configure-aws-credentials": {
+      "language": "TypeScript",
+      "stars": 3039,
+      "branch": "main",
+      "head": "a586352dc3cbf66a0fd58ddeec4a98adbcfbc440",
+      "size": 98365,
+      "merged": 853,
+      "changes": 1056
+    },
+    "Shopify/hydrogen": {
+      "language": "TypeScript",
+      "stars": 2194,
+      "branch": "main",
+      "head": "e9462998502981c1aeadd82dfb61c17ddccbf54d",
+      "size": 104325,
+      "merged": 1508,
+      "changes": 845
+    },
+    "tahowallet/extension": {
+      "language": "TypeScript",
+      "stars": 3202,
+      "branch": "main",
+      "head": "3eda426859abab8914ea75d68a0bd24d9cc17753",
+      "size": 90489,
+      "merged": 1611,
+      "changes": 841
+    },
+    "projen/projen": {
+      "language": "TypeScript",
+      "stars": 2962,
+      "branch": "main",
+      "head": "20a2d35525d948b41c1111179be30b4bc782aa59",
+      "size": 45113,
+      "merged": 3099,
+      "changes": 837
+    },
+    "gitkraken/vscode-gitlens": {
+      "language": "TypeScript",
+      "stars": 9995,
+      "branch": "main",
+      "head": "347a671419a7d6119d5174929195318fe61369c4",
+      "size": 234737,
+      "merged": 836,
+      "changes": 5020
+    },
+    "kulshekhar/ts-jest": {
+      "language": "TypeScript",
+      "stars": 7068,
+      "branch": "main",
+      "head": "0664e6c64f6ecfda5ff03cd9d6a8df4e26144122",
+      "size": 296275,
+      "merged": 2041,
+      "changes": 836
+    },
+    "ant-design/pro-components": {
+      "language": "TypeScript",
+      "stars": 4872,
+      "branch": "master",
+      "head": "9e75c607d1ad95011a7eab7a774d106ba2634906",
+      "size": 327532,
+      "merged": 2230,
+      "changes": 835
+    },
+    "code-charity/youtube": {
+      "language": "JavaScript",
+      "stars": 4733,
+      "branch": "master",
+      "head": "4e1c24d1bbf5d0ac98fcf76c53fe5bbcd5ef85c7",
+      "size": 23067,
+      "merged": 833,
+      "changes": 1110
+    },
+    "acacode/swagger-typescript-api": {
+      "language": "TypeScript",
+      "stars": 4127,
+      "branch": "main",
+      "head": "11edc23c76a73975f872ac0070ac1517ce7b03c1",
+      "size": 23266,
+      "merged": 830,
+      "changes": 846
+    },
+    "zotero/zotero": {
+      "language": "JavaScript",
+      "stars": 16252,
+      "branch": "main",
+      "head": "6a0f31565973c2f75967e0c2badb5793a550e46b",
+      "size": 249475,
+      "merged": 830,
+      "changes": 1840
+    },
+    "zws-im/zws": {
+      "language": "TypeScript",
+      "stars": 1845,
+      "branch": "main",
+      "head": "ccb8b5db1c3af3bec07e6f4a73dbd4db594a68e9",
+      "size": 34001,
+      "merged": 823,
+      "changes": 1440
+    },
+    "evidence-dev/evidence": {
+      "language": "TypeScript",
+      "stars": 7211,
+      "branch": "main",
+      "head": "a7015e3eef9f631cd86355a30390cb12d1070775",
+      "size": 321802,
+      "merged": 821,
+      "changes": 864
+    },
+    "jaredwray/cacheable": {
+      "language": "TypeScript",
+      "stars": 2012,
+      "branch": "main",
+      "head": "e31b22bce2943641ddcb4dbe71a163d2269016c0",
+      "size": 4854,
+      "merged": 952,
+      "changes": 821
+    },
+    "nukeop/nuclear": {
+      "language": "TypeScript",
+      "stars": 19207,
+      "branch": "master",
+      "head": "b5aea35263b03fe2425c4c31eaa249d03507e908",
+      "size": 227553,
+      "merged": 821,
+      "changes": 2361
+    },
+    "hodgef/simple-keyboard": {
+      "language": "JavaScript",
+      "stars": 2465,
+      "branch": "master",
+      "head": "da156153dcd26957da006fae58256d0e2cdb78e5",
+      "size": 50940,
+      "merged": 1835,
+      "changes": 815
+    },
+    "gethomepage/homepage": {
+      "language": "JavaScript",
+      "stars": 34155,
+      "branch": "dev",
+      "head": "feae383eaf5bfdafbe3c436b9d1ddd7bd62237ec",
+      "size": 58564,
+      "merged": 810,
+      "changes": 1004
+    },
+    "github-aws-runners/terraform-aws-github-runner": {
+      "language": "TypeScript",
+      "stars": 3210,
+      "branch": "main",
+      "head": "6a2e34622469283c81e75f0f9ac96e2475e068fa",
+      "size": 34604,
+      "merged": 1700,
+      "changes": 806
+    },
+    "seerr-team/seerr": {
+      "language": "TypeScript",
+      "stars": 13594,
+      "branch": "develop",
+      "head": "324893f75b22a1d5821d4dc8e39b2de3d8bd5771",
+      "size": 60794,
+      "merged": 1125,
+      "changes": 806
+    },
+    "Foundry376/Mailspring": {
+      "language": "TypeScript",
+      "stars": 18128,
+      "branch": "master",
+      "head": "0b69078b7e0d7eaab7dd253214bda09bdaa4a3b6",
+      "size": 163025,
+      "merged": 846,
+      "changes": 801
+    },
+    "sequelize/sequelize": {
+      "language": "TypeScript",
+      "stars": 30359,
+      "branch": "main",
+      "head": "0df572f96ec61fa421e1fda86eede3d10b6c10b3",
+      "size": 83587,
+      "merged": 2442,
+      "changes": 801
+    },
+    "linuxmint/cinnamon": {
+      "language": "JavaScript",
+      "stars": 5692,
+      "branch": "master",
+      "head": "9da20f268f4b72c822e7bbaf2317d065443d0bd6",
+      "size": 40267,
+      "merged": 2771,
+      "changes": 800
+    }
+  }
+}

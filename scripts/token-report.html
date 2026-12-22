@@ -1,0 +1,884 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none';script-src 'unsafe-inline';style-src 'unsafe-inline';base-uri 'none';form-action 'none'"
+    />
+    <title>Unslop · Tokenizer benchmark</title>
+    <style>
+      :root {
+        --ink: #182c37;
+        --muted: #516370;
+        --line: #d8e0df;
+        --paper: #f7f8f5;
+        --em: #096451;
+        --sea: #0d8069;
+        --navy: #364a76;
+        --rule: #eef2f1;
+        --warn: #923e29;
+        --pale: #e4f4eb;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        font:
+          15px/1.5 -apple-system,
+          BlinkMacSystemFont,
+          "Segoe UI",
+          system-ui,
+          sans-serif;
+        color: var(--ink);
+        background: var(--paper);
+        margin: 0;
+        font-variant-numeric: tabular-nums;
+      }
+      main,
+      header > div,
+      footer {
+        max-width: 1240px;
+        margin: auto;
+        padding: 0 32px;
+      }
+      header {
+        background: #122e39;
+        color: white;
+        border-top: 5px solid #54c7a9;
+      }
+      header > div {
+        padding-top: 30px;
+        padding-bottom: 30px;
+      }
+      .mast {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 24px;
+      }
+      .mark {
+        display: inline-flex;
+        justify-content: center;
+        align-items: center;
+        background: #baf1db;
+        color: #133428;
+        width: 33px;
+        height: 33px;
+        border-radius: 8px;
+        font-size: 22px;
+        font-weight: 850;
+      }
+      .eyebrow {
+        font-size: 12px;
+        text-transform: uppercase;
+        letter-spacing: 0.13em;
+        font-weight: 730;
+        color: var(--muted);
+      }
+      header .eyebrow {
+        color: #b3dcd7;
+      }
+      h1,
+      h2,
+      h3,
+      p {
+        margin: 0;
+      }
+      h1 {
+        font-size: clamp(28px, 4.2vw, 46px);
+        line-height: 1.12;
+        font-weight: 650;
+        letter-spacing: -0.036em;
+      }
+      h2 {
+        font-size: 23px;
+        letter-spacing: -0.025em;
+        line-height: 1.22;
+        margin-bottom: 7px;
+      }
+      h3 {
+        font-size: 16px;
+      }
+      header p {
+        max-width: 760px;
+        color: #d5e4e6;
+        margin-top: 12px;
+        line-height: 1.6;
+      }
+      section,
+      details {
+        border: 1px solid var(--line);
+        background: white;
+        border-radius: 14px;
+        padding: 24px;
+        margin-top: 18px;
+        box-shadow: 0 2px 3px #172d3710;
+      }
+      .row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 15px;
+        flex-wrap: wrap;
+      }
+      .filters,
+      .pair,
+      .foot {
+        display: grid;
+        gap: 14px;
+        grid-template-columns: 1.2fr 1.45fr 1fr;
+      }
+      .pair {
+        grid-template-columns: 1fr 1fr 1fr;
+        margin-top: 14px;
+      }
+      .foot {
+        grid-template-columns: 1fr 1fr;
+      }
+      label {
+        font-size: 13px;
+        font-weight: 650;
+        display: block;
+        min-width: 0;
+      }
+      select,
+      button,
+      input {
+        font: inherit;
+        color: var(--ink);
+        border: 1px solid #bfc9ce;
+        background: #fff;
+        border-radius: 7px;
+        padding: 10px 12px;
+      }
+      select,
+      input {
+        width: 100%;
+        font-size: 14px;
+        margin-top: 5px;
+        font-weight: 450;
+        text-overflow: ellipsis;
+      }
+      button {
+        cursor: pointer;
+        font-weight: 600;
+        font-size: 14px;
+      }
+      button:hover:not(:disabled) {
+        border-color: var(--em);
+        color: var(--em);
+      }
+      button:disabled {
+        color: #8a9a9c;
+        cursor: auto;
+      }
+      select:focus-visible,
+      input:focus-visible,
+      a:focus-visible,
+      button:focus-visible,
+      summary:focus-visible {
+        outline: 3px solid #dd951f;
+        outline-offset: 2px;
+      }
+      #pickALabel {
+        color: var(--em);
+      }
+      #pickBLabel {
+        color: var(--navy);
+      }
+      #explain,
+      .muted,
+      footer,
+      figcaption {
+        color: var(--muted);
+        font-size: 14px;
+      }
+      #explain {
+        margin-top: 14px;
+      }
+      .stats {
+        display: grid;
+        grid-template-columns: 1.35fr 1fr 1fr 1fr;
+        gap: 14px;
+        margin: 22px 0;
+      }
+      .stats > div {
+        border-left: 1px solid var(--line);
+        padding-left: 20px;
+        min-width: 0;
+      }
+      .stats > div:first-child {
+        border: none;
+        padding: 0;
+      }
+      .metric {
+        font-size: clamp(24px, 3vw, 35px);
+        font-weight: 650;
+        letter-spacing: -0.035em;
+        line-height: 1.4;
+        display: block;
+      }
+      .compare {
+        font-size: 14px;
+        color: var(--muted);
+      }
+      #headline {
+        font-size: clamp(20px, 2.2vw, 28px);
+        max-width: 940px;
+      }
+      .positive,
+      .first {
+        color: var(--em);
+      }
+      .negative {
+        color: var(--warn);
+      }
+      .second {
+        color: var(--navy);
+      }
+      #intervals {
+        padding: 16px 20px;
+        background: var(--rule);
+        border-radius: 10px;
+        line-height: 1.65;
+      }
+      #intervals p + p {
+        margin-top: 6px;
+      }
+      .scroll {
+        max-width: 100%;
+        overflow: auto;
+        margin-top: 13px;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        font-size: 14px;
+        text-align: right;
+        white-space: nowrap;
+      }
+      th,
+      td {
+        padding: 10px 12px;
+        border-bottom: 1px solid #e6ecea;
+      }
+      tr:last-child td {
+        border-bottom: 0;
+      }
+      th {
+        font-size: 12px;
+        font-weight: 650;
+        color: var(--muted);
+        background: #f5f7f7;
+      }
+      td:first-child,
+      th:first-child {
+        text-align: left;
+      }
+      tr.this {
+        background: #e8f6ef;
+      }
+      tr.that {
+        background: #eef2fb;
+      }
+      td:first-child {
+        font-weight: 600;
+      }
+      td.measure {
+        width: 35%;
+        min-width: 170px;
+      }
+      .track {
+        height: 12px;
+        background: #e3ebe9;
+        display: block;
+        border-radius: 2px;
+      }
+      .fill {
+        display: block;
+        height: 100%;
+        border-radius: 2px;
+        background: #9baeb2;
+      }
+      .this .fill {
+        background: var(--sea);
+      }
+      .that .fill {
+        background: var(--navy);
+      }
+      #repoTable .track {
+        background: none;
+        position: relative;
+      }
+      #repoTable .track:before {
+        content: "";
+        display: block;
+        position: absolute;
+        left: 50%;
+        height: 100%;
+        border-left: 1px solid #91a2a5;
+      }
+      #repoTable .fill {
+        position: absolute;
+        top: 0;
+      }
+      #repoTable .fill.plus {
+        background: var(--sea);
+        left: 50%;
+      }
+      #repoTable .fill.minus {
+        background: #c06546;
+        right: 50%;
+      }
+      a {
+        color: #145586;
+        text-underline-offset: 2px;
+      }
+      small {
+        font-size: 13px;
+      }
+      .label {
+        font-size: 12px;
+        border-radius: 4px;
+        background: var(--rule);
+        color: #415560;
+        display: inline-block;
+        padding: 2px 7px;
+        font-weight: 650;
+        white-space: nowrap;
+      }
+      #records article {
+        border-bottom: 1px solid var(--line);
+        padding: 15px 0;
+      }
+      .links {
+        display: grid;
+        gap: 8px;
+        margin-top: 9px;
+      }
+      .link {
+        display: grid;
+        grid-template-columns: 180px minmax(0, 1fr);
+        gap: 10px;
+        font-size: 14px;
+        overflow-wrap: anywhere;
+      }
+      #records article:last-of-type {
+        border: 0;
+      }
+      #records .why {
+        padding: 12px 16px;
+        margin-top: 12px;
+        box-shadow: none;
+        border-radius: 8px;
+        font-size: 14px;
+      }
+      #records .why summary {
+        font-size: 14px;
+      }
+      .why dl {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 4px 12px;
+        margin: 14px 0 10px;
+        max-width: 430px;
+      }
+      .why dd {
+        margin: 0;
+        font-variant-numeric: tabular-nums;
+        text-align: right;
+      }
+      .why dl :nth-last-child(-n + 2) {
+        font-weight: 700;
+        padding-top: 4px;
+        border-top: 1px solid var(--line);
+      }
+      #records h3 {
+        overflow-wrap: anywhere;
+      }
+      .pager {
+        border-top: 1px solid var(--line);
+        padding-top: 14px;
+      }
+      #proof .filters {
+        margin: 12px 0 2px;
+        grid-template-columns: 1fr 1fr;
+      }
+      summary {
+        font-weight: 650;
+        font-size: 17px;
+        cursor: pointer;
+      }
+      details p {
+        margin-top: 12px;
+        max-width: 90ch;
+      }
+      footer {
+        padding-top: 22px;
+        padding-bottom: 38px;
+      }
+      footer p {
+        max-width: 95ch;
+      }
+      .figure {
+        display: grid;
+        grid-template-columns: 45px minmax(0, 1fr);
+        grid-template-rows: 240px auto auto auto;
+        margin: 20px 10px 12px 0;
+        align-items: center;
+        text-align: center;
+      }
+      #chart {
+        width: 100%;
+        height: 100%;
+        fill: none;
+        cursor: crosshair;
+        overflow: visible;
+        border-left: 1px solid var(--line);
+      }
+      #limit {
+        accent-color: var(--em);
+        margin: 4px -7px;
+        padding: 0;
+        width: calc(100% + 14px);
+        cursor: pointer;
+      }
+      .scale,
+      .ticks {
+        font-size: 12px;
+        color: var(--muted);
+        display: flex;
+        justify-content: space-between;
+      }
+      .scale {
+        height: calc(100% + 17px);
+        text-align: right;
+        flex-direction: column;
+        padding-right: 10px;
+      }
+      .ticks,
+      #axis,
+      #limit {
+        grid-column: 2;
+      }
+      .ticks {
+        margin: 10px -8px 0;
+      }
+      #priorityMode:not([hidden]) {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 12px;
+        margin-top: 16px;
+      }
+      #costGuide {
+        flex: 1;
+        min-width: min(100%, 210px);
+        font-size: 14px;
+      }
+      #workTitle,
+      #workDelta {
+        margin: 12px 0 7px;
+      }
+      #work .row label {
+        width: min(100%, 305px);
+      }
+      #work [aria-live] {
+        padding: 12px 16px;
+        background: var(--rule);
+        border-radius: 10px;
+      }
+      @media (max-width: 870px) {
+        #decisionTable table,
+        #decisionTable tbody {
+          display: block;
+          min-width: 0;
+        }
+        #decisionTable thead {
+          position: absolute;
+          width: 1px;
+          height: 1px;
+          overflow: hidden;
+          clip-path: inset(50%);
+        }
+        #decisionTable tr {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) auto;
+          align-items: baseline;
+          gap: 4px 8px;
+          padding-block: 12px;
+          border-top: 1px solid var(--line);
+        }
+        #decisionTable td {
+          white-space: normal;
+          padding: 0;
+          border: 0;
+          font-size: 13px;
+        }
+        #decisionTable td:first-child {
+          grid-column: 1/-1;
+          padding-bottom: 4px;
+        }
+        #decisionTable button {
+          max-width: 100%;
+          white-space: normal;
+        }
+        #decisionTable td:nth-child(even) {
+          text-align: left;
+        }
+        #decisionTable td:nth-child(3)::after {
+          content: " cases";
+        }
+        #decisionTable td:nth-child(4)::before {
+          content: "Recall ";
+        }
+        #decisionTable td:last-child::before {
+          content: "95% CI ";
+        }
+        main,
+        header > div,
+        footer {
+          padding-left: 17px;
+          padding-right: 17px;
+        }
+        section,
+        details {
+          padding: 17px;
+        }
+        .filters,
+        .pair,
+        .foot {
+          grid-template-columns: 1fr;
+        }
+        .stats {
+          grid-template-columns: 1fr 1fr;
+        }
+        .stats > div {
+          padding: 0;
+          border: none;
+        }
+        .link {
+          grid-template-columns: 1fr;
+          gap: 2px;
+        }
+        #proof .filters {
+          grid-template-columns: 1fr;
+        }
+        .eyebrow {
+          font-size: 11px;
+        }
+        td,
+        th {
+          padding: 9px;
+        }
+        .mast {
+          margin-bottom: 17px;
+        }
+      }
+      @media print {
+        body {
+          background: white;
+        }
+        header {
+          background: white;
+          color: var(--ink);
+        }
+        header p,
+        header .eyebrow {
+          color: var(--muted);
+        }
+        main,
+        header > div,
+        footer {
+          padding: 0;
+        }
+        section {
+          box-shadow: none;
+          padding: 9px;
+          break-inside: avoid;
+        }
+        #proof,
+        button {
+          display: none;
+        }
+        table {
+          white-space: normal;
+          font-size: 11px;
+        }
+        th,
+        td {
+          padding: 5px;
+        }
+        td.measure {
+          min-width: 30px;
+        }
+        .scroll {
+          overflow: visible;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div>
+        <div class="mast">
+          <span class="mark" aria-hidden="true">U</span
+          ><span class="eyebrow">Unslop &nbsp; / &nbsp; Tokenizer benchmark</span>
+        </div>
+        <h1>Which changes should get a second look?</h1>
+        <p>
+          Compare review queues on public repositories. Each case is a merged change linked to a reported
+          failure or missing behavior within 30 days. A change with no known link may still contain a
+          defect.
+        </p>
+      </div>
+    </header>
+    <main>
+      <noscript>This offline report needs JavaScript to change queues and display the evidence.</noscript>
+      <section aria-label="Evaluation filters">
+        <div class="filters">
+          <label>Evaluation set<select id="study"></select></label>
+          <label>Review budget per repository<select id="budget"></select></label>
+          <label
+            >Outcome<select id="outcome">
+              <option value="all">All linked failures</option>
+              <option value="product">Product defects only</option>
+              <option value="fix">With a linked PR or commit</option>
+              <option id="traced" value="traced" hidden>Linked fix changed added code</option>
+            </select></label
+          >
+        </div>
+        <div class="pair">
+          <label id="pickALabel">Priority method<select id="pickA"></select></label>
+          <label id="pickBLabel">Compare with<select id="pickB"></select></label>
+          <label>Repository<select id="project"></select></label>
+        </div>
+        <div id="priorityMode" hidden>
+          <button type="button" id="price" aria-pressed="false">Rank by review effort</button>
+          <span id="costGuide" class="muted"></span>
+        </div>
+        <p id="explain"></p>
+      </section>
+      <section aria-live="polite">
+        <div class="row">
+          <h2 id="headline"></h2>
+          <button id="flip" type="button">Swap methods</button>
+        </div>
+        <div class="stats" id="stats"></div>
+        <div id="intervals"></div>
+      </section>
+      <details id="decision" hidden>
+        <summary id="decisionTitle"></summary>
+        <p>
+          The fixed edit rule had to pass each step in order. All 95% intervals in a step must lie above
+          zero. Each interval comes from 4,000 paired draws of whole projects with cases. Comparisons after
+          a failed step are descriptive. Select a method to compare its queue with the edit rule above.
+        </p>
+        <div class="scroll" id="decisionTable"></div>
+        <p class="muted">
+          Step 1 compares the rule with Unslop findings, with and without volume and file mix. Step 2
+          substitutes counts and character lengths for edit patterns. Step 3 keeps the test vocabulary and
+          substitutes simple counts for actions and name parts.
+        </p>
+      </details>
+      <section id="work">
+        <div class="row">
+          <h2>How early did each ranking reach failures?</h2>
+          <label
+            >Measure of effort
+            <select id="basis">
+              <option value="0">Changed lines</option>
+              <option value="1">PRs</option>
+              <option value="2">Lines capped at the 95th percentile</option>
+              <option value="3">Average of PR share and line share</option>
+            </select>
+          </label>
+        </div>
+        <p id="workTitle"></p>
+        <div class="figure">
+          <div class="scale" aria-hidden="true">
+            <span>100%</span><span>75%</span><span>50%</span><span>25%</span><span>0%</span>
+          </div>
+          <svg
+            id="chart"
+            viewBox="0 0 1000 250"
+            preserveAspectRatio="none"
+            aria-label="Cumulative share of all linked cases found as a function of effort"
+            role="img"
+          >
+            <path
+              d="M0 0H1000 M0 62.5H1000 M0 125H1000 M0 187.5H1000 M0 250H1000 M250 0V250 M500 0V250 M750 0V250 M1000 0V250"
+              stroke="var(--line)"
+            />
+            <path id="curveA" stroke="var(--sea)" stroke-width="2.5" vector-effect="non-scaling-stroke" />
+            <path
+              id="curveB"
+              stroke="var(--navy)"
+              stroke-width="2.5"
+              stroke-dasharray="7 3"
+              vector-effect="non-scaling-stroke"
+            />
+            <line
+              id="marker"
+              y1="0"
+              y2="250"
+              stroke="var(--ink)"
+              stroke-width="1.5"
+              vector-effect="non-scaling-stroke"
+            />
+          </svg>
+          <div class="ticks" aria-hidden="true">
+            <span>0%</span><span>25%</span><span>50%</span><span>75%</span><span>100%</span>
+          </div>
+          <label for="limit" id="axis"></label>
+          <input type="range" id="limit" value="25" min="0" max="100" step="5" />
+        </div>
+        <div class="row" aria-live="polite">
+          <strong id="limitName"></strong>
+          <strong id="foundA" class="first"></strong>
+          <strong id="foundB" class="second"></strong>
+        </div>
+        <p id="workDelta"></p>
+        <p class="muted">
+          The curves show recall through the full ranking. The green solid line follows the priority method
+          and the dashed line follows the comparison. Move the slider to change the effort allowance. This
+          view is independent of the review budget above. It includes every PR in order through each case,
+          without skipping large changes. Lower mean effort is better. Each case counts equally.
+        </p>
+      </section>
+      <section>
+        <h2>Cases found</h2>
+        <p class="muted" id="totals"></p>
+        <div class="scroll" id="methods"></div>
+        <p class="muted">
+          Precision is the share of reviewed PRs with a link. Recall is the share of linked PRs that made
+          the queue. Lines count additions plus deletions, a rough measure of work.
+        </p>
+      </section>
+      <section id="byRepo">
+        <h2>How widely did the difference hold?</h2>
+        <p id="spread" class="muted"></p>
+        <div class="scroll" id="repoTable"></div>
+      </section>
+      <section id="proof">
+        <h2>Check the evidence</h2>
+        <p class="muted">
+          Open the original PR and the follow-up that justified its label. The evidence notes summarize
+          public reports. Some reports could not be independently reproduced.
+        </p>
+        <div class="filters">
+          <label
+            >Which queue found the case?<select id="match">
+              <option value="all">All cases</option>
+              <option value="1">Priority method only</option>
+              <option value="2">Comparison only</option>
+              <option value="3">Both methods</option>
+              <option value="0">Neither method</option>
+            </select></label
+          >
+          <label
+            >Filter evidence<input id="search" type="search" placeholder="Repository, PR number or reason"
+          /></label>
+        </div>
+        <div id="records"></div>
+        <div class="row pager">
+          <span class="muted" id="page"></span>
+          <div>
+            <button id="prev" type="button">Previous</button> <button id="next" type="button">Next</button>
+          </div>
+        </div>
+      </section>
+      <section id="local">
+        <h2>Where did the linked fix touch code?</h2>
+        <p id="lineDescription" class="muted"></p>
+        <div id="lineTable" class="scroll"></div>
+      </section>
+      <details>
+        <summary>Study design and limitations</summary>
+        <p>
+          Each project was evaluated separately. Within a project, each method ranked the same eligible
+          first-parent landings. Ties were broken by full commit ID. The same ranking is used for every
+          outcome filter. Each PR counts once, however many reports cite it.
+        </p>
+        <p>
+          The patch tokenizer compares operations and their neighbors across both sides of a change. It
+          aligns subwords in names, tests, paths and the Git message. The context control keeps the same
+          message, path and volume features. The control without operations also keeps identifier overlap
+          and test features. The patch study uses 85 earlier projects to fit the weights.
+        </p>
+        <p>
+          Where available, the secondary history tokenizer compares each change with up to 128 earlier
+          eligible changes. The context-only variant uses message and path history and current volume. The
+          other two controls retain the patch tokenizer. One omits code history. The other also counts the
+          four current code pattern types without matching them to prior changes.
+        </p>
+        <p>
+          The fixed edit rule needs no fitted model. Its three units count hunks with actions, new parts of
+          identifiers and distinct test terms. The full rule also uses scope, Git messages and similarity to
+          earlier work. Raw counts replace the three units with hunk, token and test line counts. The
+          character control uses text length. These controls share the same history.
+        </p>
+        <p>
+          Ranking by effort divides the fitted odds or the fixed rule’s review weight by the cost of opening
+          the PR and reading the changed lines. The opening cost equals the project's mean PR size. The
+          slider charges for full PRs and stops when the next one would exceed the budget. The table above
+          it always uses the separate budget selected at the top. Raw queues and size controls retain their
+          original order.
+        </p>
+        <p>
+          The role tokenizer counts distinct three-token sequences in changed code. It replaces spellings
+          with roles like name, guard and call. The character, token and line controls keep the same file
+          groups, weights and square roots. The workload study uses additional changes in previously studied
+          repositories. Other sets contain separate projects.
+        </p>
+        <p>
+          The intent tokenizer scores new operations, names in tests and their overlap with the original Git
+          message. Its character control keeps the message signals and replaces operation and test counts
+          with source and test volume. Intent + Unslop adds two flags for a new conditional and a protected
+          file. These three rankings need no fitted model.
+        </p>
+        <p>
+          Unslop findings ranks the outputs of the existing detectors with a fitted model. The blocking
+          queue includes the actual flagged changes. Size + findings uses both change volume and alerts. All
+          fitted methods use separate training repositories. The 2026 sets restrict training to cases with
+          30 days of follow-up complete before January 1, 2026.
+        </p>
+        <p>
+          Review percentages are rounded up per repository. Dual caps skip changes that would exceed the
+          remaining line allowance. The balanced option applies a common cost per line within each ranking
+          to fill the largest feasible number of slots. It is a heuristic.
+        </p>
+        <p>
+          The linked code filter requires the cited PR or commit to change at least one substantive JS/TS
+          line introduced by the original change within 30 days. A line can change during cleanup or as part
+          of a larger fix. An issue alone does not identify a repair line.
+        </p>
+        <p>
+          For a fixed queue, the report resamples project-weeks with linked cases in 4,000 paired draws. The
+          separate project interval resamples whole repositories. Neither captures incomplete reporting,
+          adjudication errors or changes in the trained models. Comparisons you choose here are exploratory.
+        </p>
+        <p>
+          The study uses public GitHub links and a single AI reviewer with the scores hidden during
+          adjudication. Decisions can be wrong. The experiment cannot establish AI authorship, the absence
+          of defects or how many defects a reviewer could prevent. The timestamp is the Git landing time.
+        </p>
+      </details>
+    </main>
+    <footer>
+      <p>
+        Local report · No external resources are loaded. Evidence links open GitHub. See the accompanying
+        study notes and machine-readable scores for the full comparison.
+      </p>
+    </footer>
+    <script type="application/json" id="dataset">
+      /* DATA */
+    </script>
+    <script>
+      /* INTERVAL */
+      /* VIEW */
+    </script>
+  </body>
+</html>

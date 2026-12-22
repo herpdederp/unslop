@@ -1,0 +1,250 @@
+[
+  {
+    "repo": "anomalyco/models.dev",
+    "pr": 30,
+    "commit": "1f1d1431f6ba994c219d8c665060854fedf0cba4",
+    "source": "pull/108",
+    "cited": "sst/models.dev",
+    "id": 996360053
+  },
+  {
+    "repo": "anomalyco/models.dev",
+    "pr": 170,
+    "commit": "0a87de42ab177bebad0620a889e2eb2b4a5dd4ab",
+    "source": "issues/189",
+    "cited": "sst/models.dev",
+    "id": 996360053
+  },
+  {
+    "repo": "anomalyco/models.dev",
+    "pr": 170,
+    "commit": "0a87de42ab177bebad0620a889e2eb2b4a5dd4ab",
+    "source": "pull/188",
+    "cited": "sst/models.dev",
+    "id": 996360053
+  },
+  {
+    "repo": "anomalyco/models.dev",
+    "pr": 476,
+    "commit": "214db729996976852b357dd7421b2a56d2547865",
+    "source": "pull/478",
+    "cited": "sst/models.dev",
+    "id": 996360053
+  },
+  {
+    "repo": "strands-agents/harness-sdk",
+    "pr": 720,
+    "commit": "001aa937cb237a5b3fc8ad216c88c482ec52d074",
+    "source": "pull/899",
+    "cited": "strands-agents/sdk-python",
+    "id": 983715534
+  },
+  {
+    "repo": "strands-agents/harness-sdk",
+    "pr": 897,
+    "commit": "08dc4aeaad6e75dc273d41a9898e0d08df09863b",
+    "source": "issues/1012",
+    "cited": "strands-agents/sdk-python",
+    "id": 983715534
+  },
+  {
+    "repo": "strands-agents/harness-sdk",
+    "pr": 1089,
+    "commit": "3061116ebe839c1c8a3182eb736429c3fc4411b0",
+    "source": "issues/1208",
+    "cited": "strands-agents/sdk-python",
+    "id": 983715534
+  },
+  {
+    "repo": "strands-agents/harness-sdk",
+    "pr": 2087,
+    "commit": "65b06d993da89802411aa2adc9bee509669b5ecd",
+    "source": "pull/2174",
+    "cited": "strands-agents/sdk-python",
+    "id": 983715534
+  },
+  {
+    "repo": "strands-agents/harness-sdk",
+    "pr": 2226,
+    "commit": "771a86ac13e8fa324cf08394345044e5e34cf8f5",
+    "source": "pull/2262",
+    "cited": "strands-agents/sdk-python",
+    "id": 983715534
+  },
+  {
+    "repo": "open-inspect/background-agents",
+    "pr": 149,
+    "commit": "2c98fc1b946693d1665890c10889328d994d83ac",
+    "source": "pull/223",
+    "cited": "ColeMurray/background-agents",
+    "id": 1141974122
+  },
+  {
+    "repo": "open-inspect/background-agents",
+    "pr": 2313,
+    "commit": "0e9c609904e975a5ea9094d2d9a2f9694eca90cf",
+    "source": "pull/2339",
+    "cited": "ColeMurray/background-agents",
+    "id": 1141974122
+  },
+  {
+    "repo": "open-inspect/background-agents",
+    "pr": 2574,
+    "commit": "f7aaac847a7e6be0c00ef7a118ea1196af899929",
+    "source": "pull/2580",
+    "cited": "ColeMurray/background-agents",
+    "id": 1141974122
+  },
+  {
+    "repo": "affaan-m/ECC",
+    "pr": 179,
+    "commit": "77bb669dc5fb21ac9767548ee5077c1eb6a305d2",
+    "source": "pull/201",
+    "cited": "affaan-m/everything-claude-code",
+    "id": 1136590548
+  },
+  {
+    "repo": "GoogleChrome/modern-web-guidance-src",
+    "pr": 504,
+    "commit": "8d714ce3340b71a9b8a747067ab7d20b681740a5",
+    "source": "pull/573",
+    "cited": "GoogleChrome/guidance",
+    "id": 1143633223
+  },
+  {
+    "repo": "GoogleChrome/modern-web-guidance-src",
+    "pr": 507,
+    "commit": "127c1510d73044fceb6ebff6cb52ed5222494090",
+    "source": "pull/519",
+    "cited": "GoogleChrome/guidance",
+    "id": 1143633223
+  },
+  {
+    "repo": "GoogleChrome/modern-web-guidance-src",
+    "pr": 632,
+    "commit": "ab3a992cc1f799922590937939356f9a8ba73e3a",
+    "source": "pull/649",
+    "cited": "GoogleChrome/guidance",
+    "id": 1143633223
+  },
+  {
+    "repo": "getkimchi/kimchi",
+    "pr": 176,
+    "commit": "6ceba45ed6b84f95ca935c6693ee92e73a61266c",
+    "source": "pull/188",
+    "cited": "castai/kimchi-dev",
+    "id": 1204057895
+  },
+  {
+    "repo": "agentclientprotocol/claude-agent-acp",
+    "pr": 386,
+    "commit": "3524606555bb9690a7a95ec730218c5dd54fdd58",
+    "source": "pull/400",
+    "cited": "zed-industries/claude-agent-acp",
+    "id": 1045440192
+  },
+  {
+    "repo": "agentclientprotocol/claude-agent-acp",
+    "pr": 409,
+    "commit": "2193a13a3b71d8c2f655fc86c097be8dfdcf62a8",
+    "source": "pull/431",
+    "cited": "zed-industries/claude-agent-acp",
+    "id": 1045440192
+  },
+  {
+    "repo": "apify/apify-mcp-server",
+    "pr": 137,
+    "commit": "18642eaf5419b9f429da062c27fdae35e05f1ce9",
+    "source": "issues/138",
+    "cited": "apify/actors-mcp-server",
+    "id": 911256711
+  },
+  {
+    "repo": "apify/apify-mcp-server",
+    "pr": 158,
+    "commit": "dd7a924a05373c9afc16b585ef3dd0c0a51dc647",
+    "source": "issues/167",
+    "cited": "apify/actors-mcp-server",
+    "id": 911256711
+  },
+  {
+    "repo": "meta/stylex",
+    "pr": 1063,
+    "commit": "0f921774e1e93c9ccf071d0e2e4f400841c4a702",
+    "source": "pull/1065",
+    "cited": "facebook/stylex",
+    "id": 575723287
+  },
+  {
+    "repo": "meta/stylex",
+    "pr": 1095,
+    "commit": "dc9501f7c7714e354499d5357a4377c70f7da681",
+    "source": "pull/1111",
+    "cited": "facebook/stylex",
+    "id": 575723287
+  },
+  {
+    "repo": "meta/stylex",
+    "pr": 1153,
+    "commit": "bc64a6ec222eb8912df2cd42bdf172da02e10a9d",
+    "source": "pull/1193",
+    "cited": "facebook/stylex",
+    "id": 575723287
+  },
+  {
+    "repo": "meta/stylex",
+    "pr": 1272,
+    "commit": "c5624860a066bea836e4dae5d2acffea826589c0",
+    "source": "pull/1274",
+    "cited": "facebook/stylex",
+    "id": 575723287
+  },
+  {
+    "repo": "meta/stylex",
+    "pr": 1274,
+    "commit": "4a6d8bd053ac9e6cd94b3ecd32b55d670939134f",
+    "source": "pull/1278",
+    "cited": "facebook/stylex",
+    "id": 575723287
+  },
+  {
+    "repo": "meta/stylex",
+    "pr": 1372,
+    "commit": "ca207482b5973a383abc047bbec9f7b442e15813",
+    "source": "pull/1394",
+    "cited": "facebook/stylex",
+    "id": 575723287
+  },
+  {
+    "repo": "meta/stylex",
+    "pr": 1521,
+    "commit": "8ff20e58434e7cda2d9dfc44bb67f123987ae224",
+    "source": "pull/1523",
+    "cited": "facebook/stylex",
+    "id": 575723287
+  },
+  {
+    "repo": "docsy/docsy",
+    "pr": 2490,
+    "commit": "ca4a67ebe762a013c148d670f767197844afb540",
+    "source": "issues/2497",
+    "cited": "google/docsy",
+    "id": 153180924
+  },
+  {
+    "repo": "made-in-common/fontaine",
+    "pr": 636,
+    "commit": "c44ba125f9f49bd35de808f34c32b29ef26dd5fc",
+    "source": "pull/641",
+    "cited": "unjs/fontaine",
+    "id": 543064943
+  },
+  {
+    "repo": "made-in-common/fontaine",
+    "pr": 708,
+    "commit": "2733c6db1ec2e3e14dea32ce277f33e198abd91f",
+    "source": "pull/711",
+    "cited": "unjs/fontaine",
+    "id": 543064943
+  }
+]

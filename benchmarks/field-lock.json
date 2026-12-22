@@ -1,0 +1,1757 @@
+{
+  "time": "2026-12-21T23:02:10.576Z",
+  "algorithm": "SHA-256 over LF-normalized UTF-8 contents",
+  "window": {
+    "from": "2025-01-01T00:00:00Z",
+    "to": "2026-11-15T23:59:59Z",
+    "through": "2026-12-18T23:59:59Z"
+  },
+  "ruleset": "3ed8df92012864135d1c2bb352652c26f32d48ed177764bb8f4f1333a8eeeb76",
+  "digests": {
+    "benchmarks/field-sampling.md": "dab0042e646a992611f53bfecc8541f87bc425027936b2870215c5a9fa17b266",
+    "benchmarks/external-frame.json": "6bd4e68eef0fa9c06c8be3b21f723c59b5123840518a483653eb2c04fe2ffb91",
+    "benchmarks/external-lock.json": "bde4d840bdfb0bf263815279bc2066bb4629859e7daf2dd61744ecca48e2b231",
+    "benchmarks/external-outcomes.json": "d96e2604220da1156faac0c8089cd188c3dcb0de7f2d243c87822fdd595dac47",
+    "benchmarks/history-lock.json": "02238a89ad0443f5020844bdc1d226e7e704ef067424ccaa0c51a3c5233a90a2",
+    "benchmarks/priority-protocol.md": "826982375d02644067e7dae030b4c8a24a109d29c4f22010c3c0fd6287861741",
+    "benchmarks/field-frame.json": "8e0068dae5ef30c1294cf1cb9b4f8f2c66a4aab4b97625df6b1b80d528a7c00c"
+  },
+  "projects": {
+    "tscircuit/tscircuit": {
+      "branch": "main",
+      "head": "82e1029849c42adcaafd51d1f62e32b284e2b3a6",
+      "digest": "446fcf88e422fa3cdf71cb6c5695f49a40b785c995d20a118e18dfcc65ea7d94",
+      "eligible": 4352,
+      "sampled": 4500,
+      "maxLines": 518
+    },
+    "posit-dev/positron": {
+      "branch": "main",
+      "head": "ad07a9c415ba4b811917885f6d2807136a2429b0",
+      "digest": "5e6a14dc92d1db48f782cc29c52a79534ae3bec8973f0574955f593d05550f7b",
+      "eligible": 4366,
+      "sampled": 4500,
+      "maxLines": 69537
+    },
+    "cloudflare/workers-sdk": {
+      "branch": "main",
+      "head": "9edc37d27941d2fc636460dcff62e56f2580cd38",
+      "digest": "42300354b5d4486586e7f96d015bd2ad274c226f13f8edeb9d679a4b7bc45d59",
+      "eligible": 4467,
+      "sampled": 4482,
+      "maxLines": 36805
+    },
+    "jellyfin/jellyfin-web": {
+      "branch": "master",
+      "head": "3442d92d65d281b264a13c3337a5d10d21c581c2",
+      "digest": "a0a41e2004ac5ad842c810dc6e2c971acc7eb38f36d527e89f6dd8ba8ebdaf8e",
+      "eligible": 889,
+      "sampled": 891,
+      "maxLines": 50734
+    },
+    "carbon-design-system/carbon-components-svelte": {
+      "branch": "master",
+      "head": "7cf7ab8fc02fc80261ef28d677d2ec48fff144d9",
+      "digest": "a17ec41e385a5ff5e1ea7cbc63db2b95bcbb88066d9c3e03daa1a4428ce02daa",
+      "eligible": 2903,
+      "sampled": 2904,
+      "maxLines": 63302
+    },
+    "zed-industries/extensions": {
+      "branch": "main",
+      "head": "4bb96184380da86d03147829ac274043c250b41c",
+      "digest": "c08395327b66397f54af170b1318ce6f653b2d5c6522b2311dbe08719257f18d",
+      "eligible": 295,
+      "sampled": 4082,
+      "maxLines": 1752
+    },
+    "surveyjs/survey-library": {
+      "branch": "master",
+      "head": "e297fd681f50907ca216f0b00dce3fe292de5883",
+      "digest": "18dd0c4808750cb55e7d99c4dff6a75efefa56e1e5ebc8ac0ccf81dbcb86ec58",
+      "eligible": 1201,
+      "sampled": 1349,
+      "maxLines": 214179
+    },
+    "remix-project-org/remix-project": {
+      "branch": "master",
+      "head": "58aa28e6c1e4bb8063535d6fca9c5f8e13ddc2fd",
+      "digest": "79e46b392a586574431108ee503a2329d52cc7da2bf22affde27df0eaf07e7f9",
+      "eligible": 1112,
+      "sampled": 1131,
+      "maxLines": 124907
+    },
+    "medplum/medplum": {
+      "branch": "main",
+      "head": "5934d372d99d2378f1e27573c15f73febf825a1e",
+      "digest": "b68a6e9eca6df2f34e611ee58b29f64d3be482219fe503654c60127df7246f1b",
+      "eligible": 3304,
+      "sampled": 3427,
+      "maxLines": 33271
+    },
+    "supabase/cli": {
+      "branch": "develop",
+      "head": "22748767d038c05284a86f6e221f4754dde4aed3",
+      "digest": "c086e702b3f0468903b9bc4faf4104394c2b007630d282973cb6659c43b8258d",
+      "eligible": 2750,
+      "sampled": 2759,
+      "maxLines": 623745
+    },
+    "rocicorp/mono": {
+      "branch": "main",
+      "head": "a3ad03d029899d340a396c6c6b9772cf3bf61daf",
+      "digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "eligible": 0,
+      "sampled": 0,
+      "maxLines": 0
+    },
+    "openupm/openupm": {
+      "branch": "master",
+      "head": "ba9f81a392442484a669cfe180ff3a20263dbfd0",
+      "digest": "e5299e91e42e4e02f9cedb8757ad3b309c05aed586fde73bb69633b976294ed9",
+      "eligible": 1499,
+      "sampled": 1500,
+      "maxLines": 6063
+    },
+    "liam-hq/liam": {
+      "branch": "main",
+      "head": "c138d8d934ff412ff19a4d078a1872212c78467b",
+      "digest": "367eac628f166b26febba568708a398eb14da677318d805149b2eb62ba76d5da",
+      "eligible": 2598,
+      "sampled": 2653,
+      "maxLines": 50025
+    },
+    "kubb-labs/kubb": {
+      "branch": "main",
+      "head": "13b1a8d11b0cf605432b039b8d9978ea8c7921bf",
+      "digest": "e9710bc0aa757b2a2ea075ef06dbe95a5db70d385d78fd573130a2c312d24040",
+      "eligible": 1664,
+      "sampled": 1674,
+      "maxLines": 376229
+    },
+    "traycerai/traycer": {
+      "branch": "main",
+      "head": "3c5fe25b699ca70246b7725549b2271ee20fad6e",
+      "digest": "36fd1faf4d31832e42488e9acbe41375d6c861ae3374d440a4640845b976919e",
+      "eligible": 2593,
+      "sampled": 2664,
+      "maxLines": 248637
+    },
+    "aws/aws-toolkit-vscode": {
+      "branch": "master",
+      "head": "8ce9fbeb32a92370800297f675b994594b878401",
+      "digest": "088d578f336247c932db7cb07e030b6612116ed9c46867ec983c8dd4dc7b5203",
+      "eligible": 648,
+      "sampled": 655,
+      "maxLines": 45781
+    },
+    "streetsidesoftware/cspell": {
+      "branch": "main",
+      "head": "7c9f9efd4887271618f7ebc7efee79900dd5a5e4",
+      "digest": "ac966fd07c27155815e900a9d902274ab224bd635e43c00f861c141a16f25460",
+      "eligible": 2331,
+      "sampled": 2349,
+      "maxLines": 125515
+    },
+    "mempool/mempool": {
+      "branch": "master",
+      "head": "e954415968783836f0237e1b5d720badbd951f3a",
+      "digest": "75065d4b22d481053d9fc77f0fd9e1918be7102f9b73b5c08adb650ed68acfee",
+      "eligible": 693,
+      "sampled": 708,
+      "maxLines": 57512
+    },
+    "linuxfoundation/crowd.dev": {
+      "branch": "main",
+      "head": "77a65de049ca97d22fe567807cb28bb7935d5d1e",
+      "digest": "f8709866057a2843b882064ef2292cd010a8ec2545adc74aed5656575f889ce1",
+      "eligible": 2180,
+      "sampled": 2196,
+      "maxLines": 54608
+    },
+    "MALSync/MALSync": {
+      "branch": "master",
+      "head": "bd24c0c172ad637a29d6f185f630531200559723",
+      "digest": "1693618a1fdeade5e2fe5e2cf9b154643af64eaa602a4249e2e70fa5de2d460a",
+      "eligible": 846,
+      "sampled": 847,
+      "maxLines": 49845
+    },
+    "XRPLF/xrpl-dev-portal": {
+      "branch": "master",
+      "head": "cef1341d2299165e35c62359134c6b0648b9c44c",
+      "digest": "5b37fd4184117ffd9268dfbda6e36d8878218768bcdcd87b0b28a4600d8fcd3b",
+      "eligible": 541,
+      "sampled": 599,
+      "maxLines": 76483
+    },
+    "microsoft/vscode-mssql": {
+      "branch": "main",
+      "head": "bc84f919f345eec3492e88da8bb6938ce35c0669",
+      "digest": "a9f9fa48f8387840477ec6c91f7c1f10c5c122c6cda9741f97eedbfd5521f639",
+      "eligible": 2169,
+      "sampled": 2273,
+      "maxLines": 320578
+    },
+    "generaltranslation/inlang": {
+      "branch": "main",
+      "head": "ccda075b94b1bb4d89da770aba3ba98fde1e7961",
+      "digest": "d5b8ede6f0f4f2c5f15e9d0211841b724bbbdc1665050248bb2f5633af9eabe6",
+      "eligible": 179,
+      "sampled": 183,
+      "maxLines": 9218
+    },
+    "BlueWallet/BlueWallet": {
+      "branch": "master",
+      "head": "043e36733359828dcf3dae9154623db6272832cc",
+      "digest": "92b32c6a858cfb00b45958b2d74189fccdb2400cc11df1f3f2df3e097017e4b2",
+      "eligible": 826,
+      "sampled": 836,
+      "maxLines": 24907
+    },
+    "phcode-dev/phoenix": {
+      "branch": "main",
+      "head": "88598e4a58a6c14e1720b0240b9e8c4b524090d0",
+      "digest": "8294b3f4c7b720a2275ba8b3af1f797f18238978ed67da0e6832ae2025ea662b",
+      "eligible": 831,
+      "sampled": 837,
+      "maxLines": 84690
+    },
+    "UI5/webcomponents": {
+      "branch": "main",
+      "head": "7902973d4ce8d58d0c9a4e438ae2947b11ef537f",
+      "digest": "af46302ef793d2d6bd44e234df2eb7ad3e0c4382516c4724f6f51b49ec347956",
+      "eligible": 1976,
+      "sampled": 1984,
+      "maxLines": 48412
+    },
+    "Shelf-nu/shelf.nu": {
+      "branch": "main",
+      "head": "7593cc5410e4250db32dc0e98ce29102d365a2b9",
+      "digest": "e271e03ce77a00f3a555b6550f48aacf6414c0ab690b56e5f8e0db83c09a47c5",
+      "eligible": 1343,
+      "sampled": 1354,
+      "maxLines": 81784
+    },
+    "warp-drive-data/warp-drive": {
+      "branch": "main",
+      "head": "809dc336f89ae408d8e858f6503a2a07cc09cf99",
+      "digest": "fa54ac544f7f3f7387f42b518c2e2105d14017f4db8ba8a7d73f92b9c23cf3d3",
+      "eligible": 1398,
+      "sampled": 1444,
+      "maxLines": 52362
+    },
+    "wevm/viem": {
+      "branch": "main",
+      "head": "136c163e5fbd7ece8faa10b640cb78154672a503",
+      "digest": "6bec2ebeff5bbad2fe3b47b1fdb6b8124dc320d09b74643ce85dbb820ff14db2",
+      "eligible": 1301,
+      "sampled": 1313,
+      "maxLines": 19761
+    },
+    "bitpay/bitcore": {
+      "branch": "master",
+      "head": "c46fe994c7f7f18ffc03b0bbdae1cb797dd49740",
+      "digest": "b459be2bfd25a4c2af0d549a024f2f86e7cb2ec3469985b70aa94ad48ac2d437",
+      "eligible": 133,
+      "sampled": 134,
+      "maxLines": 76231
+    },
+    "SchemaStore/schemastore": {
+      "branch": "master",
+      "head": "b647cd60d8c458568d1ca69b6565cb5b2e2f9707",
+      "digest": "171470552698e217a8f15f5f03ff01ca59807eb3a8a6b04dc64c597d34c7f060",
+      "eligible": 1905,
+      "sampled": 1911,
+      "maxLines": 90967
+    },
+    "scraly/developers-conferences-agenda": {
+      "branch": "main",
+      "head": "9a71cd8b1b16cd78017f7200f93e6859ecbd0b2a",
+      "digest": "5c507a78989713447c3ff152338e6bcf55837865c0e48a9f1f4e10b5c4e5f62a",
+      "eligible": 1097,
+      "sampled": 1100,
+      "maxLines": 3670
+    },
+    "DestinyItemManager/DIM": {
+      "branch": "master",
+      "head": "6d19cdf86972abba25f12e870bad1aea3c973c03",
+      "digest": "a530a29dec4aa0fd1add61120896e383429c6dedf0bff78e8aa882155475bce7",
+      "eligible": 676,
+      "sampled": 687,
+      "maxLines": 940148
+    },
+    "getsentry/sentry-react-native": {
+      "branch": "main",
+      "head": "863b489734972f9119986288466cf6693e30a5ec",
+      "digest": "dcdeee5a3b206d0c9aeb72ef58c6d8a5e6067142751233f988e596ac602d0a6e",
+      "eligible": 1465,
+      "sampled": 1531,
+      "maxLines": 15468
+    },
+    "ParabolInc/parabol": {
+      "branch": "master",
+      "head": "99d6c01589bf4d7e389cad42d9659608bb56111b",
+      "digest": "1a5edea95e51050b2cf7f83c2872da625b6ca1ae7e6b07b5fbeabac28340bc56",
+      "eligible": 1866,
+      "sampled": 1881,
+      "maxLines": 169606
+    },
+    "primer/react": {
+      "branch": "main",
+      "head": "4dca8fd23d53c4b5686ac9302d999750942f2590",
+      "digest": "dc625877d54d8eeb83bc998dd3bf7f392222b1e59db942500d7563eeaaf18e05",
+      "eligible": 1666,
+      "sampled": 1883,
+      "maxLines": 55137
+    },
+    "VisActor/VTable": {
+      "branch": "develop",
+      "head": "559b47dc74e9a2732a2b1a6a70190c492d8348a5",
+      "digest": "aecc3ad5de9c2a6d7cfa3ebf3eb619815b8dae5a940634300d30a629e51d67f6",
+      "eligible": 720,
+      "sampled": 726,
+      "maxLines": 37112
+    },
+    "garden-co/classic-jazz": {
+      "branch": "main",
+      "head": "e51832fd1f495a771d89f9c26aa9f6a62c3e0690",
+      "digest": "75253e92c656794e36c17738dbc51cfd749015555d58d2aa2ed4e4c08220eda9",
+      "eligible": 1297,
+      "sampled": 1369,
+      "maxLines": 25690
+    },
+    "dotnet/vscode-csharp": {
+      "branch": "main",
+      "head": "49f86200b9bfe518603644ac576db6df016b5882",
+      "digest": "ea43cedd43c1fa9048283c14c87e152eafbab787901282a08d345406327fc568",
+      "eligible": 849,
+      "sampled": 898,
+      "maxLines": 9047
+    },
+    "web-infra-dev/modern.js": {
+      "branch": "main",
+      "head": "1c222172c2f34e7b1ecca5fb386e16da41770320",
+      "digest": "424b1f4828004fb41687e64f9ace9a83f7f9c8698f59df757224a2e8187b948e",
+      "eligible": 1718,
+      "sampled": 1738,
+      "maxLines": 45374
+    },
+    "aws-powertools/powertools-lambda-typescript": {
+      "branch": "main",
+      "head": "5f8d7585b7f061f9146c50ae505fda72d0d6a8ea",
+      "digest": "5ede1bf2c5774dd142265d19c50e764ca5cd9f0b111fa6949ad554e8992774f6",
+      "eligible": 1703,
+      "sampled": 1707,
+      "maxLines": 26010
+    },
+    "VisActor/VChart": {
+      "branch": "develop",
+      "head": "8add72fe935f54a73e71dc50f2aaa04bb08033df",
+      "digest": "23b5cd7081a9ad0d2987b7bc1ac93f7f9f033cccb25cb5547de157d643230b90",
+      "eligible": 331,
+      "sampled": 341,
+      "maxLines": 86088
+    },
+    "redpanda-data/console": {
+      "branch": "master",
+      "head": "d23f4850fa6c98a6c8a0c616d6bd7c2ef4d445e9",
+      "digest": "db0b4bcfa8ab38bbf2d7657c846ef738519b86e91318276cc44a2234ddd4f23e",
+      "eligible": 822,
+      "sampled": 836,
+      "maxLines": 98534
+    },
+    "camunda/camunda-modeler": {
+      "branch": "develop",
+      "head": "a1def44d3dd1a9bdc2562ab22c0403a99016edc2",
+      "digest": "4b2aefcaea48263012c2daa7eed641039e73f1c23884bd07fbbc96f976289a50",
+      "eligible": 504,
+      "sampled": 505,
+      "maxLines": 27773
+    },
+    "umap-project/umap": {
+      "branch": "master",
+      "head": "9f4eef9d833b8a3aeb8ee836f6ee35ba11a2316b",
+      "digest": "3cb01dfc46975add32be3b19690ac06acdab210833aa83eb68e072ad468bbef2",
+      "eligible": 714,
+      "sampled": 725,
+      "maxLines": 8300
+    },
+    "ncdai/chanhdai.com": {
+      "branch": "main",
+      "head": "74ad65f1ece913bccc999555a122060e404c87dc",
+      "digest": "7a7aadce7e5d51437ac873dec4a684c2cc6040df689abb6a3c28060e780a47f9",
+      "eligible": 1499,
+      "sampled": 1554,
+      "maxLines": 19287
+    },
+    "mezonai/mezon": {
+      "branch": "main",
+      "head": "af1dffb4b897c45a9706963fa8bf76c021330f7f",
+      "digest": "97571e96bc4f3547c8806554a709f6b0b75a39237c1adc51984ca6054642f5a1",
+      "eligible": 660,
+      "sampled": 763,
+      "maxLines": 33019
+    },
+    "web-infra-dev/rspress": {
+      "branch": "main",
+      "head": "6b44601d25a66117ae1b8eddb88e4179d0cd0aee",
+      "digest": "8a9848254726107bafae897a8b3c1440fde8b670849cc34b693c10787f8061ef",
+      "eligible": 1590,
+      "sampled": 1595,
+      "maxLines": 24946
+    },
+    "huggingface/huggingface.js": {
+      "branch": "main",
+      "head": "725462209dfd4e01638f728e07e25e98dd3fa462",
+      "digest": "47eef7699de72cf023b60c0e3e229302390a15cadbe0ad1a2e7ed131ae699cf1",
+      "eligible": 1033,
+      "sampled": 1038,
+      "maxLines": 15019
+    },
+    "event-catalog/eventcatalog": {
+      "branch": "main",
+      "head": "eb272a6b723b1d32c114aa59f053c170bb19acd5",
+      "digest": "1cccb00406a1fe3286099e4d1e5e79e65711c525aaa16cd9af2e939510451326",
+      "eligible": 1404,
+      "sampled": 1426,
+      "maxLines": 40761
+    },
+    "frappe/crm": {
+      "branch": "develop",
+      "head": "446f880a86619b052a14cbd4cf3c08b1e3b1381b",
+      "digest": "0bf8a9de953fdd12c42948ae64a49e0b56872ec4093546521faeee1ec5e9c67b",
+      "eligible": 838,
+      "sampled": 874,
+      "maxLines": 236221
+    },
+    "cloudscape-design/components": {
+      "branch": "main",
+      "head": "6ba772e101e80a14c0df90661432a95c8aa7fdf6",
+      "digest": "21a1cb9ec8200db3fc9630c8d381b5b47991978232e0eb93751a10876d30ce31",
+      "eligible": 1509,
+      "sampled": 1511,
+      "maxLines": 123597
+    },
+    "open-telemetry/opentelemetry-demo": {
+      "branch": "main",
+      "head": "a361d0079be62ebd375be2b9655623b232dec9c2",
+      "digest": "1c290cf24fd8284e1731cec873b6134f9f0a8069ababab70c3e9971d1a442dea",
+      "eligible": 1464,
+      "sampled": 1484,
+      "maxLines": 36361
+    },
+    "platformatic/platformatic": {
+      "branch": "main",
+      "head": "d3f797f029ee3f0082d6d3c557bf21b5e125674e",
+      "digest": "c302fa67d1b0fee8025270e1fa8d9c014beeca531734905759c6a32ccea1ef2c",
+      "eligible": 1088,
+      "sampled": 1103,
+      "maxLines": 29136
+    },
+    "streamlabs/desktop": {
+      "branch": "master",
+      "head": "5d5d8de9b222affcb49f59280606fa554716adf7",
+      "digest": "9158a40988a442251bd9fcb7f7c512ff807ffd7711ee46f2cfc63dcd9223434b",
+      "eligible": 99,
+      "sampled": 100,
+      "maxLines": 4581
+    },
+    "sushi-labs/sushiswap": {
+      "branch": "master",
+      "head": "dbf55d22e292ce7d2352985d582347797eb1f086",
+      "digest": "2e7b0472a6dde7118b8e761ff9219f84dcd8267524e51833c251bf8760c0d4a9",
+      "eligible": 404,
+      "sampled": 415,
+      "maxLines": 92457
+    },
+    "Maintainerr/Maintainerr": {
+      "branch": "development",
+      "head": "f4c2e9532dac40dc2bc3a9b359ad5fe1a74983ac",
+      "digest": "bd5a4f055ca2cf6203f333777b9c3623140a3a2ce8c5e37d9d51b789e84176b7",
+      "eligible": 1185,
+      "sampled": 1189,
+      "maxLines": 66302
+    },
+    "obsidian-tasks-group/obsidian-tasks": {
+      "branch": "main",
+      "head": "3a8c8f5d9326f96a5990d279f3621aa1fc12cc9d",
+      "digest": "862217860043fffcbd5884572aac2b6f303f209f26c4e561fbe157e45739d20f",
+      "eligible": 338,
+      "sampled": 358,
+      "maxLines": 45885
+    },
+    "parca-dev/parca": {
+      "branch": "main",
+      "head": "f3811f8979818e23563df8e9cc85acfb59af90a9",
+      "digest": "282bed1859124b7151d4b0c37cfe0c638b80ac3f312b915f5dc0ecf3062a3766",
+      "eligible": 973,
+      "sampled": 977,
+      "maxLines": 39823
+    },
+    "zoriya/Kyoo": {
+      "branch": "master",
+      "head": "a8cf4e12976e498dcb0cc0baab56a66060ee4cbe",
+      "digest": "648fa05c82ef33aa769b971c44edbeac6300e96e99b378224bfebba4b995795a",
+      "eligible": 898,
+      "sampled": 909,
+      "maxLines": 11370
+    },
+    "auth0/nextjs-auth0": {
+      "branch": "main",
+      "head": "7e862d5218e988f98547debe1b1ee28eb645ecbd",
+      "digest": "8e787efefbe7c490ffd911970ab79a0271c94d4e6dc3d3850dae7fe1cad230db",
+      "eligible": 637,
+      "sampled": 642,
+      "maxLines": 65087
+    },
+    "software-mansion/TypeGPU": {
+      "branch": "main",
+      "head": "63e8f698724b8e0506db7f3068f0144c3f4193ae",
+      "digest": "989cceda3383a9e2a5a78d998234dca81e117d6021639abc539f3b01eecfbd94",
+      "eligible": 803,
+      "sampled": 861,
+      "maxLines": 30248
+    },
+    "gristlabs/grist-core": {
+      "branch": "main",
+      "head": "5fecfbce4c4c482c768fa74c69facde2971fb6a7",
+      "digest": "a936edf040f4c09e1e0b5356a33bf2912f75facb9eff571b92d60676d9569cd4",
+      "eligible": 36,
+      "sampled": 39,
+      "maxLines": 176533
+    },
+    "vikejs/vike": {
+      "branch": "main",
+      "head": "e1f51bbd2963f8b5b5b5fd5ac1a6b0e7e5713312",
+      "digest": "a0a57218a2ac11ed2a8e1b57d9503135879cf8044a70f1d5a6290d3234721ec8",
+      "eligible": 955,
+      "sampled": 968,
+      "maxLines": 30176
+    },
+    "latitude-dev/latitude-llm": {
+      "branch": "development",
+      "head": "aefab7c39e4f3ed55d9715daea9adb8d3ed37e6f",
+      "digest": "4560e1c674b283b04ec8c924db22e216f8ed5d69012212b6ff26b9d8d6984155",
+      "eligible": 1292,
+      "sampled": 1343,
+      "maxLines": 310934
+    },
+    "reactive/data-client": {
+      "branch": "master",
+      "head": "ac2d1654586de4f5e8d7e9913e47b50281972945",
+      "digest": "f4777b2536fa7b92ccbdc2f0860186c502c4b37bdacc89979f8bcf5f72b517ed",
+      "eligible": 1071,
+      "sampled": 1096,
+      "maxLines": 65826
+    },
+    "RabbyHub/Rabby": {
+      "branch": "develop",
+      "head": "fde1fd87350151ec2d45769b0f66948a2fd7cec3",
+      "digest": "75eaf2d8dcc0e1ebf6b6463f32b31a7fa7e3c2dba8764c30118a6cf8c923e6b7",
+      "eligible": 1031,
+      "sampled": 1059,
+      "maxLines": 113345
+    },
+    "suitenumerique/docs": {
+      "branch": "main",
+      "head": "2f11e887679c330d09a327f9655ec64197459b01",
+      "digest": "815519c39f576f8a3bd75010226473e66e5bf91d38b82aed1afb7128f62c478f",
+      "eligible": 971,
+      "sampled": 1002,
+      "maxLines": 33795
+    },
+    "edrlab/thorium-reader": {
+      "branch": "develop",
+      "head": "37f92cf3f059e53d05b797b60296f85ce00f35ab",
+      "digest": "35aafd6fd6993895fc88f94480bbc0dcc7ad9fb058654c13f23c83a50acdd1c5",
+      "eligible": 517,
+      "sampled": 531,
+      "maxLines": 10271
+    },
+    "appium/appium-inspector": {
+      "branch": "main",
+      "head": "ff39c32ebeec32cd217c91b133f50600cbc9344c",
+      "digest": "851f041f6d6b86d84b8fb5fefa06baafeaf4432296c8e935a2aa95cd7ce9e82f",
+      "eligible": 1268,
+      "sampled": 1303,
+      "maxLines": 20057
+    },
+    "gnmyt/MySpeed": {
+      "branch": "development",
+      "head": "12242237b2dcd19f1997450f28580a7a48734ca3",
+      "digest": "cc499bb5babfc3b6e19b4966f75c19a0b20225cc16999e477199d7a872cf5a75",
+      "eligible": 581,
+      "sampled": 583,
+      "maxLines": 22968
+    },
+    "nodejs/nodejs.org": {
+      "branch": "main",
+      "head": "21d5dd04a17fa5394b2b826e1ccc7033a1f171e9",
+      "digest": "1a4f532c3d4dddeac623b29d42750406b712bba0645727c3ab8721771d263059",
+      "eligible": 1302,
+      "sampled": 1309,
+      "maxLines": 35872
+    },
+    "ghostery/ghostery-extension": {
+      "branch": "main",
+      "head": "7e98ec4e8a8b46b2d737ea23b8cac1259c3b92fc",
+      "digest": "750ab3e2a5bc84792f8caadd2a5f90bc3557d69cabc6ee9bf698e59288cecd60",
+      "eligible": 1277,
+      "sampled": 1284,
+      "maxLines": 17522
+    },
+    "withastro/starlight": {
+      "branch": "main",
+      "head": "e70987ff51b5e7f2330b51d9d09173967351ed92",
+      "digest": "72f496c684d15aca3d24c3f3beb834189629699c57bf0279ba380210de172e69",
+      "eligible": 1096,
+      "sampled": 1171,
+      "maxLines": 40135
+    },
+    "OpenNebula/one": {
+      "branch": "master",
+      "head": "ba9cb5dabb5493269b77bd19508daf258bff4916",
+      "digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "eligible": 0,
+      "sampled": 0,
+      "maxLines": 0
+    },
+    "OhMyGuus/I-Still-Dont-Care-About-Cookies": {
+      "branch": "master",
+      "head": "d4728187136f973c9fd59266b7f629a8228ea144",
+      "digest": "3567313faa2056aaaf66ab1cd6302f968bec38286c0aa4e6e18cebe8c23ae4c3",
+      "eligible": 1137,
+      "sampled": 1138,
+      "maxLines": 3616
+    },
+    "TheOdinProject/curriculum": {
+      "branch": "main",
+      "head": "9e279dda60e45fb55c68baba1af7e8a6e075cdfc",
+      "digest": "d95c09ba03135f919d6cdbadf929998d3ae3886a40d1d5f91cd4fb5b86cbf9ab",
+      "eligible": 1046,
+      "sampled": 1062,
+      "maxLines": 13076
+    },
+    "hexclave/hexclave": {
+      "branch": "dev",
+      "head": "3a28aeb39e7217a453f26326497da59a8ccbbb84",
+      "digest": "20f455b2b260ce72c59ea4d99851f5f582872adff432ff3b53d697f1705e9495",
+      "eligible": 1032,
+      "sampled": 1068,
+      "maxLines": 154715
+    },
+    "transloadit/uppy": {
+      "branch": "main",
+      "head": "0e0064d326a12175787976ac4549f289b2d0dbe6",
+      "digest": "87e2792f1c695785e4d16246adea8a8ca6729a187da0123e224129ebd5d5009c",
+      "eligible": 686,
+      "sampled": 698,
+      "maxLines": 25386
+    },
+    "aliasvault/aliasvault": {
+      "branch": "main",
+      "head": "f14f1b445e262642dc791cb2051a58f282941cc6",
+      "digest": "42606e021cfe784aa979a9dd3fa2b1da4df844d4dbf24aa171ce6bb895874ca2",
+      "eligible": 878,
+      "sampled": 937,
+      "maxLines": 295552
+    },
+    "didi/mpx": {
+      "branch": "master",
+      "head": "271bcb2cbadb57ada5c65b44cd321e98bea05dad",
+      "digest": "c0af61aaa58368a56976994cd708f644d1e1ac360d518ef2dc32163db2d57abe",
+      "eligible": 278,
+      "sampled": 286,
+      "maxLines": 19397
+    },
+    "up-for-grabs/up-for-grabs.net": {
+      "branch": "gh-pages",
+      "head": "fa442044f866c94b77627ee8e4aa012fce89f53c",
+      "digest": "d4d28bbc549674dd795e05bef746a4549c5fda85bebc02cea08171f672e14994",
+      "eligible": 1015,
+      "sampled": 1021,
+      "maxLines": 16923
+    },
+    "mRs-/Black-Friday-Deals": {
+      "branch": "master",
+      "head": "7d36b31ba47db9cee5415ade62278c9d6fc8b696",
+      "digest": "910a6f6e58cb639a4282069defc33dc6d15de7e5bd23688f02cbbd7f14581f22",
+      "eligible": 469,
+      "sampled": 470,
+      "maxLines": 1041
+    },
+    "modelcontextprotocol/servers": {
+      "branch": "main",
+      "head": "27190e142ff46b7795382ebdb54bff916d751726",
+      "digest": "077a1d68e2fbf20d0e2214e2da86265ad7e4dec373d3b7473358de448abf8110",
+      "eligible": 1101,
+      "sampled": 1107,
+      "maxLines": 69953
+    },
+    "vbenjs/vue-vben-admin": {
+      "branch": "main",
+      "head": "2eb9a3556ae275b53ea5c169137fd7e12aa20ff4",
+      "digest": "8b346af51f19ed2de11aecba755c913fbe1517a2c698d22177d69729dcead20c",
+      "eligible": 465,
+      "sampled": 466,
+      "maxLines": 11631
+    },
+    "sindresorhus/eslint-plugin-unicorn": {
+      "branch": "main",
+      "head": "8feeda3adf30ff982d4ea561f3c33a116b624e3d",
+      "digest": "bf959736a2ddc33ccdb48bfaa2865b0f08fe4e4652363314941854ae1a5a5a13",
+      "eligible": 395,
+      "sampled": 931,
+      "maxLines": 20078
+    },
+    "zenstackhq/zenstack": {
+      "branch": "dev",
+      "head": "7687836a95a150e04a6407ca40c6d57fb0687927",
+      "digest": "142330eec1b113f2524ce9223a10a1809c63950f6013cc7a8d518864d626f684",
+      "eligible": 470,
+      "sampled": 475,
+      "maxLines": 17457
+    },
+    "nestjs/swagger": {
+      "branch": "master",
+      "head": "56caee192d46bd446a329618891d3178a3c7e9cc",
+      "digest": "b227eef277bf0d72df5bd08ef3352b6463871fd8e6a194b66c2d5e6eb25b5a4f",
+      "eligible": 841,
+      "sampled": 841,
+      "maxLines": 12497
+    },
+    "4gray/iptvnator": {
+      "branch": "master",
+      "head": "884ebdbe4e96a91b8a5d0d39794af24aaf42ba25",
+      "digest": "7fc5c0fe898e07c06275ecd7854f4201e7f3e4f20837a87869960c3c10b220f5",
+      "eligible": 883,
+      "sampled": 916,
+      "maxLines": 60735
+    },
+    "usekaneo/kaneo": {
+      "branch": "main",
+      "head": "846e6399b25e85016f72fb2b151ce95115145886",
+      "digest": "b9ea49b82d9167b3f1aa575bbe68304cbd8d4432ce069c38bd20cbc5a38b0eb6",
+      "eligible": 1163,
+      "sampled": 1180,
+      "maxLines": 87759
+    },
+    "fuma-nama/fumadocs": {
+      "branch": "dev",
+      "head": "48b3ff7af0251cc28607545a5115ceec45598296",
+      "digest": "e7937922489e635dc49dfdc26d381d94254161c3468cd3f65e7a5fe8181657d1",
+      "eligible": 652,
+      "sampled": 678,
+      "maxLines": 40171
+    },
+    "modelcontextprotocol/modelcontextprotocol": {
+      "branch": "main",
+      "head": "4f01812225e7f3862d9ebf19de6b8e173e253102",
+      "digest": "917ac6e71ce0fac145664a879d5fe1f95928e31c81a998baa78d32c563174835",
+      "eligible": 1090,
+      "sampled": 1133,
+      "maxLines": 62949
+    },
+    "netlify/cli": {
+      "branch": "main",
+      "head": "34fe1e88e763ebfd2e7b879b029e3af53014db45",
+      "digest": "6d770c4a7c9436d195230aaafd2cc6a4b8d43d3ef1b599e51afd6d5815887d82",
+      "eligible": 1203,
+      "sampled": 1205,
+      "maxLines": 32129
+    },
+    "video-dev/hls.js": {
+      "branch": "master",
+      "head": "7d51214f06e4b129cd0a4be8d063d8ab5ce5c722",
+      "digest": "e1c48b5a5c8b2669c26aaee064626f5502810577754a0701f3c45390e5cbc2b1",
+      "eligible": 756,
+      "sampled": 756,
+      "maxLines": 5939
+    },
+    "RSSNext/Folo": {
+      "branch": "dev",
+      "head": "0da9abaa2eb88e354ba5ddb927631f4ac3592496",
+      "digest": "05c85df970eaf06df0ef5037bc974aeefda7b12d198c77fc3cef2629fe0679a5",
+      "eligible": 64,
+      "sampled": 65,
+      "maxLines": 49880
+    },
+    "saltcorn/saltcorn": {
+      "branch": "master",
+      "head": "f32b175a9fc673b4e62aa8c1da45786d7700d4d2",
+      "digest": "e1b62451a493effc332289b4f9c20428b5f5d97c7e1b4001dcdca6dcb056c9db",
+      "eligible": 817,
+      "sampled": 833,
+      "maxLines": 104123
+    },
+    "lucide-icons/lucide": {
+      "branch": "main",
+      "head": "b13ca521ef61ef05e1ec08b9535d45e082168c6d",
+      "digest": "9b2d9451327501573b1be5dbaa6dc8416584df225a0f71c55b3373ea8487bbdc",
+      "eligible": 343,
+      "sampled": 343,
+      "maxLines": 6102
+    },
+    "lingodotdev/lingo.dev": {
+      "branch": "main",
+      "head": "b2e6bf0d88522b419d1dc4c34a6fcf24e2488ff7",
+      "digest": "b985899e0990ec5503f532452862fa6e4d574eebba05b7d840cee9386df6e811",
+      "eligible": 109,
+      "sampled": 110,
+      "maxLines": 11451
+    },
+    "logancyang/obsidian-copilot": {
+      "branch": "master",
+      "head": "f51137c0d0b1839153e7f8f24245a957db44153f",
+      "digest": "9c45c65465c95047fea3e7b45b94205afaae2140990a11f73432caad9f4614d2",
+      "eligible": 1041,
+      "sampled": 1054,
+      "maxLines": 21144
+    },
+    "notionnext-org/NotionNext": {
+      "branch": "main",
+      "head": "6378d361d2aa7b475d17e955238180b3175a4f03",
+      "digest": "dc12e6417db1ed5dae0234eb81589e66b4a773c060754dfe07a29525c62b3f68",
+      "eligible": 441,
+      "sampled": 451,
+      "maxLines": 10513
+    },
+    "Tencent/tdesign-vue-next": {
+      "branch": "develop",
+      "head": "9b2e45d357d40741ef942023c14e1fcda6899740",
+      "digest": "08a543697d84b4569af4829bece7033aeb0eb7be4c42bfa8e3c915937bd614fa",
+      "eligible": 781,
+      "sampled": 910,
+      "maxLines": 405639
+    },
+    "FluentRead/FluentRead": {
+      "branch": "main",
+      "head": "a6bb37d5c7bdccfab9ab3e3f31a45efef343cf10",
+      "digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "eligible": 0,
+      "sampled": 0,
+      "maxLines": 0
+    },
+    "microsoft/vscode-pull-request-github": {
+      "branch": "main",
+      "head": "0f80c742e1d1947f3a5b60776a170393e795eaf5",
+      "digest": "ebf596fdf573aee78a63c4f3dce2ae51574090c23aa9d19796834ad7145b8722",
+      "eligible": 1190,
+      "sampled": 1206,
+      "maxLines": 21234
+    },
+    "krausest/js-framework-benchmark": {
+      "branch": "master",
+      "head": "b1b9f732a174c03f5bc9ecc8b1aeec89ff04b144",
+      "digest": "2ade5dd896393adedeed4c618b7739ee8365ee7d9d5b7a8935feaedadc05869a",
+      "eligible": 79,
+      "sampled": 82,
+      "maxLines": 32914
+    },
+    "DefiLlama/chainlist": {
+      "branch": "main",
+      "head": "fbf8349bfcda5f8b3ce27bde65481e03b82ba61d",
+      "digest": "52bc05265e0bb210b1ef09a541a9895670d0e0d6d833c7920f81c80744f7925a",
+      "eligible": 1058,
+      "sampled": 1061,
+      "maxLines": 5402
+    },
+    "open-telemetry/opentelemetry-js": {
+      "branch": "main",
+      "head": "a87d84147cf5f66c6a9155ff73f0aa594f73388f",
+      "digest": "77f8948664954014749aab218544bd50eb8a5478b483104bbab2ec3ca60b4aa9",
+      "eligible": 1188,
+      "sampled": 1195,
+      "maxLines": 44553
+    },
+    "rsuite/rsuite": {
+      "branch": "main",
+      "head": "4d3ca5b518421db18da5daa73c4822e9a0c26563",
+      "digest": "0bf54fcc55191d38e855934cd5dc9b4701c25e251c28da1893cbee7c2bab4ec2",
+      "eligible": 471,
+      "sampled": 475,
+      "maxLines": 284459
+    },
+    "extension-js/extension.js": {
+      "branch": "main",
+      "head": "a95c9b810512ece0cbc7681a4a39d193d2596d6d",
+      "digest": "58c9095969b78814b7b8b2a2dcf6edd40e6cb26b2451444ab5e07a92ba89a67e",
+      "eligible": 439,
+      "sampled": 439,
+      "maxLines": 3417
+    },
+    "wesbos/awesome-uses": {
+      "branch": "master",
+      "head": "d2ba231138d529b85a247d3f61ef82fb0e8131e9",
+      "digest": "7293bf57ceefe1bfed51a1f1cba60c519fb5218515c3bbc86cc0736d9b701973",
+      "eligible": 324,
+      "sampled": 325,
+      "maxLines": 1671
+    },
+    "tolgee/tolgee-platform": {
+      "branch": "main",
+      "head": "5cccf262eee9fa8436bcb6d4751561d7325546ba",
+      "digest": "b178e7e04dc682b1ca359a1a823c2f4491c097ad1f7348dac8aefc2c2e550e8a",
+      "eligible": 641,
+      "sampled": 650,
+      "maxLines": 32918
+    },
+    "googleapis/js-genai": {
+      "branch": "main",
+      "head": "ec5a3ecc89462a07c71b8531a62be8512a21081c",
+      "digest": "97be1c8c9d0d21fd054a9a5726920c8bf05b7878904947eb5bfc820b46741327",
+      "eligible": 1087,
+      "sampled": 1089,
+      "maxLines": 24883
+    },
+    "MetaCubeX/metacubexd": {
+      "branch": "main",
+      "head": "5a2b79887fb1ac92ff93aa746367d76e4caa635f",
+      "digest": "baf672ccf4c607548cd7cd976b89d45cda3ad9921facfdd8dabf024d92b00bb5",
+      "eligible": 508,
+      "sampled": 533,
+      "maxLines": 15552
+    },
+    "nodejs/undici": {
+      "branch": "main",
+      "head": "c0b7e00bc44ed62ca9a5b75fb9c017f6093761e9",
+      "digest": "727436f0d9d8d275724901f2fbb657201defd9c4b6e317c2324a69265071cb4c",
+      "eligible": 1039,
+      "sampled": 1052,
+      "maxLines": 87201
+    },
+    "prisma/prisma-examples": {
+      "branch": "latest",
+      "head": "b8732b161e856fd79a1822f04640c095161ab13a",
+      "digest": "c712ae7958c27b71d278650f3a597157426931e7f6061b199fed53260afd28af",
+      "eligible": 1123,
+      "sampled": 1147,
+      "maxLines": 61154
+    },
+    "rainbow-me/rainbow": {
+      "branch": "develop",
+      "head": "cac28b278935982d5f86420dee4c2be15774a21a",
+      "digest": "395ee0a90a48d44985f913ca363f77f684fc64c71dd6f490d812a98797b90623",
+      "eligible": 1075,
+      "sampled": 1108,
+      "maxLines": 446834
+    },
+    "Acode-Foundation/Acode": {
+      "branch": "main",
+      "head": "d9d570213415d7a95445ac7ffd0a84a5f2f9d759",
+      "digest": "9cfd3fef0d31a14530410ddbb58d9edf62c89b7f72c7a87e5aff680d3ba3fbb6",
+      "eligible": 798,
+      "sampled": 818,
+      "maxLines": 20583
+    },
+    "nestjs/nest-cli": {
+      "branch": "master",
+      "head": "db7bc2fc2ebdfb3b016be732399ea0ea1e5124de",
+      "digest": "0eaf8518ee692a09c3aee14a0b02464011b5d41dbc40de3baeded1deb5228b9e",
+      "eligible": 478,
+      "sampled": 479,
+      "maxLines": 46179
+    },
+    "tabler/tabler": {
+      "branch": "dev",
+      "head": "897d0daddc0b45e31716f7c18a3e304fbc8cf98b",
+      "digest": "7ea5fadcc3ece4ffde1052717ebd9ec877959b2935e9db7abf7a4605f698c5db",
+      "eligible": 644,
+      "sampled": 672,
+      "maxLines": 38675
+    },
+    "documenso/documenso": {
+      "branch": "main",
+      "head": "9ffe6f6dddc080e511b3dfac22e9de7f7d1f28b5",
+      "digest": "803f543da14be7bd41ff6db0dbc5d0455714827b29c7c57b70622b8ae912d1a2",
+      "eligible": 783,
+      "sampled": 882,
+      "maxLines": 109169
+    },
+    "webstudio-is/webstudio": {
+      "branch": "main",
+      "head": "1826be0193e96225e8c36cfcd3cba1d556573118",
+      "digest": "5bcb7067638dd4962453da157da97db198841d7b184ac6beb269feacf17fc2f5",
+      "eligible": 1030,
+      "sampled": 1102,
+      "maxLines": 79670
+    },
+    "Zettlr/Zettlr": {
+      "branch": "develop",
+      "head": "0d6f36fccba5e75342b89dbde712177e6186fc91",
+      "digest": "fa0775029a81563407ec2eca1eb7bc099425c88aed3d65805bd8a98448e48580",
+      "eligible": 231,
+      "sampled": 235,
+      "maxLines": 244694
+    },
+    "huggingface/chat-ui": {
+      "branch": "main",
+      "head": "f59eddd70fa279c0924b80ea3bbeebc48daad942",
+      "digest": "08892079d7715d4b4c829fde7cf816defc879fc0cf13131b154cbcf2d2157700",
+      "eligible": 575,
+      "sampled": 587,
+      "maxLines": 8695
+    },
+    "DouyinFE/semi-design": {
+      "branch": "main",
+      "head": "7db305200a2b0fd2b20f0559819f2fa55631e2ba",
+      "digest": "e1521fa825b45180f094f5cedc0e832c2c48c4d007bd3050237f16955ac1f90c",
+      "eligible": 104,
+      "sampled": 104,
+      "maxLines": 2162
+    },
+    "maplibre/maputnik": {
+      "branch": "main",
+      "head": "44da872f7747345f29ae9124843bbf499da9c705",
+      "digest": "46ffb83fdf3b3cc0dfd94582332bb493a1206af1dce12c5d1e57763dc4ebca0e",
+      "eligible": 1098,
+      "sampled": 1098,
+      "maxLines": 8296
+    },
+    "onlook-dev/onlook": {
+      "branch": "main",
+      "head": "36fa3a8c4b638fdc2d04adcfdda1ad3f86cf6e8e",
+      "digest": "6df11e4f33fafa1eaaa78773f61b5617a0fd206d608605b48149cdad99326040",
+      "eligible": 1018,
+      "sampled": 1096,
+      "maxLines": 174406
+    },
+    "microsoft/vscode-react-native": {
+      "branch": "master",
+      "head": "1edfa3771516ed75a72ab83b3ca907db6419f473",
+      "digest": "c827f2cd32420b2ceb463ce3b8af3d5001be396547513a69ee2b50334a1c0433",
+      "eligible": 355,
+      "sampled": 357,
+      "maxLines": 49684
+    },
+    "pt-plugins/PT-depiler": {
+      "branch": "master",
+      "head": "897aa7a7de27bdf5fc84d43aa6de4df6a628a85a",
+      "digest": "fddb1a50bea579f4b6ec5f7a9db8ba9494951d71148b24b6f385cc42f3a814e9",
+      "eligible": 901,
+      "sampled": 996,
+      "maxLines": 5385
+    },
+    "parse-community/parse-server": {
+      "branch": "alpha",
+      "head": "244d86ef239e469d008ad55f66bfcf58aa13cfa8",
+      "digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "eligible": 0,
+      "sampled": 0,
+      "maxLines": 0
+    },
+    "cheeriojs/cheerio": {
+      "branch": "main",
+      "head": "583f88b8b1d03f2388140c8025317f9b5e2a1cfa",
+      "digest": "60a6ae6d9e51527d20dd0c154b6fed18d7b4749053ed67144f97950a9127d4a0",
+      "eligible": 1040,
+      "sampled": 1042,
+      "maxLines": 12373
+    },
+    "betaflight/betaflight-app": {
+      "branch": "master",
+      "head": "a9af3ade5fa01f1f497a72e620c0976022a6145f",
+      "digest": "d11cd61adb0c11aad68928a74573db600dfc7e260a2a2360d954eeacd911ffbb",
+      "eligible": 1025,
+      "sampled": 1037,
+      "maxLines": 48096
+    },
+    "phaserjs/phaser": {
+      "branch": "master",
+      "head": "f23171b8caf432b53c2600fe4bfdb40a608ea08e",
+      "digest": "702afaa68514b23ac0a45d7ebbfe6d715933ca459513b22efaf902f76370aef3",
+      "eligible": 24,
+      "sampled": 24,
+      "maxLines": 718
+    },
+    "twbs/bootstrap": {
+      "branch": "main",
+      "head": "8d9ee6c2fe5588d64be36acc3689d1a0862b3b00",
+      "digest": "18b2402c65fb2e15949419cced801fc33c68a3fb709aca4c38c484d7d628cda6",
+      "eligible": 263,
+      "sampled": 266,
+      "maxLines": 5108
+    },
+    "quint-co/quint": {
+      "branch": "main",
+      "head": "6cd3bec2566995f74690dd2cb89766ddf2715284",
+      "digest": "8d06d1b3edafdbbac143f751bf492cd8d205f46cfeb39201502f2fe89d587338",
+      "eligible": 286,
+      "sampled": 303,
+      "maxLines": 161802
+    },
+    "chhoumann/quickadd": {
+      "branch": "master",
+      "head": "0c72994bf707ab99f8210d1dde83cd41859144f2",
+      "digest": "44b883ea78015dbfffc658c38145b474c740736f5b836ffee610651947594e00",
+      "eligible": 874,
+      "sampled": 928,
+      "maxLines": 49741
+    },
+    "bigcapitalhq/bigcapital": {
+      "branch": "develop",
+      "head": "30729368263bf0bcffec8dd2e92778ccf752fd9d",
+      "digest": "42c24db2b2392f83a5b48983af039fe2459c7ffaf2cf3f367f54b218a80347b4",
+      "eligible": 459,
+      "sampled": 462,
+      "maxLines": 118504
+    },
+    "microsoft/rushstack": {
+      "branch": "main",
+      "head": "2814b6572403c7cb3f745e329fa9fac6a067727b",
+      "digest": "35b4a81e3265faddd13d2f20870123e8bf9c75d4828908a8e752d7562759c4de",
+      "eligible": 625,
+      "sampled": 629,
+      "maxLines": 121037
+    },
+    "pulumi/examples": {
+      "branch": "master",
+      "head": "d7c0137629c0a66e67e559285d271ac6124c988a",
+      "digest": "be4c6308c93177ca91eb0302901fb9e1be65530d31ad99f89c191ef239f9e547",
+      "eligible": 1005,
+      "sampled": 1017,
+      "maxLines": 66100
+    },
+    "malloydata/malloy": {
+      "branch": "main",
+      "head": "8ef917a3018fd4c94b19ab03b3ea41d7b27f254c",
+      "digest": "59706dde0a7886a7a5ebda889a0d2b16ea49a413bf880665d7c08fcea08d32e3",
+      "eligible": 675,
+      "sampled": 680,
+      "maxLines": 16021
+    },
+    "microsoft/pxt": {
+      "branch": "master",
+      "head": "a124ae650d9a0e3ef8ec0fc8237ed8b1883f33e3",
+      "digest": "ec75b4a2757d345afe56cc916be6d61de133ed4c84c9b57603ca303c9122a22a",
+      "eligible": 920,
+      "sampled": 949,
+      "maxLines": 58430
+    },
+    "wakujs/waku": {
+      "branch": "main",
+      "head": "f02df2b634ecc9571f1ce3ccf947eb0a423b734a",
+      "digest": "354473c8c84e477aefcc93c757005667d869eb3e5b29952454eaeec1f5882c4c",
+      "eligible": 944,
+      "sampled": 953,
+      "maxLines": 18530
+    },
+    "tc39/test262": {
+      "branch": "main",
+      "head": "3bdf15a6e251c469fea90cc613486b84272785a7",
+      "digest": "f6e2636d29138cfcc5aee8cb22a3498d90969a327351c9d388693d77c275fa77",
+      "eligible": 623,
+      "sampled": 624,
+      "maxLines": 18902
+    },
+    "graphile/crystal": {
+      "branch": "main",
+      "head": "d6ed3d50169f47dc2e23634ff51d1715f7b574bd",
+      "digest": "37a0a205663dcc61be86e741ae94842c7889d78cb48c4746a418e4fe78b0472e",
+      "eligible": 607,
+      "sampled": 614,
+      "maxLines": 637697
+    },
+    "reown-com/appkit": {
+      "branch": "main",
+      "head": "6ee9c0afd62aec79bc8122718f3ab8909a038c43",
+      "digest": "75a25f1cada697a4a5034d4f8dc9c9e015738965d06b3634147cfe7a6763e9ff",
+      "eligible": 1005,
+      "sampled": 1032,
+      "maxLines": 36800
+    },
+    "serverless-heaven/serverless-webpack": {
+      "branch": "master",
+      "head": "9f99defb6744d24837e630df0fb773bfe4f64942",
+      "digest": "18383c09e24e6c5bd090ef91c0e4d9f8d25aa909bfe2a6922610272f0c22ffee",
+      "eligible": 507,
+      "sampled": 507,
+      "maxLines": 21595
+    },
+    "loopbackio/loopback-next": {
+      "branch": "master",
+      "head": "c5469113a71598b747ea8a3c1f6ba0648efa40f3",
+      "digest": "bd3d3a74fb93c1d7d7f94f457bd2821164618abc40cae249b19cbaf9b937c211",
+      "eligible": 959,
+      "sampled": 960,
+      "maxLines": 5827
+    },
+    "module-federation/core": {
+      "branch": "main",
+      "head": "c3e655a220f63ba979475ae256c05d6299aa42af",
+      "digest": "23834de7508201ed97213b9f38ab6b1fba8efcf53ec93c89c25568eab392d6dc",
+      "eligible": 765,
+      "sampled": 778,
+      "maxLines": 60417
+    },
+    "wxt-dev/wxt": {
+      "branch": "main",
+      "head": "3ebddf22bd0e4d57e2c0f6e1bf444c124c519536",
+      "digest": "bfcc6d585436ce39497543274aa4b6d8dfdbc29626808acf008966dec94ccebb",
+      "eligible": 573,
+      "sampled": 580,
+      "maxLines": 29566
+    },
+    "tsedio/tsed": {
+      "branch": "production",
+      "head": "ac13d8b9b10cbbc2cad7236446bccf832dbd1b7f",
+      "digest": "eade998efb8c0fd97f8590907117a70153e258975bcd77cfcc9d09cbd7ccf803",
+      "eligible": 264,
+      "sampled": 268,
+      "maxLines": 12266
+    },
+    "streamyfin/streamyfin": {
+      "branch": "develop",
+      "head": "17a883932a740e77910c9d4f0ef4cf047fdb963f",
+      "digest": "ca4302c17201b209f53cc34e2e80e2d8de3d8918cf2be5ac1bc72bf8b283d2e8",
+      "eligible": 808,
+      "sampled": 834,
+      "maxLines": 58774
+    },
+    "EFForg/privacybadger": {
+      "branch": "master",
+      "head": "31f0654fd3a03fe0d6f103b57a2eb2d2ed6d069a",
+      "digest": "72a8637aa2d0256dc305c5688ee152e13c6528f8006bd0d8fdd9df5750219271",
+      "eligible": 61,
+      "sampled": 70,
+      "maxLines": 67880
+    },
+    "webpro-nl/knip": {
+      "branch": "main",
+      "head": "b2f7695b913497e679070c35169b2ba7732980bf",
+      "digest": "578171eef1361a5d5fdfe788204eada2e6a68528e176ee90c3b48bfac2f4db71",
+      "eligible": 568,
+      "sampled": 575,
+      "maxLines": 8074
+    },
+    "software-mansion/react-native-gesture-handler": {
+      "branch": "main",
+      "head": "9c70dd03831dc649c2cdda8d83f40e50ad4af95a",
+      "digest": "afe5c25f4df0acd582aac5cb081068c1991044a7fe30bed6cf016427961f8471",
+      "eligible": 730,
+      "sampled": 742,
+      "maxLines": 385900
+    },
+    "doocs/md": {
+      "branch": "main",
+      "head": "e66801a132df4609f603307d0487122bc4856842",
+      "digest": "fce495fa7735cf7d582b0d078bd9f0fb866e7fa16a9506baa54fb988ecf565f6",
+      "eligible": 969,
+      "sampled": 980,
+      "maxLines": 23737
+    },
+    "electron-userland/electron-builder": {
+      "branch": "master",
+      "head": "14cab4dc53d04dd8109f8953a91d48aa66d0c39e",
+      "digest": "290bb37c32217e314e3a7fdaa7a546a54710795744205645f196b7ab4356e871",
+      "eligible": 933,
+      "sampled": 943,
+      "maxLines": 114360
+    },
+    "stylelint/stylelint": {
+      "branch": "main",
+      "head": "d9e259a6893b87a282644f3565f73a08111461f6",
+      "digest": "0cdf2f0871237644a833a851457784506549cd54f35cb191a685f438c4239a62",
+      "eligible": 799,
+      "sampled": 801,
+      "maxLines": 41401
+    },
+    "uswds/uswds": {
+      "branch": "develop",
+      "head": "5775d507a62a81bfa28015746bcdce17bd083f8a",
+      "digest": "8154212e2074b47ba9e041a42400da6e68e3ca76b1ab08f34d2ad405ec1568ac",
+      "eligible": 208,
+      "sampled": 209,
+      "maxLines": 35913
+    },
+    "analogjs/analog": {
+      "branch": "beta",
+      "head": "fb084c7d150ab8511f40f29d397ac578ca118de9",
+      "digest": "0a3d9b75780766712aa2fb9fb96ae0f1d3c9eb130cb42173ff3701fb03545061",
+      "eligible": 106,
+      "sampled": 107,
+      "maxLines": 9807
+    },
+    "chrisvel/tududi": {
+      "branch": "main",
+      "head": "26ecf456d5cb006778199319bb1ff10b1150bd64",
+      "digest": "55afc8f96ae9c192215ef39154977f649525370d197e6fe8d8c1406a40f07fc9",
+      "eligible": 896,
+      "sampled": 919,
+      "maxLines": 98131
+    },
+    "angular-eslint/angular-eslint": {
+      "branch": "main",
+      "head": "1c85cf6a01e66fb5d89aa4a73dc67726611676a6",
+      "digest": "664db20e4ef1c1a093d61516db796cd2fe1db8a82501ab92ca371a9a72e3ae45",
+      "eligible": 857,
+      "sampled": 858,
+      "maxLines": 6555
+    },
+    "toss/es-toolkit": {
+      "branch": "main",
+      "head": "66ef48a28b5dad4e054d0ced542b7214abe01375",
+      "digest": "871fb4f8d771d552e5a707909cc0e1fd5f49e705d7e082e816a9ead228b5bdcb",
+      "eligible": 748,
+      "sampled": 754,
+      "maxLines": 172166
+    },
+    "prymitive/karma": {
+      "branch": "main",
+      "head": "56bff7e98926d5fd02680dbcbfb3e899b44fa9da",
+      "digest": "168ddffa45c98c70ce67f6ba3a5f714afd37242a7f9355c59aee38c68b520142",
+      "eligible": 759,
+      "sampled": 767,
+      "maxLines": 23935
+    },
+    "supermemoryai/supermemory": {
+      "branch": "main",
+      "head": "b458b666774ef87b8eb6fda8a52145d39b30636f",
+      "digest": "4cf81568997aa99a7f9313755af8908f693b3a4b5c69b8d43d4c9016350729aa",
+      "eligible": 685,
+      "sampled": 721,
+      "maxLines": 45001
+    },
+    "stryker-mutator/stryker-js": {
+      "branch": "master",
+      "head": "1ac168c7e76901e1ef7b0b8afc8e31e3e53b4e9c",
+      "digest": "3d5c0856b1add0f9f8d395a77f9ca1b4c884b8ba40f8f3141ee6bf6ac5840d5a",
+      "eligible": 929,
+      "sampled": 932,
+      "maxLines": 221501
+    },
+    "invertase/react-native-firebase": {
+      "branch": "main",
+      "head": "98e434ee83422e0e967c087f81238082a20ec60a",
+      "digest": "70ed4d998bf4568b009e4872872865d6abeee19e1efd0b65fab198c358e12431",
+      "eligible": 496,
+      "sampled": 502,
+      "maxLines": 32546
+    },
+    "ember-cli/ember-cli": {
+      "branch": "master",
+      "head": "52274932cb9c3a483b72d832da2217dc554eea2f",
+      "digest": "8921402171c82553355c5ab6df11e6f758e22c406f68bb66eeb6fd82b819978a",
+      "eligible": 166,
+      "sampled": 166,
+      "maxLines": 5365
+    },
+    "runtipi/runtipi": {
+      "branch": "develop",
+      "head": "939168fabade072cf5530e807818dde7ea7502ff",
+      "digest": "d5d4ba2e42053272bb638090108daea256937c476669150ed29c51041de33c0d",
+      "eligible": 313,
+      "sampled": 325,
+      "maxLines": 8464
+    },
+    "ivmartel/dwv": {
+      "branch": "develop",
+      "head": "03000ce0bfa9da1bea8169fef4ddbe19c1c7a413",
+      "digest": "69bc51c5a1e122dd80e5f307a5ba586396ff644b3e08fd2933deb917ee7e6c50",
+      "eligible": 383,
+      "sampled": 387,
+      "maxLines": 23219
+    },
+    "Syknapse/Contribute-To-This-Project": {
+      "branch": "master",
+      "head": "b7927df1d9c37a9e1f742452408d23d985e4f873",
+      "digest": "2c631162edb2a0b7b4f458fac579829a8e1a717ea87248de6a0c3643ea314b88",
+      "eligible": 325,
+      "sampled": 348,
+      "maxLines": 3187
+    },
+    "neoclide/coc.nvim": {
+      "branch": "master",
+      "head": "ae5e433c1369e02cdb4777521051d3873ed0ea56",
+      "digest": "29f28eb7cc9b79b8e16ffa88afdd6df680e3c913d9c8fab7779e3e8e1a2654b0",
+      "eligible": 277,
+      "sampled": 278,
+      "maxLines": 9191
+    },
+    "IsmaelMartinez/teams-for-linux": {
+      "branch": "main",
+      "head": "7f5f81b032fac4fed732c1314358ee48ded4bd51",
+      "digest": "886c10b7a0dce555378d2fdbc340ece9dd26f11e773b9914dde38fd574c8c29a",
+      "eligible": 830,
+      "sampled": 837,
+      "maxLines": 30573
+    },
+    "WalletConnect/walletconnect-monorepo": {
+      "branch": "v2.0",
+      "head": "7e085d2f1d9c79e6a7fce97d54e2f5f87fa547ac",
+      "digest": "1c5e43eecab1bac60028ac9e4ec0411cc02e4200b1a4ebee1a9bd0b7ab8ba6b3",
+      "eligible": 261,
+      "sampled": 262,
+      "maxLines": 50307
+    },
+    "firebase/firebase-tools": {
+      "branch": "main",
+      "head": "9f35b44a43495c4f837958a371d286c63a0f6860",
+      "digest": "4fb32d4139bc37be3190bdc2a03deac8ca7b0c0a160c8d48f73bc74b0c5a672e",
+      "eligible": 805,
+      "sampled": 811,
+      "maxLines": 43196
+    },
+    "cdk8s-team/cdk8s": {
+      "branch": "master",
+      "head": "a1bf50666f8ce3b4bc112448dba1b15a2276bb5f",
+      "digest": "26a514317d72681d11f08bb2a404bfddb538a923af14c6179fb5486b0c5aad3f",
+      "eligible": 930,
+      "sampled": 930,
+      "maxLines": 81326
+    },
+    "sidorares/node-mysql2": {
+      "branch": "master",
+      "head": "12542e6a8104a4712d0cd30c231ac78751d60cc0",
+      "digest": "90c1bdb401bbf6227f1a2c4b2f95bd50bfd32b2aacc917d6c3685e7d563579f3",
+      "eligible": 915,
+      "sampled": 918,
+      "maxLines": 39018
+    },
+    "remarkablemark/html-react-parser": {
+      "branch": "master",
+      "head": "0ac7c28036d0b562de6b458c28133e2ce14b3fb3",
+      "digest": "3cdd32208b18cd9b715dadfd6de843575a878f1314a9540e38ff501a41a035d6",
+      "eligible": 786,
+      "sampled": 786,
+      "maxLines": 10436
+    },
+    "gramps-project/gramps-web": {
+      "branch": "main",
+      "head": "f743d2d97f1265d2f8d627dbe15f27a71e7bcdb6",
+      "digest": "0641f27036364ed8e70c84b293f8d0bd20f7212c5bde369272ba07b4fd0b5cc9",
+      "eligible": 611,
+      "sampled": 614,
+      "maxLines": 8966
+    },
+    "advplyr/audiobookshelf": {
+      "branch": "master",
+      "head": "b92e7516cdc9c865a2ba6d8b19b3042155ae3fda",
+      "digest": "0e400b663e8bb2dfac2e8f3216fc82e7dab25c36c6a34e9653aa31fb291958f4",
+      "eligible": 277,
+      "sampled": 277,
+      "maxLines": 4030
+    },
+    "graphql-hive/graphql-yoga": {
+      "branch": "main",
+      "head": "9c07581e29ba19e05af52335d8f9ea96e5acce76",
+      "digest": "888dc3dbdedeb4521360c2dab76325c75dcdcb67cac92992e011d14e214a4eb1",
+      "eligible": 826,
+      "sampled": 836,
+      "maxLines": 11898
+    },
+    "unovue/reka-ui": {
+      "branch": "v2",
+      "head": "6348af090853282bd4303572b8aee15a358404ce",
+      "digest": "7e5ed6da6defb4ea876ab1218831cca04c823fa47e331484992e8085a3c1d1ba",
+      "eligible": 704,
+      "sampled": 705,
+      "maxLines": 11026
+    },
+    "processing/p5.js-web-editor": {
+      "branch": "develop",
+      "head": "a0e7c5f8958e1ae3c2bbb0c95902baf46baf6624",
+      "digest": "cff3d769e751396b76a0d999a6518d203acdaa0db95643d1eeba4a105b8a9d68",
+      "eligible": 1,
+      "sampled": 1,
+      "maxLines": 2
+    },
+    "hayes/pothos": {
+      "branch": "main",
+      "head": "4a559232c3e965eb6d7612a5bf076b01f1bcf476",
+      "digest": "4d1f16e3f6bda428e6660ea9e14efc3bf7452d1ba131d7e9d7b7d80275930b5f",
+      "eligible": 281,
+      "sampled": 284,
+      "maxLines": 76388
+    },
+    "marktext/marktext": {
+      "branch": "develop",
+      "head": "b35418715b83cc1f83b66014a1d12c52886966fb",
+      "digest": "028b113e99361f2f3f6f17a79b7f37f239a924be94af74efa9e333d9a64642d3",
+      "eligible": 803,
+      "sampled": 825,
+      "maxLines": 60323
+    },
+    "sitespeedio/sitespeed.io": {
+      "branch": "main",
+      "head": "4eb2e6948e8a3f4c6e492c199f8cc0f4c041da24",
+      "digest": "aaed8d4f06731ebbbcf10e839fba7fa4437197c590526b13f84780438e8a7c51",
+      "eligible": 466,
+      "sampled": 474,
+      "maxLines": 21109
+    },
+    "kwaroran/Risuai": {
+      "branch": "main",
+      "head": "95b12369d10604849a8b9b0fb3c6f401dd146afb",
+      "digest": "c84900fcf0b10bfc39905ffecbbaaffbf45f820a0ba26970bc89dd7a542861d2",
+      "eligible": 379,
+      "sampled": 383,
+      "maxLines": 13113
+    },
+    "microsoft/rnx-kit": {
+      "branch": "main",
+      "head": "bcaaf3489ee8b0767da8c8c2f140a9ac6e154996",
+      "digest": "ac82b964a44ce287088a0d05ee0216aec00362ff029e10826bd2fef89b67fffe",
+      "eligible": 879,
+      "sampled": 887,
+      "maxLines": 15946
+    },
+    "xyflow/xyflow": {
+      "branch": "main",
+      "head": "69efc8ec49fd8521326898377a568ece0870da7b",
+      "digest": "a209a32c4f5a103fe682cfcfbba18a56fb46532fb14294aeb718204f10401b3c",
+      "eligible": 311,
+      "sampled": 311,
+      "maxLines": 15418
+    },
+    "wcandillon/react-native-skia": {
+      "branch": "main",
+      "head": "b6f571fff5c3d454cfd50ccf7f9643dcdeef3e60",
+      "digest": "a3c8666592b4fd2d2c2723b8395513a91e60daa3004d95c7075d8cb6485c65e5",
+      "eligible": 781,
+      "sampled": 863,
+      "maxLines": 16570
+    },
+    "spartan-ng/spartan": {
+      "branch": "main",
+      "head": "bbdfe3c28a5cf187c135bd41b27354355f739848",
+      "digest": "c470e83dc60a97018a198731f18f27fa41dcb623d3984e310c4dc7faf3c64744",
+      "eligible": 621,
+      "sampled": 637,
+      "maxLines": 50723
+    },
+    "GladysAssistant/Gladys": {
+      "branch": "master",
+      "head": "0e71c7e0ac0bab85e2a5d050773b650ebd1db810",
+      "digest": "1c4f1bca5adf2bff604e76273bea31eb284ce7c41fb3ea7467134276de9edd64",
+      "eligible": 812,
+      "sampled": 827,
+      "maxLines": 62859
+    },
+    "oclif/oclif": {
+      "branch": "main",
+      "head": "1393d337e95954d8be29b136a4772944890ab89e",
+      "digest": "291d227c958b9830a92d87e10c824409eb7fe00948a8c14b0aef9d414e796c80",
+      "eligible": 369,
+      "sampled": 370,
+      "maxLines": 4527
+    },
+    "weapp-tailwindcss/weapp-tailwindcss": {
+      "branch": "main",
+      "head": "20719fd0d9f33af4c4d103d3a99c180f2228d07b",
+      "digest": "d9536930e4b905d5f9efaa8279e8ddcc1695382afb84c93700d8184aecb6f1e6",
+      "eligible": 523,
+      "sampled": 539,
+      "maxLines": 504068
+    },
+    "ebkr/r2modmanPlus": {
+      "branch": "develop",
+      "head": "0fea0b8cce303182daa0a3b003e8b0f30c5008e3",
+      "digest": "d257c08c73881dceed6abe26b00dc4792112ca63a25cad0518eb64e7c25a5a20",
+      "eligible": 340,
+      "sampled": 416,
+      "maxLines": 33038
+    },
+    "conversejs/converse.js": {
+      "branch": "master",
+      "head": "25102fb2555ca185d371095d52ccddaf002abee9",
+      "digest": "097abee02a58a5191ae1d888d90994890f097f72daf6d35a481e776333497190",
+      "eligible": 206,
+      "sampled": 207,
+      "maxLines": 21361
+    },
+    "margelo/nitro": {
+      "branch": "main",
+      "head": "970d7d4643acd7822a639aec907b1b52be48229a",
+      "digest": "947e370a4cc797b802cee2703265cbecc57487fa39743444be6f174474e08f0d",
+      "eligible": 567,
+      "sampled": 597,
+      "maxLines": 45233
+    },
+    "polkadot-js/apps": {
+      "branch": "master",
+      "head": "bfd8f80265ee4cf106431aea8c4c407a82621662",
+      "digest": "edef3b4de3f8aaaaf8f9a6694313772263fcc8c3034369925af5dfb996d88ce8",
+      "eligible": 403,
+      "sampled": 417,
+      "maxLines": 7248
+    },
+    "parse-community/parse-dashboard": {
+      "branch": "alpha",
+      "head": "6c751bc288ccb6b8a4501ac2184da6683d58a1b9",
+      "digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "eligible": 0,
+      "sampled": 0,
+      "maxLines": 0
+    },
+    "aws-actions/configure-aws-credentials": {
+      "branch": "main",
+      "head": "a586352dc3cbf66a0fd58ddeec4a98adbcfbc440",
+      "digest": "2a689ef350c38909ae41bbdba4d3e9d5964094edd8a220f21003daf4aa369cf5",
+      "eligible": 520,
+      "sampled": 523,
+      "maxLines": 247530
+    },
+    "Shopify/hydrogen": {
+      "branch": "main",
+      "head": "e9462998502981c1aeadd82dfb61c17ddccbf54d",
+      "digest": "3bb114876bcc154329ffd8b52845343be454011b0cfab4bc7220e1bce1b5e4f0",
+      "eligible": 581,
+      "sampled": 591,
+      "maxLines": 53501
+    },
+    "tahowallet/extension": {
+      "branch": "main",
+      "head": "3eda426859abab8914ea75d68a0bd24d9cc17753",
+      "digest": "c9cb0887bfe91de22f03c5028d4ff0206b1bcd336c5159e1680a1eb632af589e",
+      "eligible": 85,
+      "sampled": 88,
+      "maxLines": 49449
+    },
+    "projen/projen": {
+      "branch": "main",
+      "head": "20a2d35525d948b41c1111179be30b4bc782aa59",
+      "digest": "e0717b1e4fcc626015ffd1352c3a824c067d036b86b01f11a9ebddb3ebcfa8ef",
+      "eligible": 829,
+      "sampled": 837,
+      "maxLines": 51338
+    },
+    "gitkraken/vscode-gitlens": {
+      "branch": "main",
+      "head": "347a671419a7d6119d5174929195318fe61369c4",
+      "digest": "d8f691e53b50b8f90c2b2e3abddfbbf7acd6223eec72f71d419943d2298adb03",
+      "eligible": 430,
+      "sampled": 431,
+      "maxLines": 66910
+    },
+    "kulshekhar/ts-jest": {
+      "branch": "main",
+      "head": "0664e6c64f6ecfda5ff03cd9d6a8df4e26144122",
+      "digest": "7672e24ed9879dc9d47d0c6ccd0bacc44f5706b2e9c484bd629218451ca5d00d",
+      "eligible": 777,
+      "sampled": 777,
+      "maxLines": 33388
+    },
+    "ant-design/pro-components": {
+      "branch": "master",
+      "head": "9e75c607d1ad95011a7eab7a774d106ba2634906",
+      "digest": "b854041bb3a6206af6508f8afa829028d1bda01877f6dfaa4913e71cdbfb1627",
+      "eligible": 239,
+      "sampled": 242,
+      "maxLines": 715705
+    },
+    "code-charity/youtube": {
+      "branch": "master",
+      "head": "4e1c24d1bbf5d0ac98fcf76c53fe5bbcd5ef85c7",
+      "digest": "1a373d8ad7fdaf8117134c017bdc352ccd365844b756d3d1cf56c7782ff64687",
+      "eligible": 273,
+      "sampled": 275,
+      "maxLines": 4917
+    },
+    "acacode/swagger-typescript-api": {
+      "branch": "main",
+      "head": "11edc23c76a73975f872ac0070ac1517ce7b03c1",
+      "digest": "dcedb7c52337b94ffb3019da216e53151451b687af6ebc2c71f02a7c3993132c",
+      "eligible": 617,
+      "sampled": 617,
+      "maxLines": 18973
+    },
+    "zotero/zotero": {
+      "branch": "main",
+      "head": "6a0f31565973c2f75967e0c2badb5793a550e46b",
+      "digest": "8f2ce94f56383867dde9923035b2b082f76e280790575fc1731e061aba0eb147",
+      "eligible": 367,
+      "sampled": 381,
+      "maxLines": 3695
+    },
+    "zws-im/zws": {
+      "branch": "main",
+      "head": "ccb8b5db1c3af3bec07e6f4a73dbd4db594a68e9",
+      "digest": "51b2beb95603b1259881bff4598ac3d945daa33f2b130a3829dbe5a79041bf1b",
+      "eligible": 230,
+      "sampled": 235,
+      "maxLines": 4802
+    },
+    "evidence-dev/evidence": {
+      "branch": "main",
+      "head": "a7015e3eef9f631cd86355a30390cb12d1070775",
+      "digest": "6d078e60ac9c156db14d4017801be86edf20888a1806469f8d6f91d61a13bc2a",
+      "eligible": 56,
+      "sampled": 59,
+      "maxLines": 41413
+    },
+    "jaredwray/cacheable": {
+      "branch": "main",
+      "head": "e31b22bce2943641ddcb4dbe71a163d2269016c0",
+      "digest": "ee5b83ece085a9d4d12ad416a676ece92b2750962cd211b67f561edf73bd1dbe",
+      "eligible": 656,
+      "sampled": 657,
+      "maxLines": 10708
+    },
+    "nukeop/nuclear": {
+      "branch": "master",
+      "head": "b5aea35263b03fe2425c4c31eaa249d03507e908",
+      "digest": "93267e52c86da4001eb12f6b90771f54c65880ebdff5c1e8a518820e21b46e8a",
+      "eligible": 221,
+      "sampled": 238,
+      "maxLines": 10342
+    },
+    "hodgef/simple-keyboard": {
+      "branch": "master",
+      "head": "da156153dcd26957da006fae58256d0e2cdb78e5",
+      "digest": "8d9b05837ba731715b5617603f2b736007bce2e7f9e165eef335e946b3cdab9e",
+      "eligible": 221,
+      "sampled": 222,
+      "maxLines": 4873
+    },
+    "gethomepage/homepage": {
+      "branch": "dev",
+      "head": "feae383eaf5bfdafbe3c436b9d1ddd7bd62237ec",
+      "digest": "9c4b1c02351bba741d5a340ca1125f3a9024ff1fcd0a99073b6a8b92e57ed4db",
+      "eligible": 304,
+      "sampled": 308,
+      "maxLines": 32702
+    },
+    "github-aws-runners/terraform-aws-github-runner": {
+      "branch": "main",
+      "head": "6a2e34622469283c81e75f0f9ac96e2475e068fa",
+      "digest": "a50ebafb8b4903874744e22d3cae6ab9c12eabf17d22aafa5595ecf0f73193c0",
+      "eligible": 788,
+      "sampled": 789,
+      "maxLines": 17476
+    },
+    "seerr-team/seerr": {
+      "branch": "develop",
+      "head": "324893f75b22a1d5821d4dc8e39b2de3d8bd5771",
+      "digest": "4dce7e0c62a6e7ad50443fbec1461279a89a1a80c8120708be2e2ad3a9733b77",
+      "eligible": 769,
+      "sampled": 774,
+      "maxLines": 19114
+    },
+    "Foundry376/Mailspring": {
+      "branch": "master",
+      "head": "0b69078b7e0d7eaab7dd253214bda09bdaa4a3b6",
+      "digest": "6eebcb96a721f3b1911352ec1751efdb298251570880e666d73d9ef5ad754da9",
+      "eligible": 462,
+      "sampled": 482,
+      "maxLines": 18252
+    },
+    "sequelize/sequelize": {
+      "branch": "main",
+      "head": "0df572f96ec61fa421e1fda86eede3d10b6c10b3",
+      "digest": "ab945b629b3989d7af46a19837124f570df01f6c65f41833a5f1e84bf6a44945",
+      "eligible": 399,
+      "sampled": 399,
+      "maxLines": 6219
+    },
+    "linuxmint/cinnamon": {
+      "branch": "master",
+      "head": "9da20f268f4b72c822e7bbaf2317d065443d0bd6",
+      "digest": "b7a38d04858a26e24c0c418b0c7558500b169937219092ea38d80157850f0b39",
+      "eligible": 240,
+      "sampled": 241,
+      "maxLines": 10371
+    }
+  }
+}

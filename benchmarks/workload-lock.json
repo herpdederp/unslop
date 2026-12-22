@@ -1,0 +1,115 @@
+{
+  "time": "2026-12-21T16:01:50.423Z",
+  "algorithm": "SHA-256 over LF-normalized UTF-8 contents",
+  "digests": {
+    "benchmarks/intent-lock.json": "eb1e8223334cfe456a3ca5c3ef46d75e273255e23d7ce54ad75213b4301a0c0f",
+    "benchmarks/workload-protocol.md": "9a99d464ffd8dd2602385ac7b67807c76c3b0ed5cde4210407ea3a8abb6345a8",
+    "src/defect-model/workload/cli.ts": "7de94711c5aa303097e327d9aaf9c7f6733e2c53b9a78e462f823c8470691dc5",
+    "src/defect-model/workload/effort.ts": "3820338a2ec4ff46ccd1fe75350f13796fd13d2db177b3cacf053b7512df8124",
+    "test/defect-workload.test.ts": "590cc58b5d8eb880536de3c68f5de9cfd542ca30acec1f90d0ad92e17e7381c3"
+  },
+  "projects": {
+    "nodejs/node": {
+      "head": "a24a9e0336ce688e73e94e570c47c229e99eaf27",
+      "original": "confirmation",
+      "unique": 4587,
+      "part": 4500
+    },
+    "vercel/next.js": {
+      "head": "bd02ac6828eae4869bfb14425901515afc2173e9",
+      "original": "confirmation",
+      "unique": 8975,
+      "part": 4500
+    },
+    "expo/expo": {
+      "head": "f946c0a7cfd5dcf9a04b883d6abea10c46d2c92c",
+      "original": "confirmation",
+      "unique": 10422,
+      "part": 4500
+    },
+    "nrwl/nx": {
+      "head": "411314f6fd315d4bc9c9422113e5f9ef0c7e345c",
+      "original": "panel",
+      "unique": 4619,
+      "part": 4500
+    },
+    "web-infra-dev/rspack": {
+      "head": "b8397908118425c95dd97860de9452f989d26ba5",
+      "original": "panel",
+      "unique": 4906,
+      "part": 4500
+    },
+    "home-assistant/frontend": {
+      "head": "b524a9f94253d7aff3a9af81d6569e84dc55949d",
+      "original": "panel",
+      "unique": 6761,
+      "part": 4500
+    },
+    "backstage/backstage": {
+      "head": "a28d49908695f27eee07bd351965bd23bf1b81d6",
+      "original": "panel",
+      "unique": 4949,
+      "part": 4500
+    },
+    "immich-app/immich": {
+      "head": "40a926ebedc445f459f9f7621f39565f435e38ea",
+      "original": "panel",
+      "unique": 5546,
+      "part": 4500
+    },
+    "supabase/supabase": {
+      "head": "bafb3f5fe4909ffc6011ee636a574d91d53b9ad8",
+      "original": "panel",
+      "unique": 9803,
+      "part": 4500
+    },
+    "calcom/cal.diy": {
+      "head": "ae027bb70e694e2d2c44569f398d6cbcee0389b1",
+      "original": "panel",
+      "unique": 4587,
+      "part": 4500
+    },
+    "vercel/ai": {
+      "head": "a6c12c72f1161199639cee30df28d2ded9941fe2",
+      "original": "panel",
+      "unique": 6617,
+      "part": 4500
+    },
+    "cline/cline": {
+      "head": "9989d14323e87ca176c90916100e9437751b9129",
+      "original": "panel",
+      "unique": 4831,
+      "part": 4500
+    },
+    "google-gemini/gemini-cli": {
+      "head": "84cf74b131c2fce9c57d6f7aa7fff2602149b146",
+      "original": "panel",
+      "unique": 6426,
+      "part": 4500
+    },
+    "n8n-io/n8n": {
+      "head": "97ed53591432a1e943029f7b843edc7a88a34544",
+      "original": "panel",
+      "unique": 14275,
+      "part": 4500
+    },
+    "remotion-dev/remotion": {
+      "head": "758a0896ba0b0c245f3ad68d32da117da36f19b0",
+      "original": "replication",
+      "unique": 4682,
+      "part": 4500
+    },
+    "TryGhost/Ghost": {
+      "head": "0cfd2d9be5c91c1a361de7bfd51965dbe8bec5ac",
+      "original": "replication",
+      "unique": 8410,
+      "part": 4500
+    },
+    "mastra-ai/mastra": {
+      "head": "d3dcf3e3443f2704b0e642b0f83bdd139b87251a",
+      "original": "replication",
+      "unique": 15338,
+      "part": 4500
+    }
+  }
+}

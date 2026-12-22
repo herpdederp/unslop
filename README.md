@@ -71,6 +71,40 @@ For large histories, [reuse analysis and request an aggregate report](docs/audit
 
 Use [weekly review](docs/weekly-review.md) to rank distinct commits, inspect possible migrations separately and compare periods. Pass `--after` with the previous head and `--head` with the current one for a repeatable range. The [evaluation guide](docs/evaluation.md) covers blind review and equal-time comparisons. The [P1 validation notes](docs/p1-validation.md) record the pinned replays and limits.
 
+## Prioritize committed changes for review
+
+The optional [change tokenizer](docs/token-changes.md) ranks Git changes using code, tests, paths, commit text and recent history. It runs locally with a fixed scoring rule. Unslop’s evidence checks and merge policy are unchanged.
+
+On **278,844 PRs in 386 held-out projects**, 10,075 PRs had a public report linking them to a failure within 30 days. Under the same per-project limits of 10% of PRs and 10% of changed lines, each method selected 28,055 PRs. The change tokenizer reached **1,976** linked cases, versus **1,651** for Unslop findings alone and **1,904** for findings plus volume and file mix. The gain over the stronger ranking was 0.71 percentage points of recall (95% interval −0.03 to +1.44). This missed the [prespecified threshold](benchmarks/renew-protocol.md).
+
+Overlapping BPE patterns reached 1,742 cases, compared with 1,669 for BPE token counts. Adding code patterns to a richer score showed no clear advantage over simpler counts. Use the ranking for optional review triage. A low score cannot certify a PR or identify its author.
+
+An [earlier evaluation on 212 projects](docs/token-defects.md#independent-test-on-212-repositories) tested the previous edit rule. It also missed its decision threshold. Those 212 projects became development data for the new rule and were excluded from the new test.
+
+~~~sh
+npm run build
+npm run --silent rank:changes -- --after "$(git rev-parse HEAD~20)" --percent 10 --line-percent 10
+npm run --silent rank:edits -- --after "$(git rev-parse HEAD~20)" --percent 10 --line-percent 10
+npm run --silent rank:tokens -- --after "$(git rev-parse HEAD~20)" --top 5
+npm run --silent rank:tokens -- --after "$(git rev-parse HEAD~20)" --effort --percent 10 --json
+~~~
+
+Use Node 24 and a Git build that accepts `git --no-lazy-fetch --version`. The Git commands read local objects, so any partial clone must already contain the required history and blobs.
+
+Use a full first-parent base SHA from the target project with `--repo DIR`. Scores indicate review order within a project. The [saved results](benchmarks/results/README.md) include totals for every ranking and project. The [benchmark guide](benchmarks/README.md) explains how to reproduce the comparisons, including the tokenizer-only rules and the BPE study.
+
+For raw subword IDs and overlapping 2–4 token windows, run `npm run pack:bpe` and pipe UTF-8 text to `node reports/token-defects/bpe.mjs --windows`. The [standalone BPE tokenizer](docs/token-changes.md#inspect-the-bpe-tokens-directly) also accepts unified diffs. It uses `o200k_base` with no classifier.
+
+The [change tokenizer](docs/token-changes.md) groups each operation with its two neighbours. It remembers which hunk locations changed an operation in the previous 128 landings. The tool and its editable example both run locally. Run `npm run pack:changes` to build `reports/token-defects/rank-changes.mjs` and `reports/token-defects/tokenizer.html`. The example shows words, roles, overlapping windows and the pieces of a score. After replaying the benchmark, run `npm run view:renew` to build the offline comparison in `reports/token-defects/changes.html`.
+
+The [edit command](docs/token-defects.md#try-the-edit-tokenizer) counts changed operations, new name fragments and terms in files with test-like paths. The example fills up to two review slots while limiting their combined size to 10% of the changed lines. Run `npm run pack:edits` to make `reports/token-defects/rank-edits.mjs`. It needs only Git and Node 24 at the destination. Pass `--json` for score contributions and input limits.
+
+The [in-memory tokenizer](docs/token-defects.md#use-the-tokenizer-directly) is available from the same file. Import `tokenizeCode` for words and token roles, or `createEditTokenizer` for a sequence of unified diffs. The latter returns counts, review scores and warnings for ambiguous test paths. [Select reviews from those results](docs/token-defects.md#allocate-a-review-queue-without-git) with `selectEditReviews`.
+
+For the fitted patch score, run `npm run pack:tokens` in Unslop. Take `reports/token-defects/rank-tokens.mjs` to a machine with Node 24 and Git. From any target repository, run `node /path/to/rank-tokens.mjs --after "$(git rev-parse HEAD~20)" --top 5`. The file includes the weights and needs no package installation at the destination.
+
+For the [history experiment](docs/token-methods.md#try-the-history-tokenizer), `npm run --silent rank:history -- --context "$(git rev-parse HEAD~20)" --after "$(git rev-parse HEAD~5)" --top 2` ranks five changes with 15 earlier changes as context. `npm run pack:history` packages that command separately.
+
 ## Compare software factories
 
 Add `--factories` to [compare factory output over time](docs/factories.md). A `Factory: build-team` trailer on a landed commit is enough. Versions are optional. For existing history, combine a private `--factory-map FILE` with exported GitHub PRs or CI records. The audit can distinguish a shared publisher from a known factory without access to the factory's source or runtime.

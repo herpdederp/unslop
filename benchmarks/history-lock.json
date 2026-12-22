@@ -1,0 +1,11 @@
+{
+  "time": "2026-12-21T19:39:19.090Z",
+  "algorithm": "SHA-256 over LF-normalized UTF-8 contents",
+  "digests": {
+    "benchmarks/external-frame.json": "6bd4e68eef0fa9c06c8be3b21f723c59b5123840518a483653eb2c04fe2ffb91",
+    "benchmarks/history-protocol.md": "6ebe22e91691948f49af22fcbc9d8dac1f7440492b4dda8d70fa99ea69a6311a",
+    "benchmarks/history-fits.json": "a444eaa64c51ea6e0802304678a42cd4c37ff5b8ca6ea3676d2c5cc3b9514295",
+    "src/recurrence.ts": "be7a5cc69bea3c217780178aae51cef9dc34d58dc8588044ae77620cf033ad93",
+    "scripts/token-history.mjs": "c550f1e6bee26e41478e97b3940dd89f2ac1d8765daef64c8ec9f02658b27e79"
+  }
+}

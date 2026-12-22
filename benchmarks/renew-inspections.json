@@ -1,0 +1,1822 @@
+[
+  {
+    "repo": "kuest/prediction-market",
+    "commit": "077b458e4183bd23484f34dd8519d00bb89b07cf",
+    "repair": "9ce430c2165ca541dcf92eeccc9738de2df12f94",
+    "status": "unrelated",
+    "reason": "The added test supplies a resolved status that the original branch already handled. It checks the winner display rather than the new status predicate."
+  },
+  {
+    "repo": "rohitg00/agentmemory",
+    "commit": "c314c7bf6a59cc6d024b77a15069887876f420d2",
+    "repair": "d9a20dafafc58a8ea8b0c423fc046de92c3b9e61",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "nicobailon/pi-subagents",
+    "commit": "49827e735169f18af5c49c76bab612acc7d7380b",
+    "repair": "abf07371d4470110ad21f701d896145e280a6faa",
+    "status": "unrelated",
+    "reason": "The original changed only a type in the shared import. Directory selection and fallback behavior come from another change."
+  },
+  {
+    "repo": "getkimchi/kimchi",
+    "commit": "0a9d203961fedeaa419e730e373addbedb7200bd",
+    "repair": "c7a89f8e6e8d1cf847c902dd7765b9f2263ce855",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "mvschwarz/openrig",
+    "commit": "778355b627bd279fd1dbebf1bc84e4c573c3349a",
+    "repair": "2a94dc34d09077abe497f2cc13dbf704b319f666",
+    "status": "new",
+    "reason": "The new fleet view waited for listing before requesting selected slice details. The test requires that request while listing is still pending."
+  },
+  {
+    "repo": "earendil-works/pi",
+    "commit": "d7b02636a0c7e8e615d0cff70679d18d2ff59573",
+    "repair": "32850ef7c5edff7a6eee0214516fbb7382bf292d",
+    "status": "prior",
+    "reason": "Incomplete responses already mapped by status alone. Recording the raw status did not introduce the content filter and length confusion."
+  },
+  {
+    "repo": "mongodb-js/mongodb-mcp-server",
+    "commit": "42837a4100ecded1a88f78da52811a8292a7e9d0",
+    "repair": "d2612089d6ae34f431e581c9430b6c9d9cd183ef",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "earendil-works/pi",
+    "commit": "af7359b90435b85bb87bf1bb7858941c8db99d7c",
+    "repair": "890f920884f6d21fc7617d236ef9e1cc5d7a0ef8",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "getkimchi/kimchi",
+    "commit": "8da608976ecd514c3063577276d00eaa8c7adafc",
+    "repair": "15c8d5f2a90fc4509e6155cfde5749fc4c2944b6",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "callstack/agent-device",
+    "commit": "f2424f9d3a4ad33ef5369b3babc2b8bf3969b390",
+    "repair": "86971990cbaddc9dc055bb70b428308c0c848ece",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "alookai/alook",
+    "commit": "999bb48353dc8a2282b8c03baa4c6fdc37c2409d",
+    "repair": "68a84438bd99f1b3d90c133ccedfc2316e2924a7",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "getkimchi/kimchi",
+    "commit": "a473d2991cf381f08b6ffaaeac19131a82704b5f",
+    "repair": "f89644eea81e79f0cc8ffb8d4027604b15e223a9",
+    "status": "unclear",
+    "reason": "Path or patch size exceeded the inspection scope."
+  },
+  {
+    "repo": "rmyndharis/OpenWA",
+    "commit": "f8d1d937939b514cae296566e18fb708599bca1f",
+    "repair": "d771251e128edc338a01824e8eba499cab5059c0",
+    "status": "unclear",
+    "reason": "Path or patch size exceeded the inspection scope."
+  },
+  {
+    "repo": "openclaw/acpx",
+    "commit": "104870dc51cfdc120c1e47ff953f0502ab207de4",
+    "repair": "c27db9faa77989bf31a06333eeab4dfc048ce444",
+    "status": "prior",
+    "reason": "Terminal creation already awaited the process asynchronously without registering pending work for shutdown. The original added a cancellation check."
+  },
+  {
+    "repo": "THU-MAIC/OpenMAIC",
+    "commit": "6825363de137cba9fc1562b2ee1985c7d24d0309",
+    "repair": "97ceb11a145b65ab69d3d772e80b503823315d1f",
+    "status": "new",
+    "reason": "The new registry could use a separate writer while holding the matching database lock. The test now requires an uncoordinated writer to be refused before any byte write."
+  },
+  {
+    "repo": "artokun/comfyui-mcp",
+    "commit": "3577bef37a0e015d2aaa5443f1000d7013132d66",
+    "repair": "f309f3bdbe85492489633d463369f59195aa0981",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "getkimchi/kimchi",
+    "commit": "7e0666d09a041caa558bc49a375c0fbedde063b9",
+    "repair": "81c879fa3eea8d2408388050d560be83cc10d060",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "farming-labs/farm.js",
+    "commit": "1a3836f5aa24a98b9f9c0276753a755c6f88fb41",
+    "repair": "c31a15097769041f11138a76349d86cf29e6421c",
+    "status": "new",
+    "reason": "The new slot path slices the root as a plain string. On Windows the result contains backslashes where the test requires slash-separated client URLs."
+  },
+  {
+    "repo": "farming-labs/farm.js",
+    "commit": "6f0f5656a96e8a6f0af15897aee886f0af4088df",
+    "repair": "0b8c83d16316bb035a3f8e03ac39d24987cabd41",
+    "status": "prior",
+    "reason": "Even before the base path change the map used unencoded keys. Space and Unicode routes still missed encoded browser URLs."
+  },
+  {
+    "repo": "earendil-works/pi",
+    "commit": "46b53b995b4c1e4fa2a29318cba4163cc63f86c4",
+    "repair": "57e53b0d790a5d81fde91542d867bdeba00adada",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "ChromeDevTools/chrome-devtools-mcp",
+    "commit": "12d01c5cba01e6533f22d89ec1e3c110b98f5a04",
+    "repair": "03fd4e840c6afc8b86f1d2dd9d94b41dcff8a326",
+    "status": "unrelated",
+    "reason": "The only overlap is a return type annotation. Forwarding cancellation through the dispatcher changes the control flow elsewhere."
+  },
+  {
+    "repo": "callstack/agent-device",
+    "commit": "c325842f627cdc392a5fa684fe1b6c7af1f9d053",
+    "repair": "cf6a5f12f1e4e319f5afd122ebbb0df005a5b62d",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "ThinkInAIXYZ/deepchat",
+    "commit": "2f0180bcca5a2dfaae41407452f84bdf410f838a",
+    "repair": "c2a01e10a6217828b6a061c8e2cf97384c11171b",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "open-inspect/background-agents",
+    "commit": "dc678ed24c64c9c923e608214304eea6251f8b8c",
+    "repair": "8ca12d8c4f9c54655a294beea92a356da3e952b7",
+    "status": "unrelated",
+    "reason": "Formatting a repository label is independent of displaying a child pull request status icon."
+  },
+  {
+    "repo": "career-ops-hq/career-ops",
+    "commit": "445c0d35c2043f1f1362cc27cee5342762c1b4f4",
+    "repair": "88c5fd3647ee021b396c29c808e10e3fc943cedc",
+    "status": "prior",
+    "reason": "The original replaced a div with an aside while keeping the same uncapped fixed positioning. The overlap repair adds a width constraint."
+  },
+  {
+    "repo": "open-inspect/background-agents",
+    "commit": "61ee852c8f8295e030fa12f78f36188639bd86d9",
+    "repair": "982cfe49369e32d2cc37301cd48a97a0f70806d5",
+    "status": "new",
+    "reason": "The new child menu could hide its trigger when focus moved into the open menu. The test requires it to retain layout while open."
+  },
+  {
+    "repo": "agegr/pi-web",
+    "commit": "edf574a75209dd4352584f46c3400f8a8b70ff26",
+    "repair": "3e9fcfa518cf4eec316ebad8796286bb0b267e20",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "binaricat/Netcatty",
+    "commit": "b74b5a442a48d9195d07d92f967c08478ba83107",
+    "repair": "b6da5e60c92639820d3eb87e920f538cebca5040",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "openstory-so/openstory",
+    "commit": "03dbca1e05e40c81c444c36577694ffe12bd0f2b",
+    "repair": "d1ed5a9f393dafe1cec54b3828ead1c2362e8d24",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "mvschwarz/openrig",
+    "commit": "465ac18af6aca5472b97074997c8f6accae4da9e",
+    "repair": "ecaa3032ac9416b3253dcde682b441ac0df4eacc",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "SkillfulAgents/Gamut",
+    "commit": "d09d909474da6a595135f9568216a81dba547998",
+    "repair": "253369e6810cb38dd104a49a9ebab5dd75ed3900",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "kanbn/kan",
+    "commit": "c5326957fb9b2aa414a8a4a98d5595a15991dd61",
+    "repair": "a7e2d7a225e3f5589246193cbe01ffef991e86bb",
+    "status": "unrelated",
+    "reason": "The original schema already allowed only a destination list. The later tests extend requests to carry positions and a creation default."
+  },
+  {
+    "repo": "farming-labs/farm.js",
+    "commit": "20cc49e0953bc50c701e591b16939fd59c5e9ffa",
+    "repair": "a406f4ca06d5c4e72e7eee92f9318d6fce2af73d",
+    "status": "unclear",
+    "reason": "The earlier block runtime also assigned roots by ID. The patches do not establish when renumbering retained blocks became possible."
+  },
+  {
+    "repo": "mlightcad/mlightcad",
+    "commit": "2a143e5a29ab657b3845b0bf38c5d20a63f2515a",
+    "repair": "688279c41202f5b1c01006863d45d7d56d7a59f7",
+    "status": "unrelated",
+    "reason": "Visibility checks and exclusion of highlight overlays share an import. The export test exercises a separate overlay condition."
+  },
+  {
+    "repo": "callstack/agent-device",
+    "commit": "64d27c18d0f83c935cc4d09c56cabee1a0d91752",
+    "repair": "99cc68463cca3ad1c2a50e7581e835526442d922",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "EKKOLearnAI/ekko-studio",
+    "commit": "9d5ce1ee5caba959478b26fe708d6d11db74e1be",
+    "repair": "b5f26beb74abe29b6026b894977cf280382bca5b",
+    "status": "unclear",
+    "reason": "Path or patch size exceeded the inspection scope."
+  },
+  {
+    "repo": "farming-labs/farm.js",
+    "commit": "1bc281602f83ab598fd70b5ac53d0b93c2119a20",
+    "repair": "ec7afe188c77ea138bc0b9052906cf41c7d4f5d3",
+    "status": "prior",
+    "reason": "The parent already swallowed JSON parse failures. Removing an unused catch binding preserved that behavior."
+  },
+  {
+    "repo": "alookai/alook",
+    "commit": "d990f077bf66cae722c032c77b6482722f6a50f4",
+    "repair": "81f4e3664bc2c03aeb4f7c488c35b5c92f4b1796",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "lklynet/aurral",
+    "commit": "d4177aaf3ddf0ffddefa2834f0d0a79168cb144d",
+    "repair": "34551eafb49a76875d586875b996fe907a1d3e4b",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "nicobailon/pi-subagents",
+    "commit": "e2a125ee09c2e9ec61b2f6e11f9c2fa887398a39",
+    "repair": "137b6b6e7f8ee3ef5865960a38a7e03d0c6a763e",
+    "status": "prior",
+    "reason": "Before the invocation flag, error detection already scanned the whole message history before accepting valid output. The repair excludes recovered errors."
+  },
+  {
+    "repo": "zylos-ai/zylos-core",
+    "commit": "d61b4fa5004e301a2215fa0cbb985cd82e927971",
+    "repair": "d51ce2d69b166e7e67847d269a00a491a605086b",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "Team-Commonly/commonly",
+    "commit": "185fd8dbb12d316f6817b992f5a305edfdeffd14",
+    "repair": "0e8bafd77ec519e8b7fbafeada0bdbd711943080",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "getagentseal/codeburn",
+    "commit": "afd0ee70112af49ae443757e13ce1684186fa8ee",
+    "repair": "c85beeaeaeaeec92671ddde6a0d1a385d5ff1d32",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "cloudflare/vinext",
+    "commit": "7871730c3e50c022e42684e7c43bffa88d532f79",
+    "repair": "bca641535b866ac5e230321dd1e2bb3661d22fca",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "Tencent/teamai-cli",
+    "commit": "d05b9d6b8fd80069175bd08b68ca44ff1b3e2927",
+    "repair": "87a606b727cc37b7a47952f9590f8acdc00b96c8",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "abhigyanpatwari/GitNexus",
+    "commit": "dfbe68ad24d9209ecf33dbc8824b8a42def1ece0",
+    "repair": "a9fef2c68df0b1da85a8db3dfed690e089d89e87",
+    "status": "unclear",
+    "reason": "The new corruption guard throws on a damaged log. The test requires retry after a missing shadow file, but the old classification and recovery path are not established."
+  },
+  {
+    "repo": "hackerai-tech/hackerai",
+    "commit": "426874a0f73910f8177d7b43628591045656ccb0",
+    "repair": "5bb43ef86166d9ba20a56597cf4b17cc8683deee",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "ValueCell-ai/ClawX",
+    "commit": "dbf88a79be9d6ba7c91a901016e9311603497947",
+    "repair": "be800f6cfc14c7b546066913d862cbe4927401e3",
+    "status": "unclear",
+    "reason": "Saving a channel began issuing an extra restart. The tests exercise a deferral policy without showing that the save caused the failure."
+  },
+  {
+    "repo": "rmyndharis/OpenWA",
+    "commit": "c00cddf9a9ed43a03a92dc2a9f7abb9226d320a7",
+    "repair": "d2a2041a665ca30e8170c16a193b692f8ad97b26",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "oblien/openship",
+    "commit": "fbb39298f69eff9588d5b111f6c0011edd1e9bcd",
+    "repair": "367afdec910ee096bc3427ff52a881aa44025bde",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "lklynet/aurral",
+    "commit": "c6340b34e1400ad4b6f6bb656344e63f60f21831",
+    "repair": "b515e2d429249bdadbf4b5720e288e22220d0a48",
+    "status": "unrelated",
+    "reason": "News empty-state text shares a follow-up with unrelated matching and library assertions."
+  },
+  {
+    "repo": "google/adk-js",
+    "commit": "e690deb56b2a6e4ccd09feafbb7d8a13cecb46d8",
+    "repair": "b3c677c0c946e7f0b44eb8d6c4c9a51e61649d51",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "NativeScript/NativeScript",
+    "commit": "75b0e7e42269fc690118a2a15ec79264d6e1cef4",
+    "repair": "2b2842eb6b66ef086891745dbb8dab58c13d0d2a",
+    "status": "regression",
+    "reason": "The original always kept the selector eligible. Rejecting absent attributes prevented styling when one was assigned after insertion. The test requires the late color."
+  },
+  {
+    "repo": "kuest/prediction-market",
+    "commit": "7827d942cbca24054ada7c91ba3293a08e6cd6c8",
+    "repair": "1b49cd6d0fa431940c0622ed9c28fa9019f37107",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "SkillfulAgents/Gamut",
+    "commit": "0be3d2ab248a509afbdf0e8dfcb3f766e9d0e8b6",
+    "repair": "34955b1e8137a567324427e39dde65cb83f418bf",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "EKKOLearnAI/ekko-studio",
+    "commit": "f61afb41caeb26dd05d37711728a6265cfcb20cb",
+    "repair": "8ef700bee92f1decdae9d22655712877ede138f3",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "getpaseo/paseo",
+    "commit": "adf80a9fe00088b12e7e8cc9330e92a95d3083a9",
+    "repair": "6f2195904b54f5e24b96977f0bb9d24798c20ad3",
+    "status": "unclear",
+    "reason": "Path or patch size exceeded the inspection scope."
+  },
+  {
+    "repo": "HelpCode-ai/anythingmcp",
+    "commit": "161c00cece9f6ea2c35bfb3e851b60dda7475972",
+    "repair": "e13f8a8ecc4898cb55633edafa3155a57270d1af",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "generalaction/emdash",
+    "commit": "25825c370e3f596770629068231d68c5b8a26da4",
+    "repair": "01cca00bcf06bd4d056e27afe38274a775777483",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "lklynet/aurral",
+    "commit": "2f66e1af18c56143e8a63c3d99a5dbdded475a8d",
+    "repair": "7b416bfeb7f269f857b2eabc6c1ffb88318d9717",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "alookai/alook",
+    "commit": "882842781d3121d7d2c1f8901d4add5318d936b4",
+    "repair": "c84ab5a32e3e8315136b21235a387c8536281cc9",
+    "status": "unrelated",
+    "reason": "The original adds an activity label. The later thread identifiers, navigation and row extraction concern different behavior."
+  },
+  {
+    "repo": "callstack/agent-device",
+    "commit": "c34639ec4dc620b646742faa0e5f5698855c10f0",
+    "repair": "63423dacaaab714217d38856b7921ad7ffaa6687",
+    "status": "unrelated",
+    "reason": "The change propagated request policy and flags. The tests require execution order across concurrent sessions on one device."
+  },
+  {
+    "repo": "alookai/alook",
+    "commit": "7f91ef7877bf742a1298174dacdbdeac67fcb766",
+    "repair": "c191b503a578259c9fdad22f1e2c10ec8fa95031",
+    "status": "unrelated",
+    "reason": "The earlier test explicitly expected Chinese loading text. The English replacement changes the expectation."
+  },
+  {
+    "repo": "openworkflowdev/openworkflow",
+    "commit": "29d6222e9a2c6571015a341ed24874192d12d069",
+    "repair": "510a87d2857919ccbfeab2bcb05e097816414634",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "binaricat/Netcatty",
+    "commit": "1fec5925ebb5d865c4c2f5c2debfa17e58364552",
+    "repair": "033b904982d9ad37b4783113dbc7abc9a272203e",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "nicobailon/pi-subagents",
+    "commit": "675a5d272f1a81b0f6d887e8b7ba279d7fd3cc56",
+    "repair": "aa0d8af6ad6baa60ecee696f5b241e25efdfc8fc",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "software-mansion/argent",
+    "commit": "90493838484cb01b0c6284e8cb02fc8939ffab8d",
+    "repair": "8464dbe8ed76ee324b916ad984678c2906325ef8",
+    "status": "unrelated",
+    "reason": "Replacing a literal directory with a constant shares paths with the new allowlist tests. The tests check per-tool settings."
+  },
+  {
+    "repo": "EKKOLearnAI/ekko-studio",
+    "commit": "a69892380cd7859152e6e6c4b53412d8590d4890",
+    "repair": "c8d8cc398ef682900a43fcf0505317d9937430be",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "binaricat/Netcatty",
+    "commit": "00c4095e596379598f10a64f09ec8aed481d1627",
+    "repair": "d536b22dee131a9349e76b3531de47d6c747bba6",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "nicobailon/pi-subagents",
+    "commit": "60ed7a5d93d9f16e86b7b41a03233728fdc1714c",
+    "repair": "40b20b70dd4ff866308f2aa2fecba5762fc96e34",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "lklynet/aurral",
+    "commit": "cf46d2fce3e1ad37b1481561fa72d64bea97cb8e",
+    "repair": "13b0b97065e90cf47169a0486cd290650929d744",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "tiann/hapi",
+    "commit": "798317cd05a48fe60f5a1acca4305bf838602531",
+    "repair": "55f08bd56280c1c227161939ce8be78300fbc3be",
+    "status": "unclear",
+    "reason": "Removing the Windows shell and subsequently hiding console windows are distinct settings. The tests use a different launcher and do not establish an earlier hidden window."
+  },
+  {
+    "repo": "cloudflare/vinext",
+    "commit": "764a496ce7d96f2b7427896a6227ef79789b9989",
+    "repair": "47500b180f8e0958fb854e9e4445ae493f27070e",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "binaricat/Netcatty",
+    "commit": "874b17893b476b2ea8597d7552e9f7881a0c329a",
+    "repair": "443202ba4e6a8af354c61805c90ab66051f8e618",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "kuest/prediction-market",
+    "commit": "9605fc94ea8b2c417bc606b457c34dcf2a9a8df0",
+    "repair": "76e8f12f7d526f145d4d0aeabb26a959a86b4e1f",
+    "status": "unclear",
+    "reason": "Path or patch size exceeded the inspection scope."
+  },
+  {
+    "repo": "Psysonic/psysonic",
+    "commit": "8ff630cb5c295dcbf55ef762b38e32201de6383a",
+    "repair": "df3533bb5a64f01c4f79b6e368f5aee7f831b7fd",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "software-mansion/argent",
+    "commit": "f288a461b0771ed6f8cf82684ae808141fab98d4",
+    "repair": "3a2e4af01739daa40e4ce56dbf714770098da7a4",
+    "status": "unclear",
+    "reason": "Path or patch size exceeded the inspection scope."
+  },
+  {
+    "repo": "SkillfulAgents/Gamut",
+    "commit": "cd5cd24768f5e37ff48d6959fcee792bdb1424e0",
+    "repair": "62a249915dbb0f1194c43a2e9423306cf4b35833",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "openagents-org/openagents",
+    "commit": "956406e50184505b2315399c644df7d54ac36fd6",
+    "repair": "e515051b2f92d09523be8bdd276bfaeeb239b659",
+    "status": "unrelated",
+    "reason": "The change replaced a badge title with a tooltip. The new assertions exercise other components and command text."
+  },
+  {
+    "repo": "mvschwarz/openrig",
+    "commit": "8bf6d7448af99aef7a289544b8dfa6fa9b24cc49",
+    "repair": "0f6e6ea8f3d52d86fb2d1c2653410bf25d6eff60",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "Team-Commonly/commonly",
+    "commit": "c154c2790a96ac261e40f12c04f6237dfa3b0398",
+    "repair": "02773f6dde25895b2f8048943ca27edae1a94bc8",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "framerslab/agentos",
+    "commit": "a531e026cda9230ecce7fae00cbcaf1da40b1092",
+    "repair": "984997f8ccb5891690431aa6a3047f81aab7f939",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "openstory-so/openstory",
+    "commit": "1e260035de8070822e3a53cbc436ab61e7e88cee",
+    "repair": "28f33053952b5bdd7292bf889b49cb21fbe64945",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "openstory-so/openstory",
+    "commit": "95308bb3eba4f4fd807d1e19ca02ddd5cdb6f596",
+    "repair": "48955407435f53ae423471dd682fd4fc711dbee5",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "binaricat/Netcatty",
+    "commit": "81ec019892288be2f2f0ee7c78293abbb7bc0758",
+    "repair": "7069bdb1c8f58a7f80936c20162923789b529be4",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "DeadWaveWave/opencove",
+    "commit": "8887b089d2984ef509674c951fc31cfff9a2cf0e",
+    "repair": "485cd63e3be92dbb151579fd8316a2c8df26919f",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "ThinkInAIXYZ/deepchat",
+    "commit": "a468ae69892dad1a4159ec66bc63525a8494ceb8",
+    "repair": "7c69d0340b48ee7da40ceeb3426959982a9e21af",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "Intrect-io/OpenSwarm",
+    "commit": "ab9e0f2684bef6da7b7aae4a9a9012fefca464c5",
+    "repair": "ce599ee6ab1dd251771edace208a6f500cf9d1b7",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "colbymchenry/codegraph",
+    "commit": "9b5c8e49dd8f7dff659b9766fb0593952cb60350",
+    "repair": "235387ec425c87c47e499a6cbbe9796fdb592e82",
+    "status": "unrelated",
+    "reason": "The original recovers names for macros. The new behavior infers unnamed types from variables and associates declaration comments."
+  },
+  {
+    "repo": "mlightcad/mlightcad",
+    "commit": "122acc2e18ede09bbe8345d66ae8301996040ca0",
+    "repair": "28835bf19a010144c36fd8dd165de0dfb0a93ab0",
+    "status": "new",
+    "reason": "The new viewer applied full paper bounds to the viewport even beyond the canvas. The repair uses the tested intersection and skips views wholly off screen."
+  },
+  {
+    "repo": "apify/apify-mcp-server",
+    "commit": "acedbf59b374a1243bb31d2930ebac8403b7c47e",
+    "repair": "0e41bb9ed9c5ccc589c4f08a9c579fd1da94f45c",
+    "status": "unclear",
+    "reason": "The original returned on cancellation before cleanup finished. The test checks a null result and no listing but does not pin completion order of the abort call."
+  },
+  {
+    "repo": "getpaseo/paseo",
+    "commit": "b6bfdedf58512dc12e8082501291c16bda4d5b09",
+    "repair": "a7ce602c83c1230c76c30fb6f2a6e2d952962e37",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "openclaw/acpx",
+    "commit": "be510ba918d4f64b1799e6bed683032f5a9d6766",
+    "repair": "4787ba3efac958af4c33c1979780d6101e0b359f",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "openstory-so/openstory",
+    "commit": "a3f3fb5a45ceda97d2af852b0cdf1171a5371d96",
+    "repair": "5bc747cd8e5d33a6ecdb3f4a6ab352eb35a62ed6",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "FranciscoMoretti/chat-js",
+    "commit": "444760dc57d789e89451e8566075f42df1d155b3",
+    "repair": "741e59a7f4ce8f72081b30d1036d7bdfb99a3f70",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "github/squad",
+    "commit": "e49d9c995a27df95ed20b3eaa885dba1115bfb6a",
+    "repair": "8449a7761ddb28433b7f19f4bf188ed7f312feac",
+    "status": "new",
+    "reason": "In a monorepo subdirectory the new warning-only path left the agent below the root after removing local Git initialization. The test requires root placement with team files still local."
+  },
+  {
+    "repo": "Ark0N/Codeman",
+    "commit": "13f1b986afe9b9fb286e9b0887b513aea238115c",
+    "repair": "3eb0689f6d4af7de98d65525636a53aa9ebb93fd",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "Zoo-Code-Org/Zoo-Code",
+    "commit": "667096238aba3d6a16d3050fa26facd08eab9621",
+    "repair": "67df9f9c660ac50b1cbb080f0bc24a56ebe633b6",
+    "status": "unrelated",
+    "reason": "The original moved a single-task write into a helper. The test concerns a new coordinated write across two tasks."
+  },
+  {
+    "repo": "traceroot-ai/traceroot",
+    "commit": "35c592e8f2be3fd8511fec95a2d867402680d061",
+    "repair": "fabacb95026a6356e92e9872d6874849e4e8f3fc",
+    "status": "unclear",
+    "reason": "Path or patch size exceeded the inspection scope."
+  },
+  {
+    "repo": "dyoshikawa/rulesync",
+    "commit": "b9f7f30b2106ce2f76a1b192f9a2cd3504a8d54d",
+    "repair": "f4f04893c035ffc9a2cfc66e183457d239c71213",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "getagentseal/codeburn",
+    "commit": "daa673449c5ec1c30cebdeb8c0fee8b00797ebdf",
+    "repair": "2fb078bdfb0798af182f7d02fbd1ec439ac68274",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "getpaseo/paseo",
+    "commit": "33faacc0556e71dd0604413953385d497698cc4d",
+    "repair": "a7d9bb34fce2633ecb847786d5bc03ce212f741c",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "opensheetmusicdisplay/opensheetmusicdisplay",
+    "commit": "701379adf91e7bfd47aab17744af274b0ff08939",
+    "repair": "6c0902c299dbe503e4c8bd82de216dd710117124",
+    "status": "new",
+    "reason": "The new phrase alignment applied a fractional rounding difference as a real shift. Equal bottom lines should keep the second word level with the dynamic."
+  },
+  {
+    "repo": "Jellify-Music/App",
+    "commit": "2a066e37748fc83dc5d420db07e4d9a0ef62080a",
+    "repair": "42928e965e7b59979d86faacccbcc7022cd70623",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "team-mirai/marumie",
+    "commit": "9c7265f744dd1d80a4dc7ed9f4040b3b7d64a946",
+    "repair": "44235ed2ac59d3a081abeb3ac6f9cbbf04f05da5",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "ValueCell-ai/ClawX",
+    "commit": "3f2cd9345f23b7b3e2b79b92ba353229effb6a23",
+    "repair": "dc10a59db789506c0e3891f7a2bfa199b0175de5",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "Psysonic/psysonic",
+    "commit": "9d30285ff1d0d59d546711c086bad2a9b6f63f42",
+    "repair": "f6fe1484a91c68a46b505464838ce5c90b14ba2b",
+    "status": "new",
+    "reason": "The image priority observer used the main viewport for nested scrollers. The test requires choosing the nearest scrolling ancestor."
+  },
+  {
+    "repo": "oblien/openship",
+    "commit": "c7bef99404b747bf97b52149c78169c72f3eee79",
+    "repair": "81cc2443a9c622b174a536caff3b4a118e026713",
+    "status": "unclear",
+    "reason": "Path or patch size exceeded the inspection scope."
+  },
+  {
+    "repo": "greenfield-inc/Pane",
+    "commit": "2682f215360302a0abf1b26e331da0c5d777510c",
+    "repair": "5fb78d8c89cb910f5ec5ee011f119d6b439f7db5",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "hedgedoc/hedgedoc",
+    "commit": "1cda22a65a943ca4e7cab1cb871cb4df8c64066a",
+    "repair": "31b32424527907453331432ab6aeae15ad0ba96d",
+    "status": "unclear",
+    "reason": "Path or patch size exceeded the inspection scope."
+  },
+  {
+    "repo": "openclaw/acpx",
+    "commit": "adee5ad7d665ac8465dbab13e8216c20a4a8c36e",
+    "repair": "f09933a837de166bd2b63c5f460805a53082a708",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "ix-infrastructure/Ix",
+    "commit": "7b1eef90b243523f098ad399fe44b47ea633c739",
+    "repair": "1fc53b803423d3444d8db5f3916afbb0660e9b7b",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "cloudflare/agents",
+    "commit": "b29d8dd7578cf83cc3be455cf5c4d3f5a62101dd",
+    "repair": "5651eced85c04bfaf5660922467c74de7dc0896e",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "ThinkInAIXYZ/deepchat",
+    "commit": "f09bf6161108b4e81944c0b540abf78e2e6121d1",
+    "repair": "7fe925ddf847d1df3fd3d0a5fa9cd3895040e661",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "Team-Commonly/commonly",
+    "commit": "dfc3f525377f32598ec599cd027bfd7df5251c70",
+    "repair": "0ecca6ff41abfb369ffee411db2bc489c5745340",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "EKKOLearnAI/ekko-studio",
+    "commit": "f5a292663b5feec8b12048dd94dfdc7f2dd60ff9",
+    "repair": "983e16714cfc4e247416c832b9d4d097d8af9755",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "getsentry/toolkit",
+    "commit": "9ffca348765d9253802ed84cc72a14926910b6e1",
+    "repair": "c8d50681cfcafd20379f319594fb966a179e9139",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "Team-Commonly/commonly",
+    "commit": "6a6e23bfe1dd47f8a2851c07513d13ce7b034795",
+    "repair": "a602389d69019ec2abceacf0b3f63335057445fd",
+    "status": "new",
+    "reason": "The new duplicate-name error printed the bare command on Windows. The repair uses the platform-specific command and tests require the Windows shim."
+  },
+  {
+    "repo": "ix-infrastructure/Ix",
+    "commit": "cffd7b5da294015208d1e5a2e9cb03fb6376a114",
+    "repair": "250db8ab4aad076c0354ab1d2ecf186967d5d521",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "abhigyanpatwari/GitNexus",
+    "commit": "450cebc268f7ec443b82b255fa34798285c06981",
+    "repair": "d3d4fa31bb6bc017e20cdb714b0ad4622320f187",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "hackerai-tech/hackerai",
+    "commit": "2fd0b8a446fd9f14a941228c8e60455550873e44",
+    "repair": "acb3de0ffa0243ddf11c8dafbb342fab8e3dbde6",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "kuest/prediction-market",
+    "commit": "b85a2236dfe166dd58247b2ccb00b9ea01c600ad",
+    "repair": "e416adc1b96f34d37da0f51182c29c6327c45c1c",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "hackerai-tech/hackerai",
+    "commit": "5a49e2ffd4985ba23a5ea74e965bd59dee1137e7",
+    "repair": "8426309ae17e6c3174e97e025b98b48363ccb682",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "mvschwarz/openrig",
+    "commit": "5f76c834306513abac31ebf1717093c0ca56623f",
+    "repair": "495ae7fbd8367433cc99e3d1c5ad5cf1f99da2e8",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "greenfield-inc/Pane",
+    "commit": "cbda013e8438e7d4fa10f1c6ba9aefd1c6457fd0",
+    "repair": "5f42d4cdff43fb2ad085320d8c17d4633e23946e",
+    "status": "new",
+    "reason": "In compact mode the new session list grew alongside fixed actions. With many sessions the tests require actions to stay reachable while the list scrolls separately."
+  },
+  {
+    "repo": "ThinkInAIXYZ/deepchat",
+    "commit": "65c937bd418574a70c600dbf5e225c7b1f590993",
+    "repair": "061db830b3b4afaac130983a6cf577bb8ca02ba9",
+    "status": "unclear",
+    "reason": "First-parent blame could not verify the proposed overlap."
+  },
+  {
+    "repo": "career-ops-hq/career-ops",
+    "commit": "14bfd9534b3ea98afabeff84b943d80616a4d62b",
+    "repair": "cd3a80d754fe31ccb2866452d59915f3c7e3a0ba",
+    "status": "new",
+    "reason": "The new parser treated the conjunction in a local Barcelona qualifier as a country code. The eligibility test now accepts the local phrase."
+  },
+  {
+    "repo": "mlightcad/mlightcad",
+    "commit": "b90a9dd9e90dffea10b4764bbcd66efe323ef0b5",
+    "repair": "5926492b866cd6b09134a5af3a23a996097bd155",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "ValueCell-ai/ClawX",
+    "commit": "31b5ebe32527f2ecb1540a7fc7ef60d6bd69f45b",
+    "repair": "96760ab1b008d1c682ed4f88553c7fede65b0f9c",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "software-mansion/argent",
+    "commit": "e3b98e1dd66e7094411ff90d7557f2415bcb2631",
+    "repair": "729823bdb8e148da24f285a1619b4c1926e9826f",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "ValueCell-ai/ClawX",
+    "commit": "efe091b301743af26dc7ba8e8c032933cccc2a6f",
+    "repair": "c03d92e9a2abdcb29edc08ab4e6308383906e60e",
+    "status": "unclear",
+    "reason": "Path or patch size exceeded the inspection scope."
+  },
+  {
+    "repo": "dmno-dev/varlock",
+    "commit": "188b726f3433f77048c24ae78d2ae24f1206a445",
+    "repair": "a5c870fb338562a06cd082cb8663e39458cc9585",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "YishenTu/claudian",
+    "commit": "3825011cfe004ac6dcf6f290fc6302bd10760e94",
+    "repair": "d7b8690414697b2ea975c35b07244e8868ecb273",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "open-inspect/background-agents",
+    "commit": "b14505cc90542838f9ab7e9994b69ed7f0fa62cc",
+    "repair": "73b1b0995e02700bf1a8f15bae878233fb54c630",
+    "status": "unclear",
+    "reason": "Path or patch size exceeded the inspection scope."
+  },
+  {
+    "repo": "Martian-Engineering/lossless-claw",
+    "commit": "d74ad070888e7be5e4e1730ddc6506708075317e",
+    "repair": "558183d9ead262d06d58bbfc801e172781c278b8",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "open-inspect/background-agents",
+    "commit": "7a878f7d770cb281b74c497ea60817011da270a0",
+    "repair": "e55a28d2413639162c9abfe44a44a66f2e20594b",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "eigent-ai/eigent",
+    "commit": "f1c1c995b2b446a6abab594f520b766ed59b06fc",
+    "repair": "bbfd2ac1b4b051697d5c151829358e6e5b7c80bd",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "mattpocock/sandcastle",
+    "commit": "78c0b3d02f3c44d5749fcaecedef6d042bf74bda",
+    "repair": "5710cf8b57ca8fdd9f92f28647242896b9cd252e",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "agegr/pi-web",
+    "commit": "5d07375eeb1e565251a1647b36a497ac5d11b081",
+    "repair": "60b7413c25465871e49071826f4abc7dbefd2dab",
+    "status": "unclear",
+    "reason": "The repair distinguishes stored subagent resources from normal extensions. It is unclear whether the restoration contract existed when the project command extension was added."
+  },
+  {
+    "repo": "mongodb-js/mongodb-mcp-server",
+    "commit": "983aa0bc60b5697bbd59c95cef8cbd44a74a87fa",
+    "repair": "6ff848526dc4bb2f12db168a9d7312c302c25eed",
+    "status": "unrelated",
+    "reason": "The schema change renamed an already optional field. Requiring the organization and project name changes the accepted inputs."
+  },
+  {
+    "repo": "tiann/hapi",
+    "commit": "3fc15e92cfb8ed3a63daf1928bd8edb05a105935",
+    "repair": "bebda4500647124373af7d78280acc47694a5b14",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "YishenTu/claudian",
+    "commit": "fc6405bd07c88ef3f8bc08cf93f10e0951057fd5",
+    "repair": "a800c556a8da62fcd747b8afadecbc037c975177",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "apify/apify-mcp-server",
+    "commit": "d9768ca1c551b5d1d7f5f3bc86e5321d3505c8a6",
+    "repair": "1f421e1b0900cd08a0b476c8a9caafeff08b8a87",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "artokun/comfyui-mcp",
+    "commit": "905d367210a471557a40e55e4d32ddc2fd221f8f",
+    "repair": "85bafc388f640707a8d885719a15b73c8e603b2a",
+    "status": "unclear",
+    "reason": "Path or patch size exceeded the inspection scope."
+  },
+  {
+    "repo": "abhigyanpatwari/GitNexus",
+    "commit": "191a954bf67583447dac5c71cc8d679aabd101d8",
+    "repair": "169aa5d960c88966463cd8d95c1f1ffd01df4290",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "tiann/hapi",
+    "commit": "5b797bb95dd30c9ce29d7206eb4ab69a0c67ec0f",
+    "repair": "26d3c2eb346256db2e02ea74f98033b289f4efba",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "getpaseo/paseo",
+    "commit": "50ed0d0ab11d8f5d9543096329436bb37c303ff0",
+    "repair": "638693a5d75c6b9e91513ad138a47d6f18dfab56",
+    "status": "unrelated",
+    "reason": "Nesting keyboard providers inside window chrome is separate from the error screen header and retry button placement tested later."
+  },
+  {
+    "repo": "DeadWaveWave/opencove",
+    "commit": "fc7c948e1a07f7cf4b50da5800b6c073c968f541",
+    "repair": "2caec923335d4f476ab54bfaef1b02f0204a4e43",
+    "status": "unrelated",
+    "reason": "The original added Mac paste handling. The follow-up tests establish new Linux shortcuts and preserve the existing platform cases."
+  },
+  {
+    "repo": "getsentry/toolkit",
+    "commit": "bcabee172705ce95ecf1b2192c1b5bee0be1596d",
+    "repair": "9120a786a2dc0d7593be899c2ccdb08620c2e98a",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "vybestack/llxprt-code",
+    "commit": "5967343fef3c57ea4b6313679beeb010e328c9af",
+    "repair": "8a44afe8dd0280f5bbaf559a95ebc07e30c7975d",
+    "status": "prior",
+    "reason": "The earlier CLI already set raw mode directly. The experimental path also restored it, but the earlier initialization lacked the error listener tested later."
+  },
+  {
+    "repo": "ljtn/epiq",
+    "commit": "23b3438be4b07bc6eb2cea1b123721d563620076",
+    "repair": "2cc49e239004d7c86ca61c5f6aa2a7aa8aeb9e8c",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "artokun/comfyui-mcp",
+    "commit": "d4aa80d784b486d1a221d4f5022579bc04591dfd",
+    "repair": "c9fdb63bacb8077725a73e43551425c5a82b020c",
+    "status": "unclear",
+    "reason": "Path or patch size exceeded the inspection scope."
+  },
+  {
+    "repo": "getnao/nao",
+    "commit": "e682a89c32c5752529201f80759b6b411be3b14e",
+    "repair": "7c153b4b51b26c46aff4afd22330917da8884f6f",
+    "status": "unrelated",
+    "reason": "The original made room for an axis title. The new tests and extra margin concern crowded data labels and stack totals."
+  },
+  {
+    "repo": "SkillfulAgents/Gamut",
+    "commit": "d02b8fed19acd47663c9526a4afc02356974cbe2",
+    "repair": "69a547f454fd3a487f67e2915336d3809bb60739",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "SkillfulAgents/Gamut",
+    "commit": "b5037dee6af2481ff97599eb12d6bde310e2c996",
+    "repair": "676f989d20f5e6e952b1928f2caec58d6935f2d7",
+    "status": "unclear",
+    "reason": "The attach handler set local state after a mutation. The test initializes from a server stale flag without attaching, and the introduction of that contract is unclear."
+  },
+  {
+    "repo": "artokun/comfyui-mcp",
+    "commit": "5b67e0bb770d9ec254509a5f404f2e8d178ab376",
+    "repair": "b0907d63d675c681f0fefe4ae8b3d2ebd6dd431b",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "nicobailon/pi-subagents",
+    "commit": "ed467e1eb3de4a86a4cba156243cd25610129331",
+    "repair": "978913ff875e2c187111fc99f2e684434b87d0a5",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "rmyndharis/OpenWA",
+    "commit": "4c28d64017a682bd06bbe4816fff715039a91528",
+    "repair": "a36de57b18da4009f259ccfb1bc4893affd2ab18",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "Tencent/teamai-cli",
+    "commit": "64b031edda586b57d45dafea3dbf33c7ac73fd86",
+    "repair": "fc568a17972d5367bc803899b9565e332955dcb9",
+    "status": "prior",
+    "reason": "The parent deleted the same full regex match before normalizing blank lines. Removing normalization did not introduce loss of comments inside that match."
+  },
+  {
+    "repo": "nanocoai/nanoclaw",
+    "commit": "6eeb61d81946ad9d807d095f81f040bfd56b39ce",
+    "repair": "5ff62921496a0b4081d2442c1e178cf40e8f46a7",
+    "status": "unclear",
+    "reason": "Path or patch size exceeded the inspection scope."
+  },
+  {
+    "repo": "libredb/libredb-studio",
+    "commit": "e11015ab87050d9d1fc09fcc59366dcbf2ab03b1",
+    "repair": "7b59efc7d5021b5a196609ec5250cd75bc22fd49",
+    "status": "unclear",
+    "reason": "Path or patch size exceeded the inspection scope."
+  },
+  {
+    "repo": "useLexora/Lexora",
+    "commit": "b0508d3809f02ef26b32fa6f20ef914e281f3d1d",
+    "repair": "8dea569f35e96ccd107d649de1c57ff5c910c860",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "colbymchenry/codegraph",
+    "commit": "37bcd5c0aeab354f76b892c1f6a3807c644de9e8",
+    "repair": "a9781b0e054918c262c00872d1a2d76f8192bbf1",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "screentinker/screentinker",
+    "commit": "8aa15564e686e810adebe0fae048ad896b2b64cf",
+    "repair": "e7d25bae6de928785666ac478caa4c01841d9743",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "jackwener/OpenCLI",
+    "commit": "dff3fd8950b8a7d9c11230810cf3eb5f20dc51e6",
+    "repair": "8f2d510408a388da48f4e130a432df943bfd04ac",
+    "status": "unrelated",
+    "reason": "The previous tests explicitly expected the shared window to close. The follow-up changes the release policy and reverses that assertion."
+  },
+  {
+    "repo": "openclaw/acpx",
+    "commit": "7dacc22a93d7c43711fc659875167e9775675b32",
+    "repair": "0f15c4697ba4f6bed29dad89143d93083febe4b6",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "Martian-Engineering/lossless-claw",
+    "commit": "a1bda9becb9914af8cfc5c091ef7f6bcdbdbf199",
+    "repair": "cd18739b08410e5c1e4dcd529afb6016a48bf303",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "trycompai/comp",
+    "commit": "58813fb8cb0f88d90cb059fc533f9317fe7f324c",
+    "repair": "b2de9173ce81a162cde6c1b00e436f859df28673",
+    "status": "unclear",
+    "reason": "Path or patch size exceeded the inspection scope."
+  },
+  {
+    "repo": "cashew-labs/libretto",
+    "commit": "c20201b3de7422bc75c8e3eadf0e6a38f1e1974b",
+    "repair": "ea05d3ec26b48b1380c804f5eedc217bb3962e43",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "rowboatlabs/rowboat",
+    "commit": "b6752fcaf35507e45632afd51c3946d6bb561eee",
+    "repair": "947514a86467017e423109ead31746c3068c61a2",
+    "status": "unrelated",
+    "reason": "Independent row state was replaced to support a new expand-all control."
+  },
+  {
+    "repo": "ilysenko/codex-desktop-linux",
+    "commit": "fbe86b453b2458f47e8f0e7be5a0eac0135f039b",
+    "repair": "5c5d5f5b05058ebac62c8a117deb2b4dacdf76cd",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "Tencent/teamai-cli",
+    "commit": "830abcf0f4226639c6f02bc3f27ab312ac21adaf",
+    "repair": "936173264d1abc66ea997366c517d816a1d93cff",
+    "status": "prior",
+    "reason": "The command already used a bare executable before the stdin option was removed. The wrapper and path setup address that older lookup."
+  },
+  {
+    "repo": "adminsyspro/proxcenter-ui",
+    "commit": "eb4bec3bfcccbb9462851c03f8acf115ba61ef07",
+    "repair": "2774b60b0b013ceded80f8b2a0db439f953bedf8",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "rmyndharis/OpenWA",
+    "commit": "756b3553da86b362cb1d8254b57ff71f154202b6",
+    "repair": "8f2de6b773efc685daa15e1c517699847d936a2e",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "DeadWaveWave/opencove",
+    "commit": "2cd080f9f9082f93c02bd91620dd74b14d20d7cb",
+    "repair": "a5cb9b229ec979307ef324e39a66628d75a926c3",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "miurla/morphic",
+    "commit": "6b8916716ced9cb225bf0eb1efb58fc5bd41f70a",
+    "repair": "30e809b789d115194ad59ce35c9430ca84f6072a",
+    "status": "prior",
+    "reason": "The parent copied the full results array. Capping result content preserved the extra fields filtered out by the repair."
+  },
+  {
+    "repo": "mlightcad/mlightcad",
+    "commit": "f1b272a647ce4d4df7721770d881ae77972b777e",
+    "repair": "fa4645c619b34d3050ab19b761a3d4f5197270c3",
+    "status": "unrelated",
+    "reason": "The original changed how coordinates were stored. The later tests concern removing unused vertices and compacting indices."
+  },
+  {
+    "repo": "colbymchenry/codegraph",
+    "commit": "fa8d7284c5efe85ee86ede063967f95cd651ffb4",
+    "repair": "ed1a89fb0f9ad996632497463f158bdaf7b68e2c",
+    "status": "unclear",
+    "reason": "The path matcher and new variant reference handling overlap. I cannot establish whether the previous index emitted the variant references required by this test."
+  },
+  {
+    "repo": "vybestack/llxprt-code",
+    "commit": "57b8fb5f176578086c71ecbccd250de3cb0a2c22",
+    "repair": "8aa3b250e782c28df9d9b4643418207c23ad2d90",
+    "status": "unclear",
+    "reason": "Path or patch size exceeded the inspection scope."
+  },
+  {
+    "repo": "eigent-ai/eigent",
+    "commit": "69a6873893c626af34796ecf6395a447ea274d3d",
+    "repair": "f741f69582c253c38d7c1e4f530fbb69ce59dd99",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "mengxi-ream/read-frog",
+    "commit": "ea580ea02b01f4d9b9316cfd90817ea60eecb961",
+    "repair": "a9aa5e98f495d67bf2bcd859f1044884b6002d71",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "AtomicBot-ai/atomic-agent",
+    "commit": "5184b4337d67831761803e6fdb15d66d220b9ec5",
+    "repair": "24cf049538d6fabd6dc8f4f41e572e3fd5286907",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "oblien/openship",
+    "commit": "e2587bb16fdec0035552f0eea3ab821dbbfbbb94",
+    "repair": "b5c3a040b462a099353087d1b1864c5574e34894",
+    "status": "unclear",
+    "reason": "Path or patch size exceeded the inspection scope."
+  },
+  {
+    "repo": "Piebald-AI/tweakcc",
+    "commit": "bc41a4320c2ba622abc9071546ff8cc074566e72",
+    "repair": "91fb548eb3cc796d393b638cf9fe7079366b4282",
+    "status": "prior",
+    "reason": "The earlier spinner matcher already required a createElement call. Adding another property pattern preserved the missing automatic JSX runtime form."
+  },
+  {
+    "repo": "modem-dev/hunk",
+    "commit": "97e667f8472af2bee3f5b13a875bf58d769af39b",
+    "repair": "969805846e7a2b95eb4b0162a1c76bf996ab36e5",
+    "status": "unrelated",
+    "reason": "The filter tests check different empty messages and a clear action. The original added an optional message while preserving the old default."
+  },
+  {
+    "repo": "apify/apify-mcp-server",
+    "commit": "668b555ed204ff8025099d61dc4a1664b9f3db09",
+    "repair": "e69f74f9baafc9f9fced1cf088b6b9027fa3261b",
+    "status": "unrelated",
+    "reason": "The original added registry entries. The follow-up moves the registry and tests resource availability and templates."
+  },
+  {
+    "repo": "raphaelsalaja/pond",
+    "commit": "15a0f25be12d33f778464546b06b37e7dcc7d19f",
+    "repair": "9532819e29b22fb3004d12d75567793bcb5f18e3",
+    "status": "unrelated",
+    "reason": "The original packages an encoder. The repair adds a separate probe binary with an architecture check."
+  },
+  {
+    "repo": "karakeep-app/karakeep",
+    "commit": "4229148cd100c44b28af2d43e77acefc74ada9e8",
+    "repair": "27bf814dad41e572550b4d0deb9aaaab37f6d0d6",
+    "status": "unclear",
+    "reason": "The overlap is in screenshot generation. The assertion about discarding invalid PDF assets does not isolate where the invalid file was accepted."
+  },
+  {
+    "repo": "DeadWaveWave/opencove",
+    "commit": "266d4577509fb7c7eb5aa9bf43f926a4c8aaf9fb",
+    "repair": "fe834a2737009b0cb7e353291c5216159c4fbe96",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "nuxt-modules/i18n",
+    "commit": "2452a801f73d538723b31543e2ade0c07274d2fa",
+    "repair": "21e1ccd080a25dc0794d493586647991a4e82d88",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "artokun/comfyui-mcp",
+    "commit": "652a4713ea99c62bc8bc79850f6b2a538e0087c2",
+    "repair": "a96fa709c53526db9fa3d83647fb0149a5e3c377",
+    "status": "unclear",
+    "reason": "Path or patch size exceeded the inspection scope."
+  },
+  {
+    "repo": "Psysonic/psysonic",
+    "commit": "5231169a71349417cae9fbd8459dcf4333340872",
+    "repair": "ca502ad8336d2b1da97a3d276301db90828a3d31",
+    "status": "unclear",
+    "reason": "The original replaced the clock formatter. The test checks padding and sign alignment, but the old formatter's minute width cannot be determined from these changes."
+  },
+  {
+    "repo": "tashfeenahmed/freellmapi",
+    "commit": "0ed6dba2617d762eebb5c7f6a68c6b68efba9ee3",
+    "repair": "f7665b3c08d6df96f12370abb0e6a866f6bfc052",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "Marker-Inc-Korea/AutoRAG",
+    "commit": "9d067187c408bafc8cb000ef2c95e46935cf7519",
+    "repair": "5cb75c36daf0c3812ae910bd53cfcabdd05a5417",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "getnao/nao",
+    "commit": "94ae6c9844cbb1e4f9cc5a5276d951c195aa0fc0",
+    "repair": "5e4f1a34a30657ddf6dc18877784a5e852c74490",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "0-AI-UG/cate",
+    "commit": "149cbb90e76b2227f0d95a5fbfa161af3e499ae1",
+    "repair": "740a622257372f2daba167792316c66a88b559cd",
+    "status": "unclear",
+    "reason": "First-parent blame could not verify the proposed overlap."
+  },
+  {
+    "repo": "YishenTu/claudian",
+    "commit": "bb0a914c4f9ee816d5ccb93dac3034945db2e420",
+    "repair": "dd07388fc7ea8b4995cc8bc1fdc61783c3db45ad",
+    "status": "unclear",
+    "reason": "Path or patch size exceeded the inspection scope."
+  },
+  {
+    "repo": "Psysonic/psysonic",
+    "commit": "77ab95170d5027a45d0224cd4da8a8748790e73a",
+    "repair": "54bc9814f1f1daed00ff96abd2abd0636c6fbb3f",
+    "status": "unrelated",
+    "reason": "Converting device names to keys and labels introduces a new migration case for legacy equalizer preferences."
+  },
+  {
+    "repo": "tiann/hapi",
+    "commit": "a200fe9628e455f643a93cb1c8dddffd7dca05ed",
+    "repair": "e6eaff83c5c28ae3a1335e569780d5d00140975c",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "Tencent/teamai-cli",
+    "commit": "b5ac40a60cece3889a5d42480e1daad22389ab58",
+    "repair": "b46563261ca0776e4f0fc9923dfcb4cd24a61fd1",
+    "status": "unrelated",
+    "reason": "The PATH loop already handled quotes and whitespace. Extracting it supports separate bundled runtime installation behavior."
+  },
+  {
+    "repo": "dyad-sh/dyad",
+    "commit": "b4d5f211f7001ca6c985f23bf141c8a20bff3b72",
+    "repair": "65b3d9cb3ee1adf569b89253f731acdb75aefa54",
+    "status": "prior",
+    "reason": "The parent wrote the migration without adding its path to the files to commit. Counting successful writes kept that omission."
+  },
+  {
+    "repo": "openclaw/acpx",
+    "commit": "5dd119d2071d94aff10d6afdbfb686b6a5434952",
+    "repair": "ee03f4b8a713e03b1f7009e43d6571916391b32a",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "GD4AI/obsidian-llm-wiki",
+    "commit": "4c15cc55c7ac8d1aaaa5b1c6d66ca809325a6743",
+    "repair": "7c4d1445d216b4314b996bb558152e5997cda017",
+    "status": "new",
+    "reason": "The new loop check counted eight scattered occurrences of und die as a refrain. The test requires false for these and true for four consecutive copies."
+  },
+  {
+    "repo": "github/squad",
+    "commit": "44fbdd30f6eed043a8df8c9a57cfe5c5eb28049e",
+    "repair": "5c3bf35d9018c921dbacef3a03ded5984261bad5",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "THU-MAIC/OpenMAIC",
+    "commit": "636fab0d7edee5e7c2694117c38ece8f623573f9",
+    "repair": "9c872bdde3bb3b59d3dc5d21a06d33f11c08cb68",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "TencentCloudBase/CloudBase-AI-Toolkit",
+    "commit": "7745a2c8ca426a9329aa18be63f62d10a74b44ed",
+    "repair": "7406014b238600e1c15deb399a38dbd80752fe67",
+    "status": "unclear",
+    "reason": "Path or patch size exceeded the inspection scope."
+  },
+  {
+    "repo": "Marker-Inc-Korea/AutoRAG",
+    "commit": "3939c603e713a3d75c9e2a79c73c8c3246d0e31f",
+    "repair": "7402cf6e19c1e6b3257f5870a4eccbd531efc436",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "trycompai/comp",
+    "commit": "d95dc2e34a96e577a99886893a4537064b02a445",
+    "repair": "b158bc9f8678c9f5fe4d52f5c1c1406ec0de95f6",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "ridafkih/keeper.sh",
+    "commit": "17774fb6ff87418cb9e111469416d22d783b1b35",
+    "repair": "8125eb805013c5b054a18e83d643bcab6bbcc8a1",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "CherryHQ/cherry-studio-app",
+    "commit": "6860dd12b2036de0d19143c49b44f524a666a103",
+    "repair": "91c198fd68382cff07a8e6a1e925c13db91e8d1a",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "samanhappy/mcphub",
+    "commit": "8f5539a279211d5a7fbe91cccc01263a9ea17e9a",
+    "repair": "f6e4cc831a8d10844215b02b73545ae04b322e60",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "CodeWithCJ/SparkyFitness",
+    "commit": "86675252f2ba373ced5bfbb448ea03f4d1c4ec47",
+    "repair": "99a99f1f2fb8cd20b3dcd0034743494d6cc2473a",
+    "status": "unrelated",
+    "reason": "The badge alignment changes do not explain the tests of loading, preset navigation and skipped items."
+  },
+  {
+    "repo": "trycompai/comp",
+    "commit": "10c467d3786fcc7dd32f5661788c4b745a660bb2",
+    "repair": "0d5489959d3675d3de7f1bc36c34b3c52c876f10",
+    "status": "unclear",
+    "reason": "Path or patch size exceeded the inspection scope."
+  },
+  {
+    "repo": "affaan-m/ECC",
+    "commit": "b9a01d3c3240c741299bd5b8755411ecca3c6c26",
+    "repair": "1346f83b08b0bedef56e63810ca0119e5054678d",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "mvschwarz/openrig",
+    "commit": "30e846c4b6bd9ab37007ee491d240924d34b1bfe",
+    "repair": "c50c8e2b9222c1c5932630512bdb048b92381995",
+    "status": "unclear",
+    "reason": "The original mapped unrecognized results to indeterminate. The repair recognizes claimed, but it is unclear when the producer began emitting that result."
+  },
+  {
+    "repo": "software-mansion/argent",
+    "commit": "efae6a8fb6eceee0a9e9b4ea1d55474b182334cd",
+    "repair": "43b7d79a2a8ecc08016884e2ec68247016026301",
+    "status": "unrelated",
+    "reason": "The original changed launch hardening arguments. The later change adds crash reporting flags and a subprocess check."
+  },
+  {
+    "repo": "abhigyanpatwari/GitNexus",
+    "commit": "b51f25606ceff326ece4765ab4ccfaf91a0d8049",
+    "repair": "aa33a6e94c9dbd84dd0142bcbbf94e22b43d9063",
+    "status": "new",
+    "reason": "The new wrapper extractor discarded a template starting with a base variable, even when followed by /api/users/. The test requires this call to be returned after checking the suffix."
+  },
+  {
+    "repo": "rohitg00/agentmemory",
+    "commit": "aadba01bc49b2c52c8702ff15d8427c3993dbb33",
+    "repair": "33ad2c502bd262b784d3714374af9ce573243b99",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "Intrect-io/OpenSwarm",
+    "commit": "0598f876a1807524adfca5a258d0c71f874ca4c6",
+    "repair": "5877f3b9fef602ad6eadd1cba6d0ac70fc6ed1fb",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "colbymchenry/codegraph",
+    "commit": "31ec90822455e9322f792a18c0f248127fb05f6a",
+    "repair": "1f569a6a3454f11131c11b3b5ae637b1994c38a8",
+    "status": "new",
+    "reason": "The new detection cache retained the text of files read in a one-off sync. The test requires an empty contents cache for this case and retained text only while watching."
+  },
+  {
+    "repo": "agegr/pi-web",
+    "commit": "47db4ef10d50dc54885de11490ad9d3483d98f71",
+    "repair": "6c49208faaa4ff1ba4e880feb305d2e4ad96e7c1",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "THU-MAIC/OpenMAIC",
+    "commit": "aaca61742cad1287944edd24a2674c2949b9bcf0",
+    "repair": "e19ed13f24e0d2988107d50d1927f3ec04d5d9a6",
+    "status": "new",
+    "reason": "The new hook keyed cached audio to scene identity. A rename temporarily lost the audio match and showed a warning. The test requires no warning on any render for a renamed scene."
+  },
+  {
+    "repo": "tashfeenahmed/freellmapi",
+    "commit": "cdce07d193fcff542b7aee795c3fba6bbd786ccd",
+    "repair": "90c84daab79885cc398a2c74670d13868d037288",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "Ark0N/Codeman",
+    "commit": "90034d07d7805676530e2389c470cfb72d27fa86",
+    "repair": "9c56f7823dfae211616c4b2e5d6a9ca3adedc81d",
+    "status": "new",
+    "reason": "The new folder matcher included the trailing dollar sign or hash in a shell prompt path. The tests expect each folder without that character."
+  },
+  {
+    "repo": "lynx-family/lynx-stack",
+    "commit": "ba26a4db1ec3dcfd445dd834533b3bc10b091686",
+    "repair": "12e3afe14fa46bbec817bed48b730798f777543c",
+    "status": "unclear",
+    "reason": "The hook stage changed twice. The ordering and asset list at the original stage cannot be established from the test change."
+  },
+  {
+    "repo": "nrslib/takt",
+    "commit": "baae1d03c4df65099d0d52a23fdf03dc9a4ca9d3",
+    "repair": "cea206c9ba2adf8bc9ddad29df7180d89ac04ae7",
+    "status": "unclear",
+    "reason": "The original explicitly set the output schema for report calls. I cannot establish which schema the previous base options supplied."
+  },
+  {
+    "repo": "nuxt-modules/i18n",
+    "commit": "57b2bfaaf96207b57c2d49c24980d3b262eeddea",
+    "repair": "efb9d50cfcce55d0822b27fb4ae527c716dd29fa",
+    "status": "unrelated",
+    "reason": "The change to normalize domains is distinct from the later rule to infer a default for a domain serving one locale."
+  },
+  {
+    "repo": "urzeye/ophel",
+    "commit": "85faddeb282bd33ab8bee2f3dcdbcc6bb485861a",
+    "repair": "addbcf34c130e2467e9f1ea1c46f190c2da0e41e",
+    "status": "unrelated",
+    "reason": "The original explicitly limited new fields to the root. The repair extends the policy to version-gated nested fields."
+  },
+  {
+    "repo": "binaricat/Netcatty",
+    "commit": "d536b22dee131a9349e76b3531de47d6c747bba6",
+    "repair": "444b3607276c06330ca6b9a84d766bc938d786fa",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "artokun/comfyui-mcp",
+    "commit": "50dd3faeea5fda465a02dcf9c079ae71e2388f06",
+    "repair": "55272af19684fca0890fc1e37a64214845dad86d",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "colbymchenry/codegraph",
+    "commit": "10e316d9a7d99a5f9cb075256fd403c05b63eccc",
+    "repair": "b210e0eb59560d5cca1021630d14975323798985",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "github/squad",
+    "commit": "4e66fca343182803d23cba38cc3081f7060d271e",
+    "repair": "17c0a3eb1224f23eebad6133033ba07bca256e52",
+    "status": "unrelated",
+    "reason": "The first check targeted shebang files. The later requirements extend to files without a shebang and change how attributes are queried."
+  },
+  {
+    "repo": "Team-Commonly/commonly",
+    "commit": "f8ab5a55cb0cbb7a41d76153ea981f7b57cf984c",
+    "repair": "5595d14b259f713fb272a00a78fafea22f7a586f",
+    "status": "unclear",
+    "reason": "Path or patch size exceeded the inspection scope."
+  },
+  {
+    "repo": "KarpelesLab/teamclaude",
+    "commit": "c934f0d130941033a62e75e8331f13b15179aaee",
+    "repair": "4c3504af61ada5a4379a7e4b31bdb9f5f58cbed8",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "Ark0N/Codeman",
+    "commit": "a8b85307229d6fc61df57e0c33c49fd31004588c",
+    "repair": "1f41eacd87c931573fd3430d9441371302a24d38",
+    "status": "regression",
+    "reason": "The parent returned the server table intact. Flattening the servers key lost an ordinary V1 server of that name. The test requires both that entry and its sibling when the entry has a local type."
+  },
+  {
+    "repo": "artokun/comfyui-mcp",
+    "commit": "bc3d3f446bc91ac2500302c6bb57e77d48d48a3c",
+    "repair": "dd4e6e77ad03b78b57d2f5ff18fd7ffbaa48f486",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "openstory-so/openstory",
+    "commit": "0a6ac40717ffbf8b55db799071f2a63181b1bdc0",
+    "repair": "a3ffae43db6484de762636b5ae9013e1c7039e6e",
+    "status": "unrelated",
+    "reason": "Changing the expiry lookup did not introduce the periodic alarm. The new test requires a different alarm schedule."
+  },
+  {
+    "repo": "mvschwarz/openrig",
+    "commit": "030defd23d09e69c421347bc08c40b4a887cef5c",
+    "repair": "f177ecd0bc4fc096059b3d761d815500276364df",
+    "status": "new",
+    "reason": "The added pruning query treated pre-upgrade items as eligible for deletion. At 40 days the test requires OLD to survive while NEW is deleted, which the new floor enforces."
+  },
+  {
+    "repo": "getpaseo/paseo",
+    "commit": "36312352db88b2b5c4024465c40ff97fe48f67f0",
+    "repair": "8fdca94ead96c85b7a4e32e9f09841eea5a5a58f",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "TabularisDB/tabularis",
+    "commit": "6858098b2d92f35be6726661079ebbeafe25899b",
+    "repair": "86cd9983ec691007cc2b6864eee4d4f9a99abadd",
+    "status": "new",
+    "reason": "The new resume button disappeared when activated and lost keyboard focus. The test requires focus to move to the surviving pause toggle."
+  },
+  {
+    "repo": "mvschwarz/openrig",
+    "commit": "cbf480d007675d7bac6336740eb84fca6a9cadde",
+    "repair": "d2a73083dcf25837c12d4069f883aec952223ffb",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "mvschwarz/openrig",
+    "commit": "c9e7f355a9c20cda05540d1df555ef2672669d91",
+    "repair": "87cba11938886a466ba79760ff49b888247ec82f",
+    "status": "unrelated",
+    "reason": "The original specifically required a single pane across all windows. The new rule allows panes in other windows and checks the active window."
+  },
+  {
+    "repo": "open-inspect/background-agents",
+    "commit": "f7aaac847a7e6be0c00ef7a118ea1196af899929",
+    "repair": "b6e174871a489fae9e99b0f49436fa20bd717cbc",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "letta-ai/letta-code",
+    "commit": "d169bf95f61788de11e4dddfdadf731cc3057e39",
+    "repair": "89b3ec420314752d185a2bcc07e0e6a4cdf5e601",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "opensheetmusicdisplay/opensheetmusicdisplay",
+    "commit": "4c28406cf502587ea219a5fdbe33d38a0ee05cb0",
+    "repair": "b490e49ca8be0f0b6211b962e42ac50ff8dfc154",
+    "status": "prior",
+    "reason": "The old reader used the first symbol alone and did not trim a text value. Both the ambiguous first symbol and leading space are possible before joining symbols."
+  },
+  {
+    "repo": "KarpelesLab/teamclaude",
+    "commit": "1e33850d58298d5851278e5e2ab854e25b42bc2a",
+    "repair": "46c6a16f6fea9cbe90d5ef49d13c85da50f1fede",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "tiann/hapi",
+    "commit": "e52443f4cf7e7cab52a175348e435088d62c66a7",
+    "repair": "084d3462cf56c43e0f3abbe4ac40e0bff02f9b61",
+    "status": "prior",
+    "reason": "The parent already allocated only the character width to the line number despite horizontal padding. Wrapping retained this mismatch."
+  },
+  {
+    "repo": "openagents-org/openagents",
+    "commit": "964336d871cd3093976fe2df7e19bb8baa77157a",
+    "repair": "0ef1477d18c6bd5e3ab5092a5c601114a927b7ca",
+    "status": "new",
+    "reason": "With several participants and no identified responder the new waiting bubble named the first participant. The test requires no attribution in this ambiguous case."
+  },
+  {
+    "repo": "colbymchenry/codegraph",
+    "commit": "cc8636167b66a7fd80e3732ac4a4e58004c8f570",
+    "repair": "7f6e43485d63c1dbdd33d88ad0add14decb1fab6",
+    "status": "unclear",
+    "reason": "Path or patch size exceeded the inspection scope."
+  },
+  {
+    "repo": "xiufengsun/TokenTracker",
+    "commit": "ecb78690eb920b1d21f9f4d79874ea8ee90cc486",
+    "repair": "f1227f70cc12641eebdacac6e6c8c2dcddb04cdd",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "Ark0N/Codeman",
+    "commit": "3bcb55ce96f362c80751b105efd98e6490cd305a",
+    "repair": "6232dffe03cb1c0fda080714f3ee1b46f2b007d6",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "nrslib/takt",
+    "commit": "52d5019e59482972f6eee88e5d1f1bf446d9efb4",
+    "repair": "3778c4c8b5c5904a2661953cd99962b5b28ff445",
+    "status": "unrelated",
+    "reason": "The previous test explicitly expected live intervention to open immediately. The new flow offers a choice first."
+  },
+  {
+    "repo": "vybestack/llxprt-code",
+    "commit": "74ef2d7bff0d920e9b982292a227e5f5857c5f99",
+    "repair": "214fe8940fe07073a8ef30fbf89c97e2d06ed0e1",
+    "status": "unrelated",
+    "reason": "The timeout was explicitly enabled by default. The later tests require an opt-in default."
+  },
+  {
+    "repo": "framerslab/agentos",
+    "commit": "daa9273dd5b459377828c640a46d02b2bb401cce",
+    "repair": "4e8084965307e042a6ae39ce9eda051b6b6a2901",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "framerslab/agentos",
+    "commit": "d790965f685daafedc01729821bef3fffc1acdc8",
+    "repair": "303b5c8f3b8880983b79262b29f79e6245080a85",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "mongodb-js/mongodb-mcp-server",
+    "commit": "96c8f62be28406e97a59f456498597b4c94e8f48",
+    "repair": "86547911556596c440df364acc26af450efa5098",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "artokun/comfyui-mcp",
+    "commit": "af680f41f169b97340d5e4e55a0dbecdb078a261",
+    "repair": "f187c74fd6e5ebd26628897f5d7b1e8f4b089c73",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "CoWork-OS/CoWork-OS",
+    "commit": "d5ec3f61607ba8bc21f85b5ce0d9af6435383d9d",
+    "repair": "53834f16993a7df8b0328a8e75df74e5b564e0ee",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  },
+  {
+    "repo": "TabularisDB/tabularis",
+    "commit": "715089cde0980c210bb2ccb588953546e9735284",
+    "repair": "ec3d892ddc858ac17f67288ca456aecc13bfee23",
+    "status": "new",
+    "reason": "A failed first file pick never set fileName, so retry read the clipboard. The test and fix require a second file picker call instead."
+  },
+  {
+    "repo": "Team-Commonly/commonly",
+    "commit": "912e6a156182587b935d9f5d2edc9f67bd695841",
+    "repair": "c941626b93087972085793bbc1d5ec8f9977c788",
+    "status": "unclear",
+    "reason": "Content screening excluded this pair from inspection."
+  }
+]

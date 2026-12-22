@@ -1,0 +1,26 @@
+{
+  "time": "2026-12-21T16:41:39.089Z",
+  "algorithm": "SHA-256 over LF-normalized UTF-8 contents",
+  "digests": {
+    "benchmarks/defects-overflow.json": "987c817249704d8dca669eed871400a85f4caaf808af90debd4086478d566c8c",
+    "benchmarks/defects-overflow-review.csv": "303d716f5676a3d56b48d312da1e924dafc6fe6d8b6bf808eb9629d9eae26b00"
+  },
+  "counts": {
+    "merged": 126433,
+    "unique": 125734,
+    "sampled": 49234,
+    "eligible": 48423,
+    "refs": 14972,
+    "reviewed": 2398,
+    "events": 1948,
+    "cases": 1672,
+    "product": 1106
+  },
+  "exclusions": {
+    "binary": 632,
+    "not-regular": 116,
+    "empty": 56,
+    "invalid-manifest": 5,
+    "oversize": 2
+  }
+}

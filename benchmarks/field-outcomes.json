@@ -1,0 +1,38 @@
+{
+  "time": "2026-12-22T00:34:42.317Z",
+  "algorithm": "SHA-256 over LF-normalized UTF-8 contents",
+  "digests": {
+    "benchmarks/defects-field.json": "69305ce55cfd1c227fa9d8f7f57e36c964e1db41cc8dfe365153102768a122fd",
+    "benchmarks/defects-field-review.csv": "1c6adbc6955ed8b73bf07f00e0e7dd54e76a7957708f009e946203567b6de54c",
+    "benchmarks/field-merges.json": "2ba3c191ca333dcddb65a611abcf649e8f9c53e1c15213869fb7e4bcd5b178e4",
+    "benchmarks/field-aliases.json": "5e521964575a33b58c1c16e83731339542109907090dff70fa4eef0b2f3d96ed",
+    "benchmarks/field-analysis.json": "5d2e383476490f750ceaad6932a42adca11110b20ad7581f513dfb7dd4ecbb46",
+    "benchmarks/field-lock.json": "c733ddb60955003d3f5e3358d3e1f18cfb29a35afbbe2f546450709aaeab82da",
+    "benchmarks/history-lock.json": "02238a89ad0443f5020844bdc1d226e7e704ef067424ccaa0c51a3c5233a90a2"
+  },
+  "counts": {
+    "merged": 205919,
+    "unique": 192352,
+    "sampled": 191526,
+    "eligible": 183143,
+    "refs": 46258,
+    "reviewed": 4761,
+    "events": 3552,
+    "cases": 3071,
+    "product": 2100
+  },
+  "exclusions": {
+    "binary": 3698,
+    "empty": 371,
+    "not-regular": 4275,
+    "oversize": 33,
+    "invalid-manifest": 6
+  },
+  "noEligible": [
+    "rocicorp/mono",
+    "OpenNebula/one",
+    "FluentRead/FluentRead",
+    "parse-community/parse-server",
+    "parse-community/parse-dashboard"
+  ]
+}

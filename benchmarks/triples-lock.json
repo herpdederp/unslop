@@ -1,0 +1,164 @@
+{
+  "time": "2026-12-21T16:11:52.118Z",
+  "algorithm": "SHA-256 over LF-normalized UTF-8 contents",
+  "digests": {
+    "benchmarks/intent-lock.json": "eb1e8223334cfe456a3ca5c3ef46d75e273255e23d7ce54ad75213b4301a0c0f",
+    "benchmarks/workload-lock.json": "ed13f4cd86300fc947e60fe1a0c2fd3def82cd49e4154ae23166022249cf8eef",
+    "benchmarks/triples-protocol.md": "c04eacbc712963cd29c61f040eb8aa553bbe05ce1beba0465c103489eb78d8c7",
+    "scripts/token-triples.mjs": "f943d02f0ea583cac1614894ccf013cbeee46a753b670f0f05d09d68016cb7c9"
+  },
+  "projects": {
+    "angular/angular-cli": {
+      "branch": "main",
+      "head": "655425f6d07553cd48618f3e3a494d7b222667f6"
+    },
+    "nuxt/ui": {
+      "branch": "v4",
+      "head": "8c67bf2bd5a5a49c617e3b617730022efae90d14"
+    },
+    "nuxt/content": {
+      "branch": "main",
+      "head": "0b50db477e8e71368bd0ed772eb656e04014ad2c"
+    },
+    "nitrojs/nitro": {
+      "branch": "main",
+      "head": "1646bb6523c86a2f4912f65ab39334720b82fd2f"
+    },
+    "vuejs/router": {
+      "branch": "main",
+      "head": "6e02e859c3ad9d87f7befd2e63620796fcf41fc0"
+    },
+    "element-plus/element-plus": {
+      "branch": "dev",
+      "head": "2d4feb2952e68bc07a2a109fdda0ab3f2ff47b07"
+    },
+    "vuetifyjs/vuetify": {
+      "branch": "master",
+      "head": "eeb745cbfe9430a6456e522764e2cb412d89e7ae"
+    },
+    "primefaces/primeng": {
+      "branch": "master",
+      "head": "5c6d5546288e0c6c207dbbcca20fb1b997a565a8"
+    },
+    "primefaces/primevue": {
+      "branch": "master",
+      "head": "9e17144e9e37bcdb8343f4b25d6a2bb521e64165"
+    },
+    "quasarframework/quasar": {
+      "branch": "dev",
+      "head": "4a113121dd1c6d850f0d6124eba663ecc3857e08"
+    },
+    "ionic-team/ionic-framework": {
+      "branch": "main",
+      "head": "71c96484f4bb3782942324f2369a8c09b33d7bb7"
+    },
+    "react/react-native": {
+      "branch": "main",
+      "head": "d547074d9dc0f90602aa4043fc88ee8ebd5a8af4"
+    },
+    "callstack/react-native-paper": {
+      "branch": "main",
+      "head": "01223c9bf14e783c9664722d3ffd5d291c7cb416"
+    },
+    "react-native-community/cli": {
+      "branch": "main",
+      "head": "d8b6c54f581bf2c824d074ce11269e30d4db40c8"
+    },
+    "pixijs/pixijs": {
+      "branch": "dev",
+      "head": "faa85b9db4656c4cfcca7ad21a2d0049b18ff85b"
+    },
+    "mrdoob/three.js": {
+      "branch": "dev",
+      "head": "dc6e1634f733545c368362193f0be0725b603b1d"
+    },
+    "maplibre/maplibre-gl-js": {
+      "branch": "main",
+      "head": "b2a3f198182eece88835f1b05470dc352ff52c18"
+    },
+    "Leaflet/Leaflet": {
+      "branch": "main",
+      "head": "fcdc228f76bbbd96e6b896c0da24e068908c9fa1"
+    },
+    "pmndrs/react-three-fiber": {
+      "branch": "master",
+      "head": "d23a8b4b6415ba8df3516a37d379c076c5343e28"
+    },
+    "TanStack/form": {
+      "branch": "main",
+      "head": "2b46221c71ecb8585596d75353ce1d7f63461d8d"
+    },
+    "TanStack/db": {
+      "branch": "main",
+      "head": "b5ced7604f2cf5ca88532f65f5f41cf09815dd2f"
+    },
+    "getsentry/sentry-javascript": {
+      "branch": "develop",
+      "head": "f0b518007c7d4a293845a3d6d605e8d7be05159c"
+    },
+    "PostHog/posthog-js": {
+      "branch": "main",
+      "head": "b6d82bb702c456ea57978df4423548a0a2d1f804"
+    },
+    "supabase/supabase-js": {
+      "branch": "master",
+      "head": "37ccf72e7ffb6b56744d762316b029182f57a20a"
+    },
+    "firebase/firebase-js-sdk": {
+      "branch": "main",
+      "head": "329963dfc966438d36069811be3aae839e57f9fb"
+    },
+    "mongodb/node-mongodb-native": {
+      "branch": "main",
+      "head": "628a57f032da2876c7b72655eadf3fb19bdc5831"
+    },
+    "LibreChat-AI/LibreChat": {
+      "branch": "main",
+      "head": "f445c04b73675af84b80c66b4fa9c62a919620a8"
+    },
+    "openai/openai-agents-js": {
+      "branch": "main",
+      "head": "d5621011e74b0c97d13868f38fa87ae6a8505101"
+    },
+    "CopilotKit/CopilotKit": {
+      "branch": "main",
+      "head": "70914719ccbf94ebfda253d2a55eafe865bd58b7"
+    },
+    "FlowiseAI/Flowise": {
+      "branch": "main",
+      "head": "9291856d1ea4a4ceea9f8fef8ce14f4f6c81e8eb"
+    },
+    "twentyhq/twenty": {
+      "branch": "main",
+      "head": "842aeb67c1385b31768baa25e8f7e3008e5ee0f3"
+    },
+    "toeverything/AFFiNE": {
+      "branch": "canary",
+      "head": "168c75c38729bb73abfbfbdeee5a1148ff34b978"
+    },
+    "louislam/uptime-kuma": {
+      "branch": "master",
+      "head": "40e3957cdcfda5ae4e32750d8f723bfa664123d3"
+    },
+    "umami-software/umami": {
+      "branch": "master",
+      "head": "71b7be542490e6b7b342e4cf6873af592fbc1833"
+    },
+    "jitsi/jitsi-meet": {
+      "branch": "master",
+      "head": "ee3809b2d438e68b1d7ab622858e66a484148fe3"
+    },
+    "nocodb/nocodb": {
+      "branch": "develop",
+      "head": "0a7ef2153282a24d0eb72dd97329552f0d07fa8c"
+    },
+    "ToolJet/ToolJet": {
+      "branch": "main",
+      "head": "68a7ffc8242b783ffac4fe6ac59a3aa7b8bbe489"
+    },
+    "RocketChat/Rocket.Chat": {
+      "branch": "develop",
+      "head": "146f637ba6cafb2a2f42e8bd2bea818ee3354f84"
+    }
+  }
+}

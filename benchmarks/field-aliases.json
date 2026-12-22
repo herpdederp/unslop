@@ -1,0 +1,211 @@
+[
+  {
+    "repo": "remix-project-org/remix-project",
+    "pr": 5844,
+    "commit": "1c645dd4dfcd1f563baaca68b7883c237a9dd605",
+    "source": "pull/5884",
+    "cited": "ethereum/remix-project",
+    "id": "248697283"
+  },
+  {
+    "repo": "remix-project-org/remix-project",
+    "pr": 5932,
+    "commit": "d45de343a5cb6899c5f36d1711a7ee7413163af3",
+    "source": "issues/5948",
+    "cited": "ethereum/remix-project",
+    "id": "248697283"
+  },
+  {
+    "repo": "remix-project-org/remix-project",
+    "pr": 5944,
+    "commit": "5898bc17e0bb2ab761932e2b01550a9a6b680250",
+    "source": "pull/5970",
+    "cited": "ethereum/remix-project",
+    "id": "248697283"
+  },
+  {
+    "repo": "linuxfoundation/crowd.dev",
+    "pr": 3404,
+    "commit": "e926f1dcf3049e6235cae73e9a775415c57101cd",
+    "source": "pull/3410",
+    "cited": "CrowdDotDev/crowd.dev",
+    "id": "508240664"
+  },
+  {
+    "repo": "linuxfoundation/crowd.dev",
+    "pr": 3673,
+    "commit": "ce17f0d965eaaf86553a63bb23fc8b9c1c4f0e91",
+    "source": "pull/3696",
+    "cited": "CrowdDotDev/crowd.dev",
+    "id": "508240664"
+  },
+  {
+    "repo": "UI5/webcomponents",
+    "pr": 10588,
+    "commit": "6ff93c5afc4f4320eca0449f91e7a29ba306d05a",
+    "source": "issues/10773",
+    "cited": "SAP/ui5-webcomponents",
+    "id": "167405382"
+  },
+  {
+    "repo": "warp-drive-data/warp-drive",
+    "pr": 9767,
+    "commit": "557e36ac3587fbcf9c5b6b123684438f803a85ed",
+    "source": "issues/9784",
+    "cited": "emberjs/data",
+    "id": "3016562"
+  },
+  {
+    "repo": "warp-drive-data/warp-drive",
+    "pr": 9885,
+    "commit": "99412e5c7ccbc81b8b4d68b912c44b0c02bf1df4",
+    "source": "pull/9894",
+    "cited": "emberjs/data",
+    "id": "3016562"
+  },
+  {
+    "repo": "garden-co/classic-jazz",
+    "pr": 2448,
+    "commit": "81dedb63956f63d06060a0760ad7557d91db49c6",
+    "source": "pull/2509",
+    "cited": "garden-co/jazz",
+    "id": "678910533",
+    "atCommit": "packages/create-jazz-app/README.md"
+  },
+  {
+    "repo": "garden-co/classic-jazz",
+    "pr": 2693,
+    "commit": "a2fced4163b94d68743bf5b655163776c7d97f4c",
+    "source": "pull/2856",
+    "cited": "garden-co/jazz",
+    "id": "678910533",
+    "atCommit": "packages/create-jazz-app/README.md"
+  },
+  {
+    "repo": "garden-co/classic-jazz",
+    "pr": 2737,
+    "commit": "fe06e12b850633ac0163a0ac5e53fb77ddf530bc",
+    "source": "pull/2742",
+    "cited": "garden-co/jazz",
+    "id": "678910533",
+    "atCommit": "packages/create-jazz-app/README.md"
+  },
+  {
+    "repo": "garden-co/classic-jazz",
+    "pr": 2878,
+    "commit": "6b0813c8ce39e9d880aeeba9405ae1c3a9ed4b22",
+    "source": "pull/2956",
+    "cited": "garden-co/jazz",
+    "id": "678910533",
+    "atCommit": "packages/create-jazz-app/README.md"
+  },
+  {
+    "repo": "garden-co/classic-jazz",
+    "pr": 2983,
+    "commit": "9bf2fdbc7b642ba99f57a268b2c11de6bd5f9869",
+    "source": "pull/3004",
+    "cited": "garden-co/jazz",
+    "id": "678910533",
+    "atCommit": "packages/create-jazz-app/README.md"
+  },
+  {
+    "repo": "garden-co/classic-jazz",
+    "pr": 3320,
+    "commit": "1e44caba5e785aa501ad2361b91a72c459ffe824",
+    "source": "pull/3344",
+    "cited": "garden-co/jazz",
+    "id": "678910533",
+    "atCommit": "packages/create-jazz-app/README.md"
+  },
+  {
+    "repo": "garden-co/classic-jazz",
+    "pr": 3353,
+    "commit": "0dafc48db81f4278f7e7d2bd29b84ec381e19006",
+    "source": "pull/3364",
+    "cited": "garden-co/jazz",
+    "id": "678910533",
+    "atCommit": "packages/create-jazz-app/README.md"
+  },
+  {
+    "repo": "garden-co/classic-jazz",
+    "pr": 3422,
+    "commit": "8a9c1dd0968df108bde1bce134d9e400ad03d0e4",
+    "source": "pull/3482",
+    "cited": "garden-co/jazz",
+    "id": "678910533",
+    "atCommit": "packages/create-jazz-app/README.md"
+  },
+  {
+    "repo": "garden-co/classic-jazz",
+    "pr": 3429,
+    "commit": "208614df16205083f25f277ce92a6427efc96093",
+    "source": "pull/3434",
+    "cited": "garden-co/jazz",
+    "id": "678910533",
+    "atCommit": "packages/create-jazz-app/README.md"
+  },
+  {
+    "repo": "hexclave/hexclave",
+    "pr": 1233,
+    "commit": "66adb4e50fd05e80dc041349c0e5dfb7913d0b6a",
+    "source": "pull/1248",
+    "cited": "stack-auth/stack-auth",
+    "id": "764642350"
+  },
+  {
+    "repo": "betaflight/betaflight-app",
+    "pr": 4597,
+    "commit": "eed7343c236fac63ca99eeb0f7d23cac674a1d89",
+    "source": "pull/4600",
+    "cited": "betaflight/betaflight-configurator",
+    "id": "60735171"
+  },
+  {
+    "repo": "betaflight/betaflight-app",
+    "pr": 4831,
+    "commit": "7146f3ffe5caa3e4a91f42feb4c6c037f75fde3a",
+    "source": "issues/4859",
+    "cited": "betaflight/betaflight-configurator",
+    "id": "60735171"
+  },
+  {
+    "repo": "betaflight/betaflight-app",
+    "pr": 5111,
+    "commit": "bd7102a4c2ecd3ecd38920ba7d6b7e37237824b2",
+    "source": "pull/5124",
+    "cited": "betaflight/betaflight-configurator",
+    "id": "60735171"
+  },
+  {
+    "repo": "quint-co/quint",
+    "pr": 1836,
+    "commit": "51975f9f54db36d3a9ae716342cebd0aaaa324ea",
+    "source": "pull/1839",
+    "cited": "informalsystems/quint",
+    "id": "371719112"
+  },
+  {
+    "repo": "quint-co/quint",
+    "pr": 1836,
+    "commit": "51975f9f54db36d3a9ae716342cebd0aaaa324ea",
+    "source": "pull/1846",
+    "cited": "informalsystems/quint",
+    "id": "371719112"
+  },
+  {
+    "repo": "wcandillon/react-native-skia",
+    "pr": 3258,
+    "commit": "af9cf7ee5c2a2b2a3e97b6827b40726a37888950",
+    "source": "pull/3262",
+    "cited": "Shopify/react-native-skia",
+    "id": "425845325"
+  },
+  {
+    "repo": "seerr-team/seerr",
+    "pr": 1396,
+    "commit": "e97a13e1e46298be9f334c8e6c6028fb8a99c53d",
+    "source": "issues/1452",
+    "cited": "Fallenbagel/jellyseerr",
+    "id": "467856408"
+  }
+]

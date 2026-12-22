@@ -1,0 +1,258 @@
+{
+  "unmentioned": {
+    "all": {
+      "total": 200,
+      "projects": 92,
+      "hits": {
+        "tokenRules": 42,
+        "tokenBaseline": 36,
+        "rawBpe": 36,
+        "bpeCount": 30,
+        "bpeChars": 33,
+        "tokenPast": 34,
+        "bpeHistory": 29,
+        "tfidfHistory": 32,
+        "changeSizeWords": 37,
+        "changeWords": 39,
+        "tokenEdits": 34,
+        "tokenChanges": 37
+      }
+    },
+    "introduced": {
+      "total": 11,
+      "projects": 11,
+      "hits": {
+        "tokenRules": 1,
+        "tokenBaseline": 2,
+        "rawBpe": 4,
+        "bpeCount": 4,
+        "bpeChars": 4,
+        "tokenPast": 1,
+        "bpeHistory": 1,
+        "tfidfHistory": 2,
+        "changeSizeWords": 2,
+        "changeWords": 4,
+        "tokenEdits": 4,
+        "tokenChanges": 3
+      }
+    },
+    "regression": {
+      "total": 0,
+      "projects": 0,
+      "hits": {
+        "tokenRules": 0,
+        "tokenBaseline": 0,
+        "rawBpe": 0,
+        "bpeCount": 0,
+        "bpeChars": 0,
+        "tokenPast": 0,
+        "bpeHistory": 0,
+        "tfidfHistory": 0,
+        "changeSizeWords": 0,
+        "changeWords": 0,
+        "tokenEdits": 0,
+        "tokenChanges": 0
+      }
+    },
+    "new": {
+      "total": 11,
+      "projects": 11,
+      "hits": {
+        "tokenRules": 1,
+        "tokenBaseline": 2,
+        "rawBpe": 4,
+        "bpeCount": 4,
+        "bpeChars": 4,
+        "tokenPast": 1,
+        "bpeHistory": 1,
+        "tfidfHistory": 2,
+        "changeSizeWords": 2,
+        "changeWords": 4,
+        "tokenEdits": 4,
+        "tokenChanges": 3
+      }
+    },
+    "prior": {
+      "total": 12,
+      "projects": 10,
+      "hits": {
+        "tokenRules": 4,
+        "tokenBaseline": 3,
+        "rawBpe": 3,
+        "bpeCount": 2,
+        "bpeChars": 4,
+        "tokenPast": 3,
+        "bpeHistory": 3,
+        "tfidfHistory": 3,
+        "changeSizeWords": 3,
+        "changeWords": 3,
+        "tokenEdits": 2,
+        "tokenChanges": 2
+      }
+    },
+    "unrelated": {
+      "total": 28,
+      "projects": 25,
+      "hits": {
+        "tokenRules": 6,
+        "tokenBaseline": 8,
+        "rawBpe": 3,
+        "bpeCount": 4,
+        "bpeChars": 5,
+        "tokenPast": 8,
+        "bpeHistory": 5,
+        "tfidfHistory": 6,
+        "changeSizeWords": 8,
+        "changeWords": 6,
+        "tokenEdits": 5,
+        "tokenChanges": 7
+      }
+    },
+    "unclear": {
+      "total": 149,
+      "projects": 77,
+      "hits": {
+        "tokenRules": 31,
+        "tokenBaseline": 23,
+        "rawBpe": 26,
+        "bpeCount": 20,
+        "bpeChars": 20,
+        "tokenPast": 22,
+        "bpeHistory": 20,
+        "tfidfHistory": 21,
+        "changeSizeWords": 24,
+        "changeWords": 26,
+        "tokenEdits": 23,
+        "tokenChanges": 25
+      }
+    }
+  },
+  "named": {
+    "all": {
+      "total": 60,
+      "projects": 39,
+      "hits": {
+        "tokenRules": 18,
+        "tokenBaseline": 21,
+        "rawBpe": 13,
+        "bpeCount": 11,
+        "bpeChars": 14,
+        "tokenPast": 16,
+        "bpeHistory": 17,
+        "tfidfHistory": 17,
+        "changeSizeWords": 18,
+        "changeWords": 19,
+        "tokenEdits": 20,
+        "tokenChanges": 18
+      }
+    },
+    "introduced": {
+      "total": 11,
+      "projects": 9,
+      "hits": {
+        "tokenRules": 5,
+        "tokenBaseline": 6,
+        "rawBpe": 4,
+        "bpeCount": 3,
+        "bpeChars": 4,
+        "tokenPast": 2,
+        "bpeHistory": 3,
+        "tfidfHistory": 3,
+        "changeSizeWords": 3,
+        "changeWords": 4,
+        "tokenEdits": 5,
+        "tokenChanges": 4
+      }
+    },
+    "regression": {
+      "total": 2,
+      "projects": 2,
+      "hits": {
+        "tokenRules": 1,
+        "tokenBaseline": 1,
+        "rawBpe": 1,
+        "bpeCount": 1,
+        "bpeChars": 1,
+        "tokenPast": 0,
+        "bpeHistory": 1,
+        "tfidfHistory": 1,
+        "changeSizeWords": 1,
+        "changeWords": 1,
+        "tokenEdits": 1,
+        "tokenChanges": 1
+      }
+    },
+    "new": {
+      "total": 9,
+      "projects": 8,
+      "hits": {
+        "tokenRules": 4,
+        "tokenBaseline": 5,
+        "rawBpe": 3,
+        "bpeCount": 2,
+        "bpeChars": 3,
+        "tokenPast": 2,
+        "bpeHistory": 2,
+        "tfidfHistory": 2,
+        "changeSizeWords": 2,
+        "changeWords": 3,
+        "tokenEdits": 4,
+        "tokenChanges": 3
+      }
+    },
+    "prior": {
+      "total": 2,
+      "projects": 2,
+      "hits": {
+        "tokenRules": 0,
+        "tokenBaseline": 0,
+        "rawBpe": 0,
+        "bpeCount": 0,
+        "bpeChars": 0,
+        "tokenPast": 0,
+        "bpeHistory": 0,
+        "tfidfHistory": 0,
+        "changeSizeWords": 0,
+        "changeWords": 0,
+        "tokenEdits": 0,
+        "tokenChanges": 0
+      }
+    },
+    "unrelated": {
+      "total": 7,
+      "projects": 7,
+      "hits": {
+        "tokenRules": 1,
+        "tokenBaseline": 1,
+        "rawBpe": 2,
+        "bpeCount": 1,
+        "bpeChars": 2,
+        "tokenPast": 1,
+        "bpeHistory": 1,
+        "tfidfHistory": 1,
+        "changeSizeWords": 1,
+        "changeWords": 1,
+        "tokenEdits": 1,
+        "tokenChanges": 1
+      }
+    },
+    "unclear": {
+      "total": 40,
+      "projects": 27,
+      "hits": {
+        "tokenRules": 12,
+        "tokenBaseline": 14,
+        "rawBpe": 7,
+        "bpeCount": 7,
+        "bpeChars": 8,
+        "tokenPast": 13,
+        "bpeHistory": 13,
+        "tfidfHistory": 13,
+        "changeSizeWords": 14,
+        "changeWords": 14,
+        "tokenEdits": 14,
+        "tokenChanges": 13
+      }
+    }
+  }
+}

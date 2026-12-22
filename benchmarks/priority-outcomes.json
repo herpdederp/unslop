@@ -1,0 +1,30 @@
+{
+  "time": "2026-12-21T18:45:00.360Z",
+  "algorithm": "SHA-256 over LF-normalized UTF-8 contents",
+  "digests": {
+    "benchmarks/defects-priority.json": "97375f2774a9dad431ac3309198521d21edfe7202e4b214cc80b410339e0bc34",
+    "benchmarks/defects-priority-review.csv": "7918fe3b6a6669c69fc1c68ced201170b788e79a2bb76fb22016fba3e0b0bbfd"
+  },
+  "counts": {
+    "merged": 90819,
+    "unique": 82221,
+    "sampled": 71433,
+    "eligible": 69331,
+    "refs": 28280,
+    "reviewed": 1719,
+    "events": 1469,
+    "cases": 1316,
+    "product": 889
+  },
+  "exclusions": {
+    "not-regular": 139,
+    "empty": 72,
+    "binary": 1834,
+    "oversize": 41,
+    "overMillion": 15,
+    "invalid-manifest": 1
+  },
+  "noEligible": [
+    "nocobase/nocobase"
+  ]
+}
