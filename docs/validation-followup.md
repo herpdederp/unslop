@@ -99,6 +99,34 @@ Each result records `measuredSizes`, the number of mature landings with a known 
 
 ### Observed results
 
+**December 21, 2026 · Unslop `54fe31a`.** With batched Git object checks and reuse of identical requests within each audit, the warm Kody review took **2 min 28 s**. Advancing 50 commits took **10 min 14 s**. Full and compact reports matched their respective uncached SHA-256 digests at both heads. All 469 mature landings at the initial head and all 433 at the advanced head had changed-line counts. The [verified measurements](cache-benchmark-optimized.json) use the same six revision pins, profile, Node and Git versions as the previous study.
+
+| Run | Elapsed seconds | Peak Node MiB | Landing hits | Landing misses | Reused finding checks |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Initial head, no cache | 10,866.6 | 2,601.3 | — | — | — |
+| Initial head, cold | 7,603.4 | 2,685.9 | 0 | 3,000 | 0 |
+| Initial head, warm | 148.4 | 1,278.9 | 3,000 | 0 | 80,287 |
+| Advanced 50, existing cache | 614.3 | 2,298.3 | 2,950 | 50 | 75,921 |
+| Advanced 50, no cache | 5,019.6 | 3,299.1 | — | — | — |
+
+The warm pass checked 53,159 Git objects in 25 batches. Those checks confirmed 628 distinct dependency requests across the two periods. Another 1,759 requests reused an answer within the same audit. No cached request required a full dependency lookup. After the advance, 473 dependency manifests added 97.7 MiB to the 246.2 MiB of landing data, bringing the cache to 343.9 MiB (+39.7%).
+
+Compared with the two earlier warm runs, the new warm pass was **5.1–9.4× faster**. The 50-commit advance was **2.1× faster**. The cold pass took 70.8% longer and the two uncached passes took 53.1% and 99.5% longer. These comparisons span different builds and machine loads.
+
+#### Same-build warm comparison
+
+To isolate the two optimizations together, we ran the initial head three more times in fresh processes on `54fe31a`, all using the cache left after the advance. The middle process used a temporary Node import hook to set `cache.tests = (repo) => gitTests(repo)` in the benchmark worker. This makes [the cache](../src/audit/cache.ts) replay each original dependency request with the ordinary Git lookup. The control bypasses the batch and reuse counters, so its zero counters still represent a run with dependency validation enabled.
+
+| Run order | Elapsed seconds | Peak Node MiB | Speedup over per-request checks |
+| --- | ---: | ---: | ---: |
+| Optimized | 72.7 | 1,473.9 | 10.3× |
+| Per-request checks | 748.2 | 2,004.9 | — |
+| Optimized | 59.9 | 1,454.2 | 12.5× |
+
+All three reports matched the initial uncached reference in both formats. Each run reused 3,000 landings and 80,287 finding checks. Both optimized repeats checked 53,231 objects in 25 batches using the expanded cache. The two optimized runs averaged **66.3 seconds**, or **91.1% less time** than the control. This is a single comparison on Kody. It does not estimate typical performance across repositories or the effect of either optimization alone.
+
+### Before batching and request reuse
+
 **December 21, 2026 · Unslop `55c9286`.** The warm audit took **23 min 15 s** with all 3,000 landings cached. After advancing 50 commits, the audit took **21 min 30 s** with the existing cache. Compared with the uncached run at each respective head, elapsed time fell by **80.3%** and **48.7%**. Both full and compact JSON matched their uncached SHA-256 digests at each head. The [verified measurements](cache-benchmark.json) include the six revision pins, stage timings, sizes and digests.
 
 | Run | Elapsed seconds | Peak Node MiB | Landing hits | Landing misses | Reused finding checks |
@@ -124,7 +152,7 @@ Each row is one fresh process. Available memory fell below 1 GiB during the init
 
 ### Historical results before changed-line collection
 
-The earlier Windows x64 run used Node 24.19.0 and the same Kody windows. It computed outcomes after the audit and omitted changed-line counts. Its warm pass took 45.9 seconds. Use the corrected run above for current performance estimates.
+The earlier Windows x64 run used Node 24.19.0 and the same Kody windows. It computed outcomes after the audit and omitted changed-line counts. Its warm pass took 45.9 seconds. Use the [latest measurements](#observed-results) for the complete workload.
 
 | Run | Elapsed seconds | Peak Node MiB | Landing hits | Landing misses | Reused finding checks |
 | --- | ---: | ---: | ---: | ---: | ---: |
