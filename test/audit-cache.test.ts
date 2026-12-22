@@ -11,6 +11,69 @@ import { audit } from "../src/audit/report.js";
 import { git, temporary } from "../src/source.js";
 import { reviewRepository } from "./review-priorities.js";
 
+test("dependency checks are shared across equivalent requests only within one audit", (t) => {
+  const { repo, base } = reviewRepository(t, [
+    ["base", { "a.ts": "export const a=1", "b.ts": "export const b=2" }],
+    ["next", { "c.ts": "export const c=3" }],
+  ]);
+  const { tip } = revisionWindow(repo, "HEAD", base);
+  const dir = temporary("lookup-memo");
+  t.after(() => dir.close());
+  const cache = auditCache(repo, dir.path);
+  const rows = [{ parent: base }, { parent: tip }];
+  const tests = cache.tests(repo, "rules", rows);
+  const paths = new Set(["a.ts", "b.ts"]);
+  assert.ok(tests(base).available!(paths));
+  assert.ok(tests(base).available!(new Set(["b.ts", "a.ts"])));
+  assert.equal(cache.validation.lookups, 1);
+  assert.equal(cache.validation.memoHits, 1);
+  // Separate revisions, different target sets and different lookup purposes
+  // can have different dependencies, even in the same repository.
+  assert.ok(tests(tip).available!(paths));
+  assert.ok(tests(base).available!(new Set(["a.ts"])));
+  assert.ok(tests(base).available!(paths, "setup"));
+  assert.ok(tests(base).available!(paths, "files"));
+  assert.equal(cache.validation.lookups, 5);
+  assert.equal(tests(base, true).available, undefined);
+  const next = cache.tests(repo, "rules", rows);
+  assert.ok(next(base).available!(paths));
+  assert.equal(cache.validation.manifestHits, 1);
+  assert.equal(cache.validation.memoHits, 1);
+  assert.ok(cache.tests(repo, "changed-rules", rows)(base).available!(paths));
+  assert.equal(cache.validation.lookups, 6);
+});
+
+test("warm lookups batch distinct objects across parents and repair damaged manifests", (t) => {
+  const { repo, base } = reviewRepository(t, [
+    ["base", { "src/check.ts": "export const value = 1", "also.ts": "export const value = 1" }],
+    ["next", { "README.md": "a second parent with the same source blobs" }],
+  ]);
+  const { tip } = revisionWindow(repo, "HEAD", base);
+  const dir = temporary("lookup-objects");
+  t.after(() => dir.close());
+  const rows = [{ parent: base }, { parent: tip }];
+  function check() {
+    const cache = auditCache(repo, dir.path);
+    const tests = cache.tests(repo, "rules", rows);
+    for (const { parent } of rows)
+      assert.ok(tests(parent).available!(new Set(["src/check.ts", "also.ts"]), "files"));
+    return cache.validation;
+  }
+  assert.equal(check().lookups, 2);
+  // Two root trees, one shared subtree and a single shared source blob.
+  const warm = { batches: 1, objects: 4, manifestHits: 2, memoHits: 0, lookups: 0 };
+  assert.deepEqual(check(), warm);
+  const files = readdirSync(dir.path);
+  assert.equal(files.length, 2);
+  for (const file of files)
+    assert.doesNotMatch(readFileSync(join(dir.path, file), "utf8"), /export const|check\.ts/);
+  writeFileSync(join(dir.path, files[0]!), "corrupt");
+  const damaged = check();
+  assert.equal(damaged.lookups, 1);
+  assert.equal(damaged.manifestHits, 1);
+  assert.deepEqual(check(), warm);
+});
+
 test("warm evidence is identical across overlapping ranges, repaired findings and changing attribution", (t) => {
   const dir = temporary("checks");
   t.after(() => dir.close());

@@ -81,7 +81,9 @@ The cache is optional. Only use a directory you control outside the checkout, Gi
 
 Unslop still reads local Git history and blobs. It reuses evidence checks by landing SHA, parent, changed entries, checker build, runtime and profile. Rechecks also include the original parent and the baseline and current file identities. When a helper check depends on unchanged tests, the audit verifies that their blobs remain available. It leaves incomplete importer checks uncached. Rankings, pending findings, attribution, CI status and outcomes are rebuilt for the requested range. A damaged entry is recomputed. Entries larger than 32 MiB are left uncached. Progress counts are on stderr so JSON and HTML stay usable on stdout.
 
-The current and preceding review periods share a cache. Progress reports per-period hits and cumulative cache statistics across both periods.
+The cache records the Git tree and blob IDs each lookup used, including unchanged callers, re-exports, setup files and snapshots. Each audit checks object availability in offline Git batches. It reuses a check only for the same parent revision, lookup purpose and set of target paths. A missing object or damaged dependency manifest triggers a fresh lookup. Missing callers still limit coverage, and restoring their blobs lets a later audit recover.
+
+The current and preceding review periods share the on-disk cache. Each period starts its own availability checks, even when both use the same cache directory. Progress reports per-period hits and cumulative cache statistics across both periods.
 
 `--summary` keeps totals, endpoint changes, review periods, ranked SHAs and scores, aggregate factory counts and repository outcome comparisons. It reports counts for files with parse errors and for review filters in place of paths. It omits file details, per-landing outcomes, and the data needed for blind sampling or forensic review. The CLI still computes the full audit in memory. The exit policy is unchanged. Keep full JSON for investigations. Progress never changes stdout.
 

@@ -84,6 +84,7 @@ function measure({ repo, pin, period, directory }) {
     fullDigest: sha(full),
     compactDigest: sha(compact),
     cache: cache?.stats,
+    validation: cache?.validation,
   };
 }
 

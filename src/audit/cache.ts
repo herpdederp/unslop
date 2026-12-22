@@ -13,6 +13,7 @@ import { digest, requireThat, sha256 } from "../core.js";
 import type { TestLookup } from "../analysis/test-support.js";
 import type { Report } from "../evidence/check.js";
 import { requireExternal } from "../evidence/profile.js";
+import { cachedTests, type CacheLookup, type Manifest, type ValidationStats } from "./dependencies.js";
 
 type Checks = Pick<Report, "counts" | "findings">;
 type Signal = { kind: string; signal: string };
@@ -24,8 +25,11 @@ const limit = 32 * 1024 * 1024;
 // Unchanged callers come from an immutable parent, but a partial clone
 // may gain or lose their blobs. Recheck the original requests, including
 // exact setup and snapshot paths. Never cache partial caller evidence.
-function reusable<T>(entry: Entry<T> | undefined, lookup: TestLookup) {
-  return entry?.requests?.every((r) => !lookup(new Set(r.paths), r.purpose).incomplete)
+function reusable<T>(entry: Entry<T> | undefined, lookup: CacheLookup) {
+  return entry?.requests?.every((r) => {
+    const paths = new Set(r.paths);
+    return lookup.available ? lookup.available(paths, r.purpose) : !lookup(paths, r.purpose).incomplete;
+  })
     ? entry.value
     : undefined;
 }
@@ -104,6 +108,20 @@ export function auditCache(repo: string, directory: string) {
     return result;
   }
   const stats = { hits: 0, misses: 0, rechecks: 0 };
+  const validation: ValidationStats = { batches: 0, objects: 0, manifestHits: 0, memoHits: 0, lookups: 0 };
+  function tests(repository: string, namespace: string, rows: readonly { parent: string | null }[]) {
+    const path = (key: string) => join(root, "unslop-dependencies-" + key + ".json");
+    return cachedTests(
+      repository,
+      namespace,
+      rows,
+      {
+        read: (key) => read<Manifest>(path(key), key),
+        save: (key, data) => save(path(key), key, data),
+      },
+      validation,
+    );
+  }
   function open(commit: string, namespace: string, inputs: unknown) {
     const key = digest([namespace, commit, inputs]);
     const path = join(root, "unslop-" + commit + "-" + key + ".json");
@@ -150,7 +168,7 @@ export function auditCache(repo: string, directory: string) {
       },
     };
   }
-  return Object.assign(open, { derived, stats });
+  return Object.assign(open, { derived, stats, tests, validation });
 }
 
 export type AuditCache = ReturnType<typeof auditCache>;
