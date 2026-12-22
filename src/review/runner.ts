@@ -110,6 +110,7 @@ const vitestReport = z.object({
       assertionResults: z.array(
         z.object({
           fullName: z.string(),
+          location: z.object({ line: z.int().positive(), column: z.int().nonnegative() }).nullish(),
           status: z.string(),
           failureMessages: z.array(z.string()).optional(),
         }),
@@ -182,14 +183,26 @@ export function interpret(
       return unknownRun("suite-collection-or-setup");
     seen.add(path);
     let failed = false;
+    const titles = Map.groupBy(suite.assertionResults, (test) => test.fullName);
+    let sourceLines: string[] | undefined;
     for (const test of suite.assertionResults) {
-      names.push(JSON.stringify([path, test.fullName]));
+      let name = test.fullName;
+      if (titles.get(name)!.length > 1) {
+        // Distinguish separate declarations, never iterations by their order.
+        // Rows with the same title at the same site still fail distinct() below.
+        const site = test.location;
+        sourceLines ??= g.files[path]!.split(/\r?\n/);
+        const line = site && sourceLines[site.line - 1];
+        if (!site || !line || site.column > line.length) return unknownRun("incomplete-or-ambiguous-run");
+        names.push(JSON.stringify([path, name, site.line, site.column]));
+        name += " (" + site.line + ":" + site.column + ")";
+      } else names.push(JSON.stringify([path, name]));
       if (test.status === "passed") continue;
       if (test.status !== "failed") return unknownRun("skipped-or-disabled-tests");
       failed = true;
       const messages = test.failureMessages ?? [];
       if (messages.length !== 1) return unknownRun("ambiguous-failure");
-      const detail = assertionAt(path, g.files[path]!, messages[0]!, test.fullName);
+      const detail = assertionAt(path, g.files[path]!, messages[0]!, name);
       if (!detail) return unknownRun("runtime-or-setup-error");
       failures.push({ ...detail, ...byStack.get(sha256(messages[0]!)) });
     }
@@ -262,6 +275,7 @@ export function vitestRunner(rt: ReturnType<typeof runtime>, timeout: number, sc
           allowOnly: false,
           cache: false,
           globals: true,
+          includeTaskLocation: true,
           retry: 0,
           maxWorkers: 2,
           pool: "threads",

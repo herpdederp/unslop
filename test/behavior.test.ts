@@ -361,6 +361,54 @@ test("abbreviated object messages include the actual differing values in the sho
   assert.doesNotMatch(summary, /- Expected/);
 });
 
+test("duplicate titles require distinct, stable source locations within each file", () => {
+  const root = resolve(".work");
+  const declaration = 'it("entry", () => expect(1).toBe(1))';
+  const files = { [spec]: [declaration, declaration, declaration].join("\n") };
+  const g = { files, tests: [spec], links: {}, dynamic: [], unresolved: [] };
+  function simulate(...lines: (number | null)[]) {
+    const assertionResults = lines.map((line) => ({
+      fullName: "entry",
+      status: "passed",
+      location: line && { line, column: 1 },
+    }));
+    return interpret(
+      g,
+      root,
+      {
+        success: true,
+        numTotalTests: lines.length,
+        numPassedTests: lines.length,
+        numFailedTests: 0,
+        testResults: [{ name: join(root, spec), status: "passed", assertionResults }],
+      },
+      0,
+    );
+  }
+  const both = simulate(1, 2);
+  assert.equal(both.status, "passed");
+  assert.equal(both.count, 2);
+  assert.equal(both.tests, simulate(2, 1).tests);
+  assert.notEqual(both.tests, simulate(1, 3).tests);
+  assert.equal(simulate(1).tests, simulate(null).tests);
+  for (const r of [simulate(1, 1), simulate(null, 2), simulate(3, 4)]) assert.equal(r.status, "unknown");
+});
+
+test("Vitest distinguishes separate test declarations but not repeated rows with identical titles", () => {
+  mkdirSync(".work", { recursive: true });
+  const run = vitestRunner(runtime("."), 30000, resolve(".work"));
+  const testFile = (source: string) =>
+    run({ files: { [spec]: source }, tests: [spec], links: {}, dynamic: [], unresolved: [] });
+  const pair = 'it("check",()=>expect(1).toBe(1))\nit("check",()=>expect(2).toBe(2))';
+  const green = testFile(pair);
+  const red = testFile(pair.replace("toBe(2)", "toBe(3)"));
+  assert.equal(green.status, "passed", green.reason);
+  assert.equal(red.status, "assertion", red.reason);
+  assert.equal(red.tests, green.tests);
+  assert.match(red.failures[0]!.name, /check \(2:\d+\)$/);
+  assert.equal(testFile('it.each([1,2])("check",x=>expect(x).toBe(x))').status, "unknown");
+});
+
 test("the runner separates setup assertions, skipped cases, incomplete reports and runtime errors", () => {
   const root = resolve(".work");
   const body = 'beforeEach(()=>{expect(false).toBe(true)})\nit("adult",()=>{expect(false).toBe(true)})';
