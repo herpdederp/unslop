@@ -269,6 +269,8 @@ Start with `counts.before`, `counts.after` and `counts.net`. The same fields app
 
 For Playwright, `test.skip(condition, "reason")` is a runtime annotation. It contributes to `runtimeSkips` under the enclosing scope without introducing a synthetic test. Conditions require review because the checker cannot determine which environments run the check. Recognized unconditional skips and disabled declarations such as `test.skip("title", callback)` block.
 
+`test.fixme` follows the same rules as `test.skip`. A `test.describe` suite counts as a scope, including its `serial` and `parallel` forms and suites without a title. Adding `.skip`, `.fixme` or `.only` to a suite produces one blocking `disabled-test` finding, and its tests count as disabled or focused.
+
 Each `.each` or `.for` declaration counts once. `knownRows` includes inline arrays, readable tagged tables and directly referenced local `const` arrays without writes or unknown uses. A changed imported table contributes its rows once at the export. A checked loop can also produce a row finding without creating a test registration. A reduced known count triggers `parameter-rows-removed`. Other table changes produce an informational `parameter-rows` finding. Spreads, holes, mutations and computed inputs leave registration sizes in `dynamicTables`. These counts cannot predict how many cases the runner will execute.
 
 **Biome.** Suppression findings record the rule and scope of `biome-ignore`, `biome-ignore-all` and matching start/end ranges in source comments. A range counts once at its opening line. Unpaired markers are labeled separately. Quoted examples are ignored.

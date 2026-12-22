@@ -318,7 +318,7 @@ export function playwrightSkip(call: ts.CallExpression) {
   const target = call.expression;
   if (
     !ts.isPropertyAccessExpression(target) ||
-    target.name.text !== "skip" ||
+    !/^(?:skip|fixme)$/.test(target.name.text) ||
     !ts.isIdentifier(target.expression) ||
     testFramework(call) !== "@playwright/test" ||
     call.arguments.length > 2
@@ -396,10 +396,10 @@ function unconditional(expr: ts.Expression, depth = 0): boolean {
 export function testName(call: ts.CallExpression) {
   if (playwrightSkip(call)) return;
   let callee = call.expression;
-  const modifiers: string[] = [];
+  let modifiers: string[] = [];
   while (true) {
     if (ts.isPropertyAccessExpression(callee)) {
-      modifiers.push(callee.name.text);
+      modifiers.push(callee.name.text === "fixme" ? "skip" : callee.name.text);
       callee = callee.expression;
     } else if (ts.isCallExpression(callee) || ts.isTaggedTemplateExpression(callee)) {
       const builder = ts.isCallExpression(callee) ? callee.expression : callee.tag;
@@ -409,8 +409,14 @@ export function testName(call: ts.CallExpression) {
     } else break;
   }
   if (!ts.isIdentifier(callee)) return;
-  const text = frameworkName(callee);
+  let text = frameworkName(callee);
   const name = call.arguments[0];
+  // Playwright declares its suites on the test function itself.
+  const suite = /^(?:test|it)$/.test(text) && modifiers.at(-1) === "describe";
+  if (suite) {
+    text = "describe";
+    modifiers = modifiers.slice(0, -1).filter((m) => m !== "serial" && m !== "parallel");
+  }
   if (
     !/^(?:[fx]?(?:test|it|describe)|suite)$/.test(text) ||
     modifiers.some(
@@ -420,7 +426,10 @@ export function testName(call: ts.CallExpression) {
       /^(each|for|skipIf|runIf)$/.test(call.expression.name.text))
   )
     return;
-  const title = name && ts.isStringLiteralLike(name) ? name.text : "<dynamic>";
+  // Playwright also accepts a suite without a title. It has one stable scope.
+  const untitled = suite && name && (ts.isArrowFunction(name) || ts.isFunctionExpression(name));
+  const title =
+    name && ts.isStringLiteralLike(name) ? name.text : untitled ? "<untitled suite>" : "<dynamic>";
   const group = /^(?:[fx]?describe|suite)\b/.test(text);
   const todo = modifiers.includes("todo");
   const hardDisabled = todo || modifiers.includes("skip") || text.startsWith("x");
