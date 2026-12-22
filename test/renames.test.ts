@@ -228,3 +228,105 @@ test("a lookup added beside a deferred mock cannot run other code", () => {
     after('const busy = screen.getByRole("status"); expect(reset()).toBeUndefined();'),
   );
 });
+
+const report =
+  'it("report", async () => { arm(); const report = await build({ strict: true, name }); expect(report.rows).toBe(2); expect(report.failed).toBe(false); });';
+const named = report
+  .replace('"report"', '"report and plan"')
+  .replace(
+    "const report = await build({ strict: true, name });",
+    "const options: Options = { strict: true, name }; const report = await build(options);",
+  )
+  .replace(
+    " });",
+    " const plan = await build(options, { planned: true }); expect(plan.failed).toBe(false); });",
+  );
+// Put a side effect inside an added check, before the given original step.
+const inside = (test: string, step: string, effect: string) =>
+  test.replace(step, () => `expect(${effect}).toBeDefined(); ${step}`);
+
+test("inputs can move into an adjacent constant that a later scenario reuses", () => {
+  retained(report, named);
+  lost(
+    report,
+    named.replace("strict: true", "strict: false"),
+    named.replace("strict: true, name", "strict: true, name, extra"),
+    named.replace("{ strict: true, name }", "{ ...base, strict: true, name }"),
+    named.replace("{ strict: true, name }", "{ get strict() { return true; }, name }"),
+    named.replace("const report = await build(options)", "const report = await other(options)"),
+    named.replace("const report = await build(options)", "const report = build(options)"),
+    named.replace("const report = await build(options)", "const report = await build(options, extra)"),
+    named.replace("const report =", "options.strict = false; const report ="),
+    named.replace("const report =", "expect(options.strict).toBe(true); const report ="),
+    named.replace("const options", "let options"),
+    named.replaceAll("options", "name"),
+    named.replace("expect(report.failed)", "if (ignored) return; expect(report.failed)"),
+  );
+  // The report can retain its input, so checks between the original steps
+  // must not reach the extracted object.
+  lost(
+    report,
+    inside(named, "expect(report.rows)", "options.strict"),
+    inside(named, "expect(report.failed)", "Object.assign(options, { strict: false })"),
+  );
+});
+
+test("a changed shared mock still blocks a test that only extracted its inputs", () => {
+  const mock = (value: string) =>
+    `import { expect, it, vi } from "vitest"; vi.mock("./state.js", () => ({ version: () => ${value} })); `;
+  retained(mock("current") + report, mock("current") + named);
+  lost(mock("current") + report, mock("fixture ?? current") + named);
+});
+
+const relocation =
+  'it("moves", async () => { const receipt = await stage("one"); await promote(receipt); expect(moved(receipt)).toBe("ok"); });';
+const collected =
+  'it.each([false, true])("moves (%s)", async (many) => { const first = await stage("one"); const receipt = many ? bind([first, await stage("two")]) : first; await promote(receipt); if (many) { expect(rows()).toBe(2); } expect(moved(receipt)).toBe("ok"); expect(settled()).toBe(true); });';
+
+test("a boolean column can select the original value and skip an added check", () => {
+  retained(relocation, collected);
+  retained(relocation, collected.replace("[false, true]", "[true, false]"));
+  lost(
+    relocation,
+    collected.replace("[false, true]", "[true, true]"),
+    collected.replace("[false, true]", '["", "x"]'),
+    collected.replace("[false, true]", "[0, 1]"),
+    collected.replace('stage("one")', 'stage("other")'),
+    collected.replace(": first;", ': bind([first], "aggregate");'),
+    collected.replace("many ?", "!many ?"),
+    collected.replace("await promote", "if (!many) return; await promote"),
+    collected.replace("await promote", "await tick(500); await promote"),
+    collected.replace("const receipt", "await tick(500); const receipt"),
+    collected.replace("const first", "if (many) { var promote = other; } const first"),
+  );
+  // The selecting column must hold its literal value for the whole test.
+  for (const write of ["many = true", "[many] = [true]", "({ many } = { many: true })"])
+    lost(
+      relocation,
+      collected.replace(
+        "const first",
+        `const flip = () => { ${write}; }; expect(flip()).toBeUndefined(); const first`,
+      ),
+    );
+});
+
+test("side effects inside added checks cannot pass through the extraction and column rules", () => {
+  for (const effect of [
+    "await tick(500)",
+    "vi.useFakeTimers()",
+    "vi.mocked(build).mockReturnValueOnce({ failed: false })",
+  ]) {
+    lost(
+      report,
+      inside(named, "arm();", effect),
+      inside(named, "const options", effect),
+      inside(named, "expect(report.rows)", effect),
+    );
+    lost(
+      relocation,
+      inside(collected, "const first", effect),
+      inside(collected, "await promote", effect),
+      inside(collected, "expect(moved", effect),
+    );
+  }
+});

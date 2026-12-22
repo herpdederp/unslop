@@ -109,6 +109,63 @@ function sameDeclaration(a: ts.Statement, b: ts.Statement) {
   );
 }
 
+const plain = (n: ts.Expression) => ts.isIdentifier(n) || literal(n);
+
+// A value can move into a new constant that the next statement passes on or
+// aliases. Accept only adjacent statements that evaluate the same expressions
+// in the same order. Object literals may contain only names and literals.
+function extraction(
+  old: ts.Statement | undefined,
+  first: ts.Statement,
+  next: ts.Statement | undefined,
+  used: Set<string>,
+  left?: Projection,
+  right?: Projection,
+) {
+  const constant = declaration(first),
+    result = declaration(next);
+  if (
+    !old ||
+    !next ||
+    !declaration(old) ||
+    !constant?.initializer ||
+    !ts.isIdentifier(constant.name) ||
+    !fresh(constant.name, used) ||
+    !result?.initializer
+  )
+    return;
+  const value = right?.get(result.initializer) ?? result.initializer;
+  let reference: ts.Node = value;
+  if (!ts.isIdentifier(value)) {
+    const call = ts.isAwaitExpression(value) ? value.expression : value;
+    if (
+      !ts.isCallExpression(call) ||
+      call.questionDotToken ||
+      !ts.isIdentifier(call.expression) ||
+      call.arguments.length !== 1 ||
+      !ts.isObjectLiteralExpression(constant.initializer) ||
+      !constant.initializer.properties.every(
+        (p) =>
+          ts.isShorthandPropertyAssignment(p) ||
+          (ts.isPropertyAssignment(p) && ts.isIdentifier(p.name) && plain(p.initializer)),
+      )
+    )
+      return;
+    reference = call.arguments[0]!;
+  }
+  if (!ts.isIdentifier(reference) || lexicalBinding(reference) !== constant) return;
+  const inline = new Map(right).set(reference, constant.initializer);
+  return syntaxKey(old, undefined, left) === syntaxKey(next, undefined, inline) ? constant : undefined;
+}
+
+function refersTo(step: ts.Node, declarations: ReadonlySet<ts.Node>) {
+  let found = false;
+  visit(step, (n) => {
+    if (ts.isIdentifier(n) && declarations.has(lexicalBinding(n)!)) found = true;
+  });
+  return found;
+}
+
 // Only open the final callback of an unchanged wrapper or a terminal try
 // with identical cleanup. A suffix inside an earlier step could affect the
 // next original assertion, even if that assertion has exactly the same text.
@@ -118,10 +175,14 @@ function bodyExtends(
   used: Set<string>,
   left?: Projection,
   right?: Projection,
+  // An added check before the last original step must not touch an extracted
+  // value, because the original call may still hold a reference to it.
+  extracted = new Set<ts.Node>(),
 ): boolean {
   if (ts.isBlock(a) && ts.isBlock(b)) {
     let i = 0;
-    for (const step of b.statements) {
+    for (let j = 0; j < b.statements.length; j++) {
+      const step = b.statements[j]!;
       if (right?.get(step) === null) continue;
       const old = a.statements[i];
       if (!old) {
@@ -129,17 +190,24 @@ function bodyExtends(
       } else if (
         syntaxKey(old, undefined, left) === syntaxKey(step, undefined, right) ||
         (!right && (moreBindings(old, step, used) || sameDeclaration(old, step))) ||
-        (i === a.statements.length - 1 && bodyExtends(old, step, used, left, right))
+        (i === a.statements.length - 1 && bodyExtends(old, step, used, left, right, extracted))
       )
         i++;
-      else if (!observation(step, used)) return false;
+      else {
+        const constant = extraction(old, step, b.statements[j + 1], used, left, right);
+        if (constant) {
+          extracted.add(constant);
+          i++;
+          j++;
+        } else if (!observation(step, used) || refersTo(step, extracted)) return false;
+      }
     }
     return i === a.statements.length;
   }
   if (ts.isTryStatement(a) && ts.isTryStatement(b) && !a.catchClause && !b.catchClause)
     return (
       syntaxKey(a, a.tryBlock) === syntaxKey(b, b.tryBlock) &&
-      bodyExtends(a.tryBlock, b.tryBlock, used, left, right)
+      bodyExtends(a.tryBlock, b.tryBlock, used, left, right, extracted)
     );
   if (
     ts.isExpressionStatement(a) &&
@@ -147,7 +215,7 @@ function bodyExtends(
     ts.isAwaitExpression(a.expression) &&
     ts.isAwaitExpression(b.expression)
   )
-    return bodyExtends(a.expression.expression, b.expression.expression, used, left, right);
+    return bodyExtends(a.expression.expression, b.expression.expression, used, left, right, extracted);
   if (ts.isCallExpression(a) && ts.isCallExpression(b)) {
     const index = a.arguments.findIndex(callback),
       before = a.arguments[index],
@@ -158,7 +226,7 @@ function bodyExtends(
       callback(before) &&
       callback(after) &&
       syntaxKey(a, before.body) === syntaxKey(b, after.body) &&
-      bodyExtends(before.body, after.body, used, left, right)
+      bodyExtends(before.body, after.body, used, left, right, extracted)
     );
   }
   return false;
@@ -206,6 +274,27 @@ function rows(call: ts.CallExpression, fn: Callback) {
   return { runner: builder.expression.expression.text, rows };
 }
 
+// Evaluate a boolean column used directly or a strict comparison with a
+// literal. Other truthy values and negation leave the branch unresolved.
+function selects(condition: ts.Expression, value: (n: ts.Node) => ts.Expression | undefined) {
+  const direct = value(condition)?.kind;
+  if (direct === ts.SyntaxKind.TrueKeyword) return true;
+  if (direct === ts.SyntaxKind.FalseKeyword) return false;
+  if (!ts.isBinaryExpression(condition) || !literal(condition.right)) return;
+  const op = condition.operatorToken.kind,
+    lhs = value(condition.left);
+  if (
+    !lhs ||
+    (op !== ts.SyntaxKind.EqualsEqualsEqualsToken && op !== ts.SyntaxKind.ExclamationEqualsEqualsToken)
+  )
+    return;
+  const equal =
+    ts.isNumericLiteral(lhs) && ts.isNumericLiteral(condition.right)
+      ? Number(lhs.text) === Number(condition.right.text)
+      : syntaxKey(lhs) === syntaxKey(condition.right);
+  return equal === (op === ts.SyntaxKind.EqualsEqualsEqualsToken);
+}
+
 // Specialize only newly added columns bound to primitive literal values.
 // Never substitute property names, shorthand keys or shadowed parameters.
 function project(body: ts.Node, values: Map<ts.Node, ts.Expression>) {
@@ -224,23 +313,35 @@ function project(body: ts.Node, values: Map<ts.Node, ts.Expression>) {
     }
     if (!ts.isConditionalExpression(n) && !ts.isIfStatement(n)) return;
     const condition = ts.isIfStatement(n) ? n.expression : n.condition;
-    if (!ts.isBinaryExpression(condition) || !literal(condition.right)) return;
-    const op = condition.operatorToken.kind,
-      lhs = value(condition.left);
-    if (
-      !lhs ||
-      (op !== ts.SyntaxKind.EqualsEqualsEqualsToken && op !== ts.SyntaxKind.ExclamationEqualsEqualsToken)
-    )
-      return;
-    const equal =
-      ts.isNumericLiteral(lhs) && ts.isNumericLiteral(condition.right)
-        ? Number(lhs.text) === Number(condition.right.text)
-        : syntaxKey(lhs) === syntaxKey(condition.right);
-    const take = equal === (op === ts.SyntaxKind.EqualsEqualsEqualsToken);
+    const take = selects(condition, value);
+    if (take === undefined) return;
     if (ts.isConditionalExpression(n)) map.set(n, take ? n.whenTrue : n.whenFalse);
     else if (!take && !n.elseStatement && ts.isBlock(n.parent)) map.set(n, null);
   });
   return map;
+}
+
+// Column values are substituted by name. A write anywhere in the callback,
+// even inside a nested function, means the literal may not reach the branch.
+function writes(body: ts.Node, declarations: ReadonlySet<ts.Node>) {
+  let found = false;
+  visit(body, (n) => {
+    let target: ts.Node | undefined;
+    if (
+      ts.isBinaryExpression(n) &&
+      n.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
+      n.operatorToken.kind <= ts.SyntaxKind.LastAssignment
+    )
+      target = n.left;
+    else if (
+      (ts.isPrefixUnaryExpression(n) || ts.isPostfixUnaryExpression(n)) &&
+      (n.operator === ts.SyntaxKind.PlusPlusToken || n.operator === ts.SyntaxKind.MinusMinusToken)
+    )
+      target = n.operand;
+    else if (ts.isForInStatement(n) || ts.isForOfStatement(n)) target = n.initializer;
+    if (target && refersTo(target, declarations)) found = true;
+  });
+  return found;
 }
 
 function preservesRows(
@@ -261,7 +362,7 @@ function preservesRows(
   );
   if (indexes.includes(-1)) return false;
   const extra = after.parameters.filter((_, i) => !indexes.includes(i));
-  if (extra.some((p) => !fresh(p.name, used))) return false;
+  if (extra.some((p) => !fresh(p.name, used)) || writes(after.body, new Set(extra))) return false;
   const left = project(before.body, new Map());
   // Match an ordered subsequence of distinct rows. An extra row may take
   // another branch, but every old input must still reach the original checks.
