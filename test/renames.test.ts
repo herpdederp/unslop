@@ -155,6 +155,11 @@ const effects = [
   "expect(sql`delete`).toBeDefined();",
   "expect([...pending]).toEqual([]);",
   "expect([1].map(reset)).toBeDefined();",
+  "expect(JSON.stringify(payload, reset)).toBeDefined();",
+  "expect(screen.getByText(reset)).toBeDefined();",
+  'expect(screen.queryByRole("button", { name: reset })).toBeNull();',
+  'expect(screen.getByText("ok", { normalizer: reset })).toBeDefined();',
+  "expect([1].map((n) => { for (state.value of [n]) {} return n; })).toHaveLength(1);",
   "expect([1].map(() => reset())).toBeDefined();",
   'expect(api["post"]()).toBeDefined();',
   "assert.equal(reset(), undefined);",
@@ -167,6 +172,8 @@ const reads = [
   'expect(screen.queryByRole("alert")).toBeNull();',
   "expect(state.items.map((item) => item.id)).toEqual([1, 2]);",
   "expect(Object.keys(state)).toHaveLength(2);",
+  "expect(JSON.stringify(state)).toBeDefined();",
+  'expect(screen.getByRole("button", { name: /send/i })).toBeVisible();',
   "expect(vi.mocked(send).mock.calls).toEqual([]);",
   "expect(send).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }));",
   "assert.equal(state.ready, true);",
@@ -212,6 +219,55 @@ test("tightening a check does not excuse an effect in another assertion", () => 
   retained(cleanup(before), cleanup(after("", "expect(count).toBe(2);")));
 });
 
+test("a tighter spy matcher must not introduce work before the original steps", () => {
+  const spy = "expect(track).toHaveBeenCalled();";
+  const run = (title: string, checks: string) =>
+    `it("${title}", async () => { ${checks} await send(); expect(ready).toBe(true); });`;
+  const before = run("sent", spy);
+  for (const value of ["await sleep(2000)", "reset()", "new Clock()", "vi.useFakeTimers()"]) {
+    const tighter = `expect(track).toHaveBeenCalledWith(${value});`;
+    lost(before, run("delivery", tighter), run("delivery", tighter + spy));
+  }
+  retained(before, run("delivery", "expect(track).toHaveBeenCalledWith(payload);" + spy));
+  retained(
+    run("sent", "expect(track).toEqual(load());"),
+    run("delivery", "expect(track).toStrictEqual(load());"),
+  );
+});
+
+test("resolve bare node assertions before deciding whether they invoke a function", () => {
+  const run = (name: string, extra: string) =>
+    `it("${name}", () => { ${extra} send(); expect(ready).toBe(true); });`;
+  for (const [setup, call] of [
+    ['import { doesNotThrow } from "node:assert/strict";', "doesNotThrow(reset);"],
+    ['import { throws as verify } from "node:assert";', "verify(reset);"],
+    ['const { doesNotThrow: verify } = require("assert");', "verify(reset);"],
+    ['import assert from "node:assert";', "assert.doesNotThrow(reset);"],
+    ["const { getByText } = render();", "expect(getByText(reset)).toBeVisible();"],
+  ] as const)
+    lost(setup + run("old", ""), setup + run("new", call));
+  const setup = 'import { equal as check } from "node:assert";';
+  retained(setup + run("old", ""), setup + run("new", "check(count, 0);"));
+});
+
+test("only one direct call beside a tightened check can be repeated", () => {
+  const before = 'it("old", () => { expect(next()).toBeTruthy(); send(); });';
+  const extra = "expect(next()).toBeDefined();";
+  const renamed = (added: string, matcher = "toBe(true)") =>
+    `it("new", () => { ${added} expect(next()).${matcher}; send(); });`;
+  retained(before, renamed(extra));
+  lost(
+    before,
+    renamed(extra.repeat(2)),
+    renamed(extra + "expect(count).toBe(1);"),
+    renamed(extra, "toBeTruthy()"),
+  );
+  lost(
+    before.replace("next()", "queue.shift()"),
+    renamed(extra.repeat(10)).replaceAll("next()", "queue.shift()"),
+  );
+});
+
 test("a lookup added beside a deferred mock cannot run other code", () => {
   const before = 'it("loads", async () => { await load(); expect(view.text).toBe("ok"); });';
   const after = (lookup: string) => `it("shows progress", async () => {
@@ -225,6 +281,14 @@ test("a lookup added beside a deferred mock cannot run other code", () => {
   lost(
     before,
     after("const busy = screen.getByRole(reset()); expect(busy).toBeVisible();"),
+    after("const busy = screen.getByText(reset); expect(busy).toBeVisible();"),
     after('const busy = screen.getByRole("status"); expect(reset()).toBeUndefined();'),
+  );
+  retained(
+    before,
+    after("").replace(
+      'expect(view.text).toBe("ok");',
+      'expect(view.text).toBe("ok"); expect(queue.size()).toBe(1);',
+    ),
   );
 });

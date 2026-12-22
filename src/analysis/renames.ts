@@ -445,7 +445,7 @@ function deferredChecks(before: ts.Block, after: ts.Block) {
         released = true;
         continue;
       }
-      if (observation(step, used)) continue;
+      if (old ? observation(step, used) : assertion(call)?.subject && !changesState(call)) continue;
     }
     const binding = declaration(step);
     if (
@@ -471,7 +471,7 @@ function deferredChecks(before: ts.Block, after: ts.Block) {
       !ts.isPropertyAccessExpression(init.expression) ||
       !ts.isIdentifier(init.expression.expression) ||
       !/^(get|query)By[A-Z]/.test(init.expression.name.text) ||
-      !init.arguments.every((arg) => readsOnly(arg))
+      (old && !readsOnly(init))
     )
       return false;
   }
