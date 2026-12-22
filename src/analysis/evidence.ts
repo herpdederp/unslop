@@ -46,6 +46,7 @@ import {
   missingRows,
 } from "./test-tables.js";
 import { testSupport, type TestLookup, type TestSupport } from "./test-support.js";
+import { observes } from "./observations.js";
 import { changesState, testExtension, type Extension } from "./renames.js";
 import { subjectAlias } from "./subject-alias.js";
 import { mockCall, parameterTable, runtimeSkip, rstestUtility } from "./rstest.js";
@@ -646,19 +647,22 @@ function renamePattern(call: ts.CallExpression) {
   if (!enabledRegistration(call) || !ts.isIdentifier(call.expression)) return;
   const omit = new Set<ts.Node>([call.arguments[0]!]);
   const checks: { position: string; key: string; check: Assertion }[] = [];
+  let trailing = 0; // Index of the first check with no other step after it.
   function collectChecks(body: ts.ConciseBody) {
     for (const step of ts.isBlock(body) ? body.statements : [body]) {
       const expr = ts.isExpressionStatement(step) ? step.expression : step;
-      if (!ts.isCallExpression(expr)) continue;
-      const root = rootCallback(expr);
+      const root = ts.isCallExpression(expr) && rootCallback(expr);
       if (root) {
         collectChecks(root.body);
         continue;
       }
-      const check = assertion(expr);
-      if (!check?.subject || changesState(expr)) continue;
+      const check = ts.isCallExpression(expr) && assertion(expr);
+      if (!check || !check.subject || changesState(check.call)) {
+        trailing = checks.length;
+        continue;
+      }
       omit.add(step);
-      checks.push({ position: assertionPosition(expr), key: moveSyntax(expr), check });
+      checks.push({ position: assertionPosition(check.call), key: moveSyntax(check.call), check });
     }
   }
   collectChecks(callback.body);
@@ -667,6 +671,7 @@ function renamePattern(call: ts.CallExpression) {
     call,
     shape: JSON.stringify([testScope(call.parent), executionShape(call), moveSyntax(call, omit)]),
     checks,
+    trailing,
   };
 }
 type Pattern = NonNullable<ReturnType<typeof renamePattern>>;
@@ -674,15 +679,21 @@ function preservesChecks(before: Pattern, after: Pattern) {
   if (before.checks.length > after.checks.length) return false;
   let changed = before.checks.length < after.checks.length;
   let i = 0;
-  for (const next of after.checks) {
+  for (const [index, next] of after.checks.entries()) {
     const was = before.checks[i];
-    if (!was) break;
-    if (was.position !== next.position) continue;
-    if (was.key !== next.key) {
-      if (!preservesMatcher(was.check, next.check)) continue;
-      changed = true;
+    if (
+      was?.position === next.position &&
+      (was.key === next.key || preservesMatcher(was.check, next.check))
+    ) {
+      changed ||= was.key !== next.key;
+      i++;
+    } else if (
+      (was || index < after.trailing) &&
+      !observes(next.check.call, was?.position === next.position ? was.check : undefined)
+    ) {
+      // An added check must not affect an original step that follows it.
+      return false;
     }
-    i++;
   }
   return changed && i === before.checks.length && sameEnvironment(before.call, after.call);
 }

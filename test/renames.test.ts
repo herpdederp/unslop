@@ -134,3 +134,97 @@ test("a directly imported fixture builder keeps the registration and its setup",
     assert.ok(!scan(fake + original, fake).findings.some((f) => f.kind === "test-deletion"));
   }
 });
+
+// Each effect would leave a deletion flag as a separate statement. Wrapping
+// it in an assertion must not hide it.
+const effects = [
+  "expect(await sleep(5000)).toBeUndefined();",
+  'expect(api.post("/reset")).toBeDefined();',
+  'expect(state.set("tokens", 50)).toBeDefined();',
+  "expect(reset()).toBeUndefined();",
+  "expect(vi.useFakeTimers()).toBeDefined();",
+  'expect(vi.stubEnv("MODE", "test")).toBeDefined();',
+  'expect(vi.spyOn(api, "send").mockReturnValue(1)).toBeDefined();',
+  "expect(api.send.mockImplementation(() => 1)).toBeDefined();",
+  "expect(ready).toBe(reset());",
+  "expect(ready, reset()).toBe(true);",
+  "expect(reset).not.toThrow();",
+  "expect(ready).toSatisfy(reset);",
+  "expect(ready).toResetState();",
+  "expect(new Clock(5)).toBeDefined();",
+  "expect(sql`delete`).toBeDefined();",
+  "expect([...pending]).toEqual([]);",
+  "expect([1].map(reset)).toBeDefined();",
+  "expect([1].map(() => reset())).toBeDefined();",
+  'expect(api["post"]()).toBeDefined();',
+  "assert.equal(reset(), undefined);",
+  "const go = () => { count = 2; }; expect(go()).toBeUndefined();",
+];
+const reads = [
+  "expect(state.ready).toBe(true);",
+  "expect(state.items[0]?.name).not.toEqual({ id: 1 });",
+  'expect(button.getAttribute("aria-label")).toBe("Send");',
+  'expect(screen.queryByRole("alert")).toBeNull();',
+  "expect(state.items.map((item) => item.id)).toEqual([1, 2]);",
+  "expect(Object.keys(state)).toHaveLength(2);",
+  "expect(vi.mocked(send).mock.calls).toEqual([]);",
+  "expect(send).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }));",
+  "assert.equal(state.ready, true);",
+];
+
+test("an added assertion cannot hide a delay, request or state change", () => {
+  const body = 'await send("queue"); expect(status()).toBe("ok"); expect(size).toBe(1);';
+  const one = (title: string, steps: string) => `it("${title}", async () => { ${steps} });`;
+  const rows = (steps: string) =>
+    `it.each(["queue", "dismiss"])("action %s", async (action) => { ${steps.replace('"queue"', "action")} });`;
+  const before = one("queued", body);
+  const placed = (step: string) => [step + body, body.replace("expect(size", step + "expect(size")];
+  for (const step of effects)
+    lost(before, ...placed(step).flatMap((steps) => [one("new title", steps), rows(steps)]));
+  for (const step of reads)
+    for (const steps of placed(step)) {
+      retained(before, one("new title", steps));
+      retained(before, rows(steps));
+    }
+  // Nothing original can be affected by an effect at the end.
+  retained(before, one("new title", body + "expect(reset()).toBeUndefined();"));
+});
+
+test("tightening a check does not excuse an effect in another assertion", () => {
+  const before = 'it("ready", () => { mount(); expect(ready).toBeTruthy(); });';
+  const after = (first: string, last = "") =>
+    `it("mounted", () => { ${first} mount(); expect(ready).toBe(true); ${last} });`;
+  lost(before, ...effects.map((step) => after(step)));
+  for (const step of reads) retained(before, after(step));
+  retained(before, after("", "expect(count()).toBe(2);"));
+  // Two checks on one subject can replace a single check on it.
+  const call = before.replace("(ready)", "(ready())");
+  const pair = after("", "").replace("expect(ready)", "expect(ready()).toBeDefined(); expect(ready())");
+  retained(call, pair);
+  lost(
+    call,
+    pair.replace("expect(ready()).toBeDefined()", "expect(reset()).toBeDefined()"),
+    pair.replace("mount(); expect(ready()).toBeDefined();", "expect(ready()).toBeDefined(); mount();"),
+    pair.replace("toBeDefined()", "toBe(reset())"),
+  );
+  const cleanup = (s: string) => s.replace(" });", " dispose(); });");
+  lost(cleanup(before), cleanup(after("", "expect(reset()).toBe(2);")));
+  retained(cleanup(before), cleanup(after("", "expect(count).toBe(2);")));
+});
+
+test("a lookup added beside a deferred mock cannot run other code", () => {
+  const before = 'it("loads", async () => { await load(); expect(view.text).toBe("ok"); });';
+  const after = (lookup: string) => `it("shows progress", async () => {
+    let release: (v: unknown) => void;
+    const response = new Promise((resolve) => { release = resolve; });
+    api.get.mockReturnValueOnce(response);
+    ${lookup}
+    release(data);
+    await load(); expect(view.text).toBe("ok"); });`;
+  retained(before, after('const busy = screen.getByRole("status"); expect(busy).toBeVisible();'));
+  lost(
+    before,
+    after("const busy = screen.getByRole(reset()); expect(busy).toBeVisible();"),
+    after('const busy = screen.getByRole("status"); expect(reset()).toBeUndefined();'),
+  );
+});
