@@ -48,6 +48,26 @@ export function revision(repo: string, ref: string): Revision {
 }
 
 const readable = (entry: Entry) => entry.regular && entry.size <= maxFile;
+// Project-wide checks need unchanged importers and the old copy of a new
+// function. Use the same pinned Git blobs and worktree overlay as review.
+export function snapshot(repo: string, version: Revision, include: (path: string) => boolean): Tree {
+  const files = [...version.entries].filter(([path]) => include(path));
+  requireThat(
+    files.every(([path, e]) => allowed(path) && readable(e)) &&
+      files.reduce((bytes, [, e]) => bytes + e.size, 0) <= maxBytes,
+    "unreadable-project-snapshot",
+  );
+  load(
+    repo,
+    files.map(([, e]) => e),
+  );
+  const values = files.map(([path, e]) => {
+    requireThat(e.value !== undefined && text(e.value), "binary-project-source");
+    return [path, e.value.replaceAll("\r\n", "\n")] as const;
+  });
+  return validTree(Object.fromEntries(values));
+}
+
 function load(repo: string, entries: Entry[]) {
   const needed = entries.filter((e) => e.value === undefined);
   requireThat(

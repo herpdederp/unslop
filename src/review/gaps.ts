@@ -26,7 +26,7 @@ import { observation, reproducible, unknownRun, type Observation } from "./runne
 import { contracts, coverageHints, expand, generatedTests, type Contracts } from "./contracts.js";
 
 type Probe = ReturnType<typeof expand>[number];
-function probeStatus(run: Observation, probes: Pick<Probe, "id">[], test: string) {
+export function probeStatus(run: Observation, probes: Pick<Probe, "id">[], test: string) {
   if (!probes.length) return "unknown";
   const names = probes.map((p) => JSON.stringify([test, p.id])).sort();
   return run.tests === digest(names) &&

@@ -1,5 +1,7 @@
 # Check evidence on a working tree
 
+For a whole-project scan, [use `check`](check.md). It combines these evidence protections with new dependency, dead-code, duplication and implementation findings. It also accepts a pinned candidate commit for CI. Keep using `evidence` for selected files, coverage and editor hooks.
+
 Run this from a trusted Unslop checkout using Node 24.14 or later in the 24.x line and a recent Git with `--no-lazy-fetch` support. Install dependencies and build **Unslop** once. The checker parses changed files without a target build, roster, spec or service. It invokes Git, so use a checkout with trusted Git metadata. A Git worktree whose `.git` is a file works too. For agent-written changes, see [Unattended pipelines](#unattended-pipelines).
 
 ~~~sh
@@ -317,6 +319,8 @@ node dist/src/evidence-cli.js judge --log /private/evidence.jsonl --id REVIEW_ID
 ~~~
 
 Use the pending record's `id` for judging. Its `edit` links back to the checker finding. Mark `right` when the reported change is real and merits attention, `wrong` when the finding misreads the change or adds no useful signal. Leave uncertain cases pending. A declaration never supplies a verdict. Review the diff while it is available. The append-only log keeps hashes, relative paths, locations, categories and timestamps. It omits source text, test titles and declaration reasons. Notes are stored verbatim, so keep them free of code or secrets. Log collection pauses at 50 judgments. Existing pending observations can still be reviewed.
+
+The review output also groups results by rule in `byKind`. When the result of a judgment is known, add `--outcome fixed` for a repair with a `right` verdict, `--outcome kept` for intentional code or `--outcome false-alarm` for a misreading with a `wrong` verdict. Judgments without an outcome remain unspecified. The separate `checks` totals cover reports from the [change check](check.md#measure-a-pilot).
 
 ## Optional agent hooks
 

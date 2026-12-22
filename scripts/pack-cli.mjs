@@ -123,6 +123,9 @@ export function pack(output, dist = join(root, "dist"), launcher = join(root, "p
   files.set("package.json", JSON.stringify(manifest, null, 2) + "\n");
   files.set("npm-shrinkwrap.json", JSON.stringify(shrinkwrap, null, 2) + "\n");
   files.set("LICENSE", read("LICENSE").replaceAll("\r\n", "\n"));
+  if (files.has("src/check-cli.js"))
+    for (const file of ["docs/check.md", "examples/check-pr.yml", "examples/review/discount.json"])
+      files.set(file, read(file).replaceAll("\r\n", "\n"));
   if (files.has("src/discover-cli.js"))
     for (const file of ["docs/discovery.md", "examples/discovery/local-model.mjs"])
       files.set(file, read(file).replaceAll("\r\n", "\n"));

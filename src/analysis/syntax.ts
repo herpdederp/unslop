@@ -4,6 +4,18 @@ import { distinct, matches, unique, type Tree } from "../core.js";
 import type { RiskMap } from "../policy.js";
 
 export const isSource = (path: string) => /\.[cm]?[jt]sx?$/i.test(path);
+export function productionSource(path: string) {
+  return !(
+    !isSource(path) ||
+    isTest(path) ||
+    /(?:^|\/)(?:__mocks__|__fixtures__|__snapshots__|fixtures?|mocks?|e2e|examples?|docs|scripts|tools|benchmarks?|testing|test[-_]?utils|test[-_]?helpers|\.github|\.storybook)\//i.test(
+      path,
+    ) ||
+    /(?:^|[./_-])(?:d|config|setup|setupTests|testSetup|stories|bench|spec|fixtures?|mocks?|testing|e2e|test[-_]?utils|test[-_]?helpers|test[-_]?support)\.[cm]?[jt]sx?$/i.test(
+      path,
+    )
+  );
+}
 export const isTest = (path: string) =>
   isSource(path) && /(?:^|\/)(?:__tests__|tests?|specs?)\/|\.(?:test|spec)\.[cm]?[jt]sx?$/i.test(path);
 export const parseSource = (path: string, text: string) =>

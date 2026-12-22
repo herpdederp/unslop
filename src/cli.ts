@@ -62,6 +62,7 @@ const kinds: Record<string, z.ZodType> = {
   ablation,
 };
 const help = `Anti-slop line v0.4.9
+  check [--repo DIR] [--base REV] [--head REV] [--typed]   check new code and test evidence before merge
   stats                                  reproduce §§5.1–5.2
   behavior [--execute]                compare original and changed tests against the same faults
   gaps [--contracts FILE] [--execute] generate independent checks and test surviving faults
@@ -108,6 +109,7 @@ const {
   values: v,
 } = parseArgs({
   args: [
+    "check",
     "evidence",
     "audit",
     "evaluate",
@@ -146,6 +148,7 @@ const input = () => parse(read(needed(v.input, "input")), { maxAliasCount: 0 });
 async function main() {
   const root = resolve(v.repo ?? ".");
   if (!command || command === "help" || v.help) return console.log(help);
+  if (command === "check") return (await import("./check-cli.js")).checkMain(process.argv.slice(3));
   if (command === "discover")
     return (await import("./discover-cli.js")).discoverMain(process.argv.slice(3));
   if (["behavior", "gaps", "review", "compare", "experiment"].includes(command))

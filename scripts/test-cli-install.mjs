@@ -66,10 +66,14 @@ function smoke(cwd, repo, matcher) {
   assert.match(run(["audit", "--help"]), /--factories/);
   assert.match(run(["evidence", "--help"]), /--base/);
   assert.match(run(["evaluate", "--help"]), /unslop evaluate score/);
-  for (const command of ["behavior", "gaps", "review", "compare", "experiment", "discover"]) {
+  for (const command of ["check", "behavior", "gaps", "review", "compare", "experiment", "discover"]) {
     assert.ok(help.includes("unslop " + command));
     assert.ok(run([command, "--help"]).includes("unslop " + command));
   }
+  const checked = JSON.parse(run(["check", "--repo", repo, "--typed", "--json"], 1));
+  assert.equal(checked.kind, "unslop-check-v1");
+  assert.ok(checked.findings.some((f) => f.kind === "disabled-test"));
+  assert.ok(checked.findings.some((f) => f.kind === "unused-file" && f.path === "price.ts"));
   const discovery = JSON.parse(run(["discover", "--repo", repo, "--execute", "--json"]));
   assert.equal(discovery.modelCalls, 0);
   assert.deepEqual(

@@ -4,8 +4,9 @@ import { resolve } from "node:path";
 import { test } from "node:test";
 import { contracts, coverageHints, expand, generatedTests } from "../src/review/contracts.js";
 import { gaps, readGaps } from "../src/review/gaps.js";
+import { checkProject } from "../src/check/check.js";
 import { project } from "../src/review/project.js";
-import { runtime, vitestRunner } from "../src/review/runner.js";
+import { runtime, unknownRun, vitestRunner } from "../src/review/runner.js";
 import { queue } from "../src/review/queue.js";
 import { code, execution, fixture, policy, serialized } from "./review-fixture.js";
 
@@ -31,6 +32,25 @@ test("requirements expand without inferring expected results or modifying the in
   assert.equal(JSON.stringify(examples), prior);
   assert.deepEqual(generatedTests(probes), generatedTests(expand(examples)));
   assert.deepEqual(generatedTests([]), {});
+});
+
+test("a static pass for incorrect pricing cannot substitute for an executed requirement", (t) => {
+  const target = "src/price.ts";
+  const f = fixture(t, {
+    [target]: "export function discount(price,percent){return price*(1-percent/100)}",
+  });
+  f.write(target, "export function discount(price,percent){return price-percent}");
+  const p = project(f.repo, f.base);
+  const options = { contracts: read("discount"), limit: 0 };
+  assert.equal(checkProject(p).status, "pass");
+  const plan = gaps(p, options);
+  assert.deepEqual(
+    plan.probes.map((c) => c.id),
+    ["discount.1", "discount.2"],
+  );
+  assert.throws(() => checkProject(p, { gaps: plan }));
+  const failed = gaps(p, { ...options, execution: execution(() => unknownRun("missing runner")) });
+  assert.throws(() => checkProject(p, { gaps: failed }), /incomplete-requirement/);
 });
 
 test("ambiguous or dangerous requirements are rejected before executing", () => {
@@ -133,6 +153,17 @@ test(
       ["optional.1", "fresh.1", "account.1", "failure.1", "consistent.2"],
     );
     assert.equal(raw.reference.count, 10);
+    const report = checkProject(project(f.repo, f.base), { gaps: serialized(raw) });
+    assert.equal(report.status, "fail");
+    assert.equal(report.quality.byKind["requirement-failed"]?.introduced, 5);
+    assert.equal(
+      report.findings.filter((i) => i.kind === "requirement-failed" && i.severity === "blocking").length,
+      5,
+    );
+    assert.throws(
+      () => checkProject(project(f.repo, f.base, f.base), { gaps: raw }),
+      /unrelated-gap-revisions/,
+    );
     assert.match(r.checks[0]!.after!.diff!, /null term/);
     const one = gaps(project(f.repo, f.base), { contracts: examples, cases: ["account.2"] });
     assert.deepEqual(

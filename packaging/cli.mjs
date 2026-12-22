@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 const [command, ...args] = process.argv.slice(2);
 const help = [
+  "unslop check [options]     Check new code and test evidence before merge",
   "unslop discover [options]  Find patterns and generate counterexamples at a commit",
   "unslop behavior [options]  Compare suites and replay production faults",
   "unslop gaps [options]      Generate independent coverage checks",
@@ -12,7 +13,10 @@ const help = [
   "unslop evaluate [options]  Score independent labels or compare measurement periods",
   "Run any command with --help for its options.",
 ].join("\n");
-if (command === "discover") {
+if (command === "check") {
+  const { checkMain } = await import("./src/check-cli.js");
+  checkMain(args);
+} else if (command === "discover") {
   const { discoverMain } = await import("./src/discover-cli.js");
   discoverMain(args);
 } else if (command === "audit") {

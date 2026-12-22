@@ -28,6 +28,7 @@ export const inventoryReport = z.strictObject({
   unusedFiles: z.array(filePath),
   unusedExports: z.array(z.string()),
   unusedDependencies: z.array(z.string()),
+  unlistedDependencies: z.array(z.string()).optional(),
   productionCandidates: z.array(filePath),
   flags: z.record(id, flagState),
   expired: z.array(id),
@@ -85,6 +86,7 @@ export async function inspectBase(
     unusedFiles: normal.files,
     unusedExports: normal.exports,
     unusedDependencies: normal.dependencies,
+    unlistedDependencies: normal.unlisted,
     productionCandidates: production.files,
     flags,
     expired: p.exceptions.filter((e) => e.expires <= at).map((e) => e.id),
@@ -108,6 +110,7 @@ export function drift(p: Policy, now: number, current: InventoryReport, previous
   }
   for (const item of p.exceptions) if (item.expires <= now) review.push("expired-exception/" + item.id);
   if (current.duplicatePairs) review.push("ticket-only/D5");
+  if (current.unlistedDependencies?.length) review.push("unlisted-dependencies");
   if (current.missing.length || current.unresolved.length) review.push("inventory-incomplete");
   if (previous) {
     for (const metric of ["duplicatePairs", "suppressions"] as const)

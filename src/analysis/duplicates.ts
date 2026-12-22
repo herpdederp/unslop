@@ -1,7 +1,46 @@
+import ts from "typescript";
 import { z } from "zod";
-import { filePath, requireThat, type Tree } from "../core.js";
-import { symbolIndex } from "./syntax.js";
+import { digest, filePath, requireThat, type Tree } from "../core.js";
+import { lexicalBinding, symbolIndex, syntaxKey, visit } from "./syntax.js";
 import type { Range } from "./mutation.js";
+
+// One fingerprint per substantial function body. Normalize the names of
+// parameters and locals by binding. Keep literals, property names, globals,
+// shorthand keys and operator order. Never execute the audited code.
+export function bodyFingerprint(body: ts.Block) {
+  const fn = body.parent;
+  if (!ts.isFunctionLike(fn) || body.statements.length < 3) return;
+  const replacements = new Map<ts.Node, ts.Node>();
+  const slots = new Map<ts.Node, ts.Node>();
+  visit(body, (n) => {
+    if (
+      !ts.isIdentifier(n) ||
+      ((ts.isPropertyAssignment(n.parent) ||
+        ts.isPropertyAccessExpression(n.parent) ||
+        ts.isMethodDeclaration(n.parent)) &&
+        n.parent.name === n) ||
+      ts.isShorthandPropertyAssignment(n.parent) ||
+      ts.isTypeNode(n.parent)
+    )
+      return;
+    const decl = lexicalBinding(n);
+    if (
+      !decl ||
+      !(ts.isVariableDeclaration(decl) || ts.isParameter(decl)) ||
+      !ts.isIdentifier(decl.name) ||
+      decl.pos < fn.pos ||
+      decl.end > fn.end
+    )
+      return;
+    let slot = slots.get(decl);
+    if (!slot) {
+      slot = ts.factory.createStringLiteral("local-" + slots.size);
+      slots.set(decl, slot);
+    }
+    replacements.set(n, slot);
+  });
+  return digest(syntaxKey(body, undefined, replacements));
+}
 
 const side = z.object({
   name: z.string(),
