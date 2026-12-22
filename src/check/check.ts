@@ -118,6 +118,11 @@ export function checkProject(p: Project, options: Options = {}) {
   for (const f of evidence.findings) {
     if (policy.failOn.includes(f.kind)) f.severity = "blocking";
   }
+  const { unrecognizedTests } = evidence.counts;
+  if (unrecognizedTests)
+    warnings.push(
+      "Unslop recognized no tests in " + unrecognizedTests.join(", ") + ". Review these files manually.",
+    );
   const findings = [...evidence.findings, ...quality];
   validateDeclarations(
     findings.map((f) => f.id),
@@ -134,20 +139,14 @@ export function checkProject(p: Project, options: Options = {}) {
   const blocking = findings.filter((f) => f.severity === "blocking" && !f.declared).length;
   const changed = new Set(p.changes.map((c) => c.path));
   const incomplete =
-    !!evidence.counts.unrecognizedTests ||
     skipped.some((path) => changed.has(path)) ||
     p.omitted.some(
       (path) => projectFile(path) || protectedEntry(path, profile.protect, false, profile.unprotect),
     );
   if (p.omitted.length) warnings.push("Some changed files could not be analyzed. Check the omitted paths.");
-  if (evidence.counts.unrecognizedTests)
-    warnings.push(
-      "Unslop recognized no tests in " +
-        evidence.counts.unrecognizedTests.join(", ") +
-        ". Review these files manually.",
-    );
   const info = findings.filter((f) => f.severity === "info" && !f.declared).length;
-  const status: "incomplete" | "fail" | "pass" = incomplete ? "incomplete" : blocking ? "fail" : "pass";
+  const status: "incomplete" | "fail" | "pass" =
+    incomplete || unrecognizedTests ? "incomplete" : blocking ? "fail" : "pass";
   return {
     kind: "unslop-check-v1" as const,
     base: p.base.version,
