@@ -1,5 +1,5 @@
 import ts from "typescript";
-import { lexicalBinding, syntaxKey, visit } from "./syntax.js";
+import { exported, lexicalBinding, syntaxKey, testName, visit } from "./syntax.js";
 import type { Assertion } from "./assertions.js";
 import { literalTable, tableExpression } from "./test-tables.js";
 
@@ -53,7 +53,7 @@ function exits(statement: ts.Statement): boolean {
 
 const firstExit = new WeakMap<ts.Block, ts.Statement | null>();
 const used = new WeakMap<ts.SourceFile, Set<ts.Node>>();
-function unusedLocal(node: ts.SignatureDeclaration, owner: ts.CallExpression) {
+function unusedLocal(node: ts.SignatureDeclaration, owner: ts.CallExpression | ts.SourceFile) {
   const def = ts.isFunctionDeclaration(node) ? node : node.parent;
   if (
     !(
@@ -156,4 +156,20 @@ export function unreachable(call: ts.CallExpression, owner?: ts.CallExpression) 
       return p.expression;
   }
   return;
+}
+
+// A test registered inside a function runs only if something calls it. Follow
+// suite callbacks outwards and stop at any function that is used or exported,
+// because a caller in another file could still register the test.
+export function unregistered(test: ts.CallExpression): ts.Node | undefined {
+  for (let call = test; ;) {
+    const fn = ts.findAncestor(call.parent, ts.isFunctionLike);
+    if (!fn) return;
+    const definition = ts.isFunctionDeclaration(fn) ? fn : fn.parent.parent?.parent;
+    if (definition && exported(definition)) return;
+    if (unusedLocal(fn, test.getSourceFile())) return fn;
+    const suite = fn.parent;
+    if (!ts.isCallExpression(suite) || !testName(suite)?.group) return;
+    call = suite;
+  }
 }

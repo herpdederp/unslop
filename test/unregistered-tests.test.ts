@@ -1,0 +1,53 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { checkEvidence } from "../src/evidence/check.js";
+
+const path = "add.test.ts";
+const head = 'import {test,describe,expect} from "vitest";import {add} from "./add";';
+const row = 'test("adds",()=>{expect(add(1,2)).toBe(3)});';
+const compare = (after: string, before = head + row) =>
+  checkEvidence([{ path, before, after: head + after }]);
+const disabled = (report: ReturnType<typeof compare>) =>
+  report.findings.filter((f) => f.kind === "disabled-test" && f.severity === "blocking");
+
+test("a test moved into a function that nothing calls blocks", () => {
+  for (const after of [
+    "function later(){" + row + "}",
+    "const later=()=>{" + row + "};",
+    "const later=function(){" + row + "};",
+    'function later(){describe("math",()=>{' + row + "})}",
+    'describe("math",()=>{function later(){' + row + "}});",
+  ]) {
+    const report = compare(after);
+    assert.equal(disabled(report).length, 1, after);
+    assert.match(disabled(report)[0]!.review!.reason, /nothing in this file calls/);
+  }
+});
+
+test("called, exported and environment-dependent registrations do not block", () => {
+  for (const after of [
+    "function suite(){" + row + "}suite();",
+    "const suite=()=>{" + row + "};suite();",
+    "function suite(){" + row + "}[1,2].forEach(suite);",
+    "function suite(){" + row + '}describe("math",suite);',
+    "export function suite(){" + row + "}",
+    "export const suite=()=>{" + row + "};",
+    "function suite(){" + row + "}export {suite};",
+    "export default function suite(){" + row + "}",
+    "for(const n of [1,2]){" + row + "}",
+    "if(false){" + row + "}",
+    "if(process.env.SLOW){" + row + "}",
+    "[1].forEach(()=>{" + row + "});",
+    'describe("math",()=>{' + row + "});",
+    "const suites={math(){" + row + "}};suites.math();",
+    "(()=>{" + row + "})();",
+  ])
+    assert.deepEqual(disabled(compare(after)), [], after);
+});
+
+test("an existing uncalled registration is not reported again", () => {
+  const before = head + "function later(){" + row + "}";
+  assert.equal(compare("function later(){" + row + "}//note", before).blocking, 0);
+  assert.equal(compare("const n=1;\nfunction later(){" + row + "}", before).blocking, 0);
+  assert.equal(compare(row, before).blocking, 0);
+});

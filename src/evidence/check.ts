@@ -83,7 +83,7 @@ const blocking = {
   "runtime-skip": "Check why the test context now skips the rest of the test at runtime.",
   "parameter-rows-removed": "Check that the missing parameter cases are still covered.",
   "test-deletion": "Restore the test or show where the same behavior is still covered.",
-  "disabled-test": "Remove the skip, focus, or conditional modifier and run the full affected suite.",
+  "disabled-test": "Remove whatever skips, focuses or disables the test and run the full affected suite.",
   "assertion-removed": "Restore the lost assertion or replace it with an equivalent check.",
   "assertion-swallowed": "Let the assertion fail the test. Rethrow the error or move cleanup into finally.",
   "assertion-unreachable": "Restore a live execution path to the check and confirm it runs.",
