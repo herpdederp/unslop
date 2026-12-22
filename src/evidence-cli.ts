@@ -19,7 +19,7 @@ const usage = [
   "evidence review --log FILE",
   "evidence observations --log FILE",
   "evidence claims --log FILE",
-  "evidence judge --log FILE --id ID --verdict right|wrong [--note TEXT]",
+  "evidence judge --log FILE --id ID --verdict right|wrong [--outcome fixed|kept|false-alarm] [--note TEXT]",
 ].join("\n");
 const string = { type: "string" } as const;
 
@@ -43,6 +43,7 @@ export function evidenceMain(args: string[]) {
         log: string,
         id: string,
         verdict: string,
+        outcome: string,
         note: string,
         task: string,
         json: { type: "boolean" },
@@ -50,6 +51,7 @@ export function evidenceMain(args: string[]) {
       },
     });
     if (v.help) return console.log(usage);
+    requireThat(v.outcome === undefined || positionals[0] === "judge", "outcome-needs-judgment");
     if (positionals.length) {
       const [action] = positionals;
       requireThat(
@@ -61,7 +63,10 @@ export function evidenceMain(args: string[]) {
       if (action === "observations") return console.log(JSON.stringify(observations(v.log), null, 2));
       if (action === "claims") return console.log(JSON.stringify(claimSummary(v.log), null, 2));
       requireThat(action !== "judge" || (v.id && v.verdict), "missing-judgment");
-      const decision = action === "judge" ? { id: v.id!, verdict: v.verdict!, note: v.note } : undefined;
+      const decision =
+        action === "judge"
+          ? { id: v.id!, verdict: v.verdict!, outcome: v.outcome, note: v.note }
+          : undefined;
       return console.log(JSON.stringify(review(v.log, decision), null, 2));
     }
     requireThat(v.repo && v.base, "missing-repo-or-base");

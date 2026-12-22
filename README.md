@@ -4,6 +4,18 @@ A merge controller, session broker and two protected observers for one private T
 
 [Design](anti_slop_line_design_note_v0_4_9.md) · [Independent review](anti_slop_line_review_v0_4_9.md) · [Vercel and Supabase](docs/hosting.md) · [Installation](docs/installation.md) · [Operating guide](docs/operations.md) · [Inspection and oversight](docs/inspection.md) · [T1–T12 evidence](docs/acceptance.md) · [Retained results](acceptance/v0.4.9.json)
 
+## Check a change before merge
+
+[Unslop check](docs/check.md) compares two snapshots of a JavaScript or TypeScript project, including unchanged files that lose their last importer. It combines test and configuration protections with findings about dependencies, dead code, copied functions, unfinished implementations and error handling. The default scan needs Git and a built Unslop CLI. It runs no project code or model.
+
+~~~sh
+npm run build
+node dist/src/cli.js check --repo /path/to/project --typed --out change.json
+node dist/src/cli.js review --input change.json
+~~~
+
+The default comparison runs from `HEAD` to the working tree. In CI pass the merge base and proposed SHA with `--base` and `--head` and propagate the exit code. Open blockers return 1. An invalid or incomplete check returns 2. Use `--advisory` to try the added rules while retaining the existing evidence blockers. See the [rules](docs/check.md) and [pull request workflow](examples/check-pr.yml).
+
 ## Discover issues without a model
 
 Run [Unslop discovery](docs/discovery.md) at a Git commit. It learns patterns, follows context across calls and generates differential, property, metamorphic and state checks. The default invocation analyzes source and plans examples. On a trusted checkout, add `--execute` to run isolated function examples.
@@ -31,7 +43,7 @@ The demo uses disposable Git history, the installed Vitest runner and scripted r
 
 ## Check evidence locally
 
-The [standalone CLI](docs/cli-install.md) includes `audit`, `evidence` and `evaluate`. Use a [shared profile](docs/evidence.md#shared-profiles) to apply the same protected paths in local checks and history reports.
+The [standalone CLI](docs/cli-install.md) includes `check`, `audit`, `evidence` and `evaluate`. Use a [shared profile](docs/evidence.md#shared-profiles) to apply the same protected paths in local checks and history reports.
 
 Use the [standalone evidence command](docs/evidence.md) to compare a Git base with files on disk, including untracked files. It needs no product build, policy, spec, service, or hook installation. Build Unslop once with Node 24 and its dependencies installed.
 

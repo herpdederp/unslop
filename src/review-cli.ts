@@ -1,4 +1,5 @@
-import { lstatSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync } from "node:fs";
+import { clean, output, read, write } from "./cli-io.js";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { z } from "zod";
@@ -27,7 +28,7 @@ const help: Record<string, string[]> = {
   behavior: ["unslop behavior", ...shared],
   gaps: ["unslop gaps [--contracts FILE] [--case GENERATED_ID ...] [--write-tests DIR]", ...shared],
   review: [
-    "unslop review [--input AUDIT_OR_EVIDENCE.json] [--repo DIR] [--base REV] [--head REV]",
+    "unslop review [--input AUDIT_EVIDENCE_OR_CHECK.json] [--repo DIR] [--base REV] [--head REV]",
     "  [--behavior FILE] [--gaps FILE] [--top 3..5] [--json] [--out FILE]",
     "Omit saved reports to review the working tree. Supply --repo to inspect saved audit lines.",
     "Use review --execute [--contracts FILE] for one trusted local pass with embedded reports.",
@@ -85,17 +86,7 @@ function needed(value: string | undefined, name: string) {
   requireThat(value, "missing-" + name);
   return value;
 }
-function read(path: string): unknown {
-  const stat = statSync(path);
-  requireThat(stat.isFile() && stat.size <= 128 * 1024 * 1024, "invalid-or-large-input-file");
-  return JSON.parse(readFileSync(path, "utf8").replace(/^\uFEFF/, ""));
-}
-const output = (value: unknown) => JSON.stringify(value, null, 2) + "\n";
-const write = (path: string, value: string) => writeFileSync(path, value, { flag: "wx", mode: 0o600 });
 const fresh = (path: string) => mkdirSync(path, { mode: 0o700 });
-function clean(text: string) {
-  return text.replace(/[\u0000-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069]/g, " ").slice(0, 500);
-}
 
 type Result = ReturnType<typeof behavior> | ReturnType<typeof gaps>;
 function runText(r: Result) {

@@ -194,6 +194,15 @@ test("external log covers both severities, deduplicates retries and accepts one 
   assert.throws(() => review(log, { id, verdict: "wrong" }));
   assert.equal(review(log, { id: initial.pending[1]!.id, verdict: "wrong" }).wrong, 1);
   assert.equal(review(log).pending.length, 0);
+  const kinds = Object.values(review(log).byKind);
+  assert.equal(
+    kinds.reduce((n, f) => n + f.unspecified, 0),
+    2,
+  );
+  assert.equal(
+    kinds.reduce((n, f) => n + f.falseAlarms + f.fixed, 0),
+    0,
+  );
   assert.throws(() => logFindings(join(repo, "notes.jsonl"), root, base, report), /outside-repo/);
   assert.equal(scan({ repo, base, log, task: "another" }).report.log?.recorded, 2);
 });

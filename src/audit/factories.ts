@@ -45,6 +45,7 @@ export function ruleset(protect: string[], unprotect: string[] = [], reporters: 
     "../analysis/assertions",
     "../analysis/subject-alias",
     "../analysis/counts",
+    "../analysis/duplicates",
     "./rule-calibration",
     "../analysis/errors",
     "../analysis/ci-settings",

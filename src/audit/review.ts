@@ -3,7 +3,7 @@ import { covers, digest, gitSha, LineError, requireThat } from "../core.js";
 import { balance, emptyChanges, packageArea } from "../analysis/counts.js";
 import { ambiguousImportWarning, partialImportWarning, protectGlobs } from "../evidence/check.js";
 import type { Change } from "../analysis/evidence.js";
-import { isSource, isTest, parseSource, testName, testScope, visit } from "../analysis/syntax.js";
+import { parseSource, productionSource, testName, testScope, visit } from "../analysis/syntax.js";
 import { weakeningKinds } from "./calibration.js";
 import { discussions, type ReviewThreads } from "./review-threads.js";
 import { precedingBase, revisionWindow, type Window } from "./history.js";
@@ -60,20 +60,9 @@ function tool(output: string) {
   return /^(?:@ts-)/i.test(output) ? "TypeScript" : output.split(/[-_ ]/)[0]!.toLowerCase();
 }
 
+export { productionSource };
 // Use paths as a proxy for the code under test. Keep only area names in the
 // report, even for large landings with many source paths.
-export function productionSource(path: string) {
-  return !(
-    !isSource(path) ||
-    isTest(path) ||
-    /(?:^|\/)(?:__mocks__|__fixtures__|__snapshots__|fixtures?|mocks?|e2e|examples?|docs|scripts|tools|benchmarks?|testing|test[-_]?utils|test[-_]?helpers|\.github|\.storybook)\//i.test(
-      path,
-    ) ||
-    /(?:^|[./_-])(?:d|config|setup|setupTests|testSetup|stories|bench|spec|fixtures?|mocks?|testing|e2e|test[-_]?utils|test[-_]?helpers|test[-_]?support)\.[cm]?[jt]sx?$/i.test(
-      path,
-    )
-  );
-}
 export function productionAreas(files: { path: string }[]) {
   const areas = new Set<string>();
   for (const { path } of files) {

@@ -18,12 +18,21 @@ const finding = z.strictObject({
   severity: z.enum(["blocking", "info"]),
   declared: z.boolean(),
 });
-const verdict = z.strictObject({
-  event: z.literal("judgment"),
+const verdict = z
+  .strictObject({
+    event: z.literal("judgment"),
+    at: z.string(),
+    id: hash,
+    verdict: z.enum(["right", "wrong"]),
+    outcome: z.enum(["fixed", "kept", "false-alarm"]).optional(),
+    note: reason.optional(),
+  })
+  .refine((v) => v.outcome !== "fixed" || v.verdict === "right")
+  .refine((v) => v.outcome !== "false-alarm" || v.verdict === "wrong");
+const check = z.strictObject({
+  event: z.literal("check"),
   at: z.string(),
-  id: hash,
-  verdict: z.enum(["right", "wrong"]),
-  note: reason.optional(),
+  status: z.enum(["pass", "fail", "incomplete"]),
 });
 const stop = z.strictObject({
   event: z.literal("stop"),
@@ -33,7 +42,7 @@ const stop = z.strictObject({
   rules: z.array(z.string().regex(/^[a-z][a-z0-9-]*$/)),
   checks: z.enum(["project", "evidence", "unchanged", "unavailable"]),
 });
-const record = z.discriminatedUnion("event", [finding, verdict, stop]);
+const record = z.discriminatedUnion("event", [finding, verdict, stop, check]);
 type Observation = z.infer<typeof finding>;
 
 export function logPath(file: string, root?: string) {
@@ -68,21 +77,23 @@ function ledger(file: string, root?: string) {
   const text = stat ? readFileSync(path, "utf8") : "";
   requireThat(!text || text.endsWith("\n"), "incomplete-log");
   const seen = new Map<string, Observation>(),
-    judged = new Map<string, "right" | "wrong">();
+    judged = new Map<string, z.infer<typeof verdict>>();
+  const checks = { pass: 0, fail: 0, incomplete: 0 };
   const stops: z.infer<typeof stop>[] = [];
   for (const line of text.split("\n").filter(Boolean)) {
     const entry = record.parse(JSON.parse(line));
     if (entry.event === "stop") stops.push(entry);
+    else if (entry.event === "check") checks[entry.status]++;
     else if (entry.event === "finding") seen.set(entry.id, entry);
     else {
       requireThat(seen.has(entry.id) && !judged.has(entry.id), "invalid-judgment");
-      judged.set(entry.id, entry.verdict);
+      judged.set(entry.id, entry);
     }
   }
   function append(row: z.infer<typeof record>) {
     appendFileSync(path, JSON.stringify(record.parse(row)) + "\n", { mode: 0o600 });
   }
-  return { seen, judged, append, stops };
+  return { seen, judged, append, stops, checks };
 }
 
 // Findings are deduplicated per task. Stops deliberately are not. Each
@@ -129,9 +140,20 @@ export function observations(file: string) {
 
 // A repeat scan of the same edit on the same task counts once. Keep source,
 // test titles, declaration reasons and absolute working directories out of the log.
-export function logFindings(file: string, root: string, base: string, report: Report, task?: string) {
+export function logFindings(
+  file: string,
+  root: string,
+  base: string,
+  report: Report,
+  task?: string,
+  status?: z.infer<typeof check>["status"],
+) {
   const { seen, judged, append } = ledger(file, root);
   if (judged.size >= 50) return { recorded: 0, judged: judged.size };
+  // Keep the number of runs distinct from the deduplicated findings. Never
+  // ask a reviewer to judge the tentative results of an incomplete scan.
+  if (status) append({ event: "check", at: new Date().toISOString(), status });
+  if (status === "incomplete") return { recorded: 0, judged: judged.size };
   let recorded = 0;
   for (const f of report.findings) {
     const id = digest({ root, base, task, edit: f.id });
@@ -155,20 +177,44 @@ export function logFindings(file: string, root: string, base: string, report: Re
   return { recorded, judged: judged.size };
 }
 
-export function review(file: string, decision?: { id: string; verdict: string; note?: string }) {
-  const { seen, judged, append } = ledger(file);
+export function review(
+  file: string,
+  decision?: { id: string; verdict: string; outcome?: string; note?: string },
+) {
+  const { seen, judged, append, checks } = ledger(file);
   if (decision) {
     const entry = verdict.parse({ event: "judgment", at: new Date().toISOString(), ...decision });
     requireThat(seen.has(entry.id) && !judged.has(entry.id), "unknown-or-judged-finding");
     append(entry);
-    judged.set(entry.id, entry.verdict);
+    judged.set(entry.id, entry);
   }
-  const right = [...judged.values()].filter((v) => v === "right").length;
+  const right = [...judged.values()].filter((v) => v.verdict === "right").length;
+  const byKind = Object.fromEntries(
+    [...Map.groupBy(seen.values(), (f) => f.kind)].map(([kind, findings]) => {
+      const decisions = findings.flatMap((f) => judged.get(f.id) ?? []);
+      const correct = decisions.filter((v) => v.verdict === "right").length;
+      return [
+        kind,
+        {
+          pending: findings.length - decisions.length,
+          judged: decisions.length,
+          right: correct,
+          wrong: decisions.length - correct,
+          fixed: decisions.filter((v) => v.outcome === "fixed").length,
+          kept: decisions.filter((v) => v.outcome === "kept").length,
+          falseAlarms: decisions.filter((v) => v.outcome === "false-alarm").length,
+          unspecified: decisions.filter((v) => !v.outcome).length,
+        },
+      ] as const;
+    }),
+  );
   return {
     judged: judged.size,
     right,
     wrong: judged.size - right,
     target: 50,
+    checks,
+    byKind,
     pending: [...seen.values()].filter((f) => !judged.has(f.id)),
   };
 }

@@ -1,0 +1,14 @@
+{
+  "rules": [
+    {
+      "id": "discount",
+      "requirement": "Deduct the stated percentage of the price.",
+      "subject": { "path": "src/price.ts", "export": "discount" },
+      "kind": "examples",
+      "rows": [
+        { "args": [100, 10], "expect": { "returns": 90 } },
+        { "args": [200, 10], "expect": { "returns": 180 } }
+      ]
+    }
+  ]
+}

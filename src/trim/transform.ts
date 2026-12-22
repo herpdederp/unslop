@@ -1,4 +1,5 @@
 import ts from "typescript";
+import { localProgram } from "../analysis/local-program.js";
 import { requireThat } from "../core.js";
 import { exported, has, parseSource, typeTargets, visit } from "../analysis/syntax.js";
 
@@ -27,30 +28,7 @@ export function applyRanges(body: string, edits: EditRange[]) {
 }
 function diagnostics(path: string, body: string) {
   const file = parseSource(path, body);
-  const options: ts.CompilerOptions = {
-    noLib: true,
-    noResolve: true,
-    types: [],
-    allowJs: false,
-    module: ts.ModuleKind.ESNext,
-    target: ts.ScriptTarget.ESNext,
-    noUnusedLocals: true,
-    noEmit: true,
-    moduleDetection: ts.ModuleDetectionKind.Legacy,
-  };
-  const host: ts.CompilerHost = {
-    getSourceFile: (name) => (name === path ? file : undefined),
-    getDefaultLibFileName: () => "lib.d.ts",
-    writeFile: () => undefined,
-    getCurrentDirectory: () => "",
-    getDirectories: () => [],
-    fileExists: (name) => name === path,
-    readFile: (name) => (name === path ? body : undefined),
-    getCanonicalFileName: (s) => s,
-    useCaseSensitiveFileNames: () => true,
-    getNewLine: () => "\n",
-  };
-  const program = ts.createProgram([path], options, host);
+  const program = localProgram(file);
   requireThat(
     ts.isExternalModule(file) && !file.isDeclarationFile && !program.getSyntacticDiagnostics(file).length,
     "not-local-module",
