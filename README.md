@@ -18,6 +18,8 @@ The default comparison runs from `HEAD` to the working tree. In CI pass the merg
 
 Pull requests into Unslop’s `main` branch must pass [Unslop change check](.github/workflows/unslop.yml). GitHub Actions builds the checker from the base commit and compares the proposed commit with the merge base using `--typed`. Open the job’s **Check the proposed change** step to see findings. Advisories alone allow the merge. Blockers and incomplete checks stop it.
 
+A separate [Tests](.github/workflows/tests.yml) workflow runs the format check, lint and test suite on the proposed change merged into its base. It runs proposed code, so it has read-only access and shares nothing with the trusted checker.
+
 ## Discover issues without a model
 
 Run [Unslop discovery](docs/discovery.md) at a Git commit. It learns patterns, follows context across calls and generates differential, property, metamorphic and state checks. The default invocation analyzes source and plans examples. On a trusted checkout, add `--execute` to run isolated function examples.
