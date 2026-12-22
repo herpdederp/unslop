@@ -155,6 +155,11 @@ const effects = [
   "expect(sql`delete`).toBeDefined();",
   "expect([...pending]).toEqual([]);",
   "expect([1].map(reset)).toBeDefined();",
+  "expect(JSON.stringify(payload, reset)).toBeDefined();",
+  "expect(screen.getByText(reset)).toBeDefined();",
+  'expect(screen.queryByRole("button", { name: reset })).toBeNull();',
+  'expect(screen.getByText("ok", { normalizer: reset })).toBeDefined();',
+  "expect([1].map((n) => { for (state.value of [n]) {} return n; })).toHaveLength(1);",
   "expect([1].map(() => reset())).toBeDefined();",
   'expect(api["post"]()).toBeDefined();',
   "assert.equal(reset(), undefined);",
@@ -167,6 +172,8 @@ const reads = [
   'expect(screen.queryByRole("alert")).toBeNull();',
   "expect(state.items.map((item) => item.id)).toEqual([1, 2]);",
   "expect(Object.keys(state)).toHaveLength(2);",
+  "expect(JSON.stringify(state)).toBeDefined();",
+  'expect(screen.getByRole("button", { name: /send/i })).toBeVisible();',
   "expect(vi.mocked(send).mock.calls).toEqual([]);",
   "expect(send).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }));",
   "assert.equal(state.ready, true);",
@@ -212,6 +219,55 @@ test("tightening a check does not excuse an effect in another assertion", () => 
   retained(cleanup(before), cleanup(after("", "expect(count).toBe(2);")));
 });
 
+test("a tighter spy matcher must not introduce work before the original steps", () => {
+  const spy = "expect(track).toHaveBeenCalled();";
+  const run = (title: string, checks: string) =>
+    `it("${title}", async () => { ${checks} await send(); expect(ready).toBe(true); });`;
+  const before = run("sent", spy);
+  for (const value of ["await sleep(2000)", "reset()", "new Clock()", "vi.useFakeTimers()"]) {
+    const tighter = `expect(track).toHaveBeenCalledWith(${value});`;
+    lost(before, run("delivery", tighter), run("delivery", tighter + spy));
+  }
+  retained(before, run("delivery", "expect(track).toHaveBeenCalledWith(payload);" + spy));
+  retained(
+    run("sent", "expect(track).toEqual(load());"),
+    run("delivery", "expect(track).toStrictEqual(load());"),
+  );
+});
+
+test("resolve bare node assertions before deciding whether they invoke a function", () => {
+  const run = (name: string, extra: string) =>
+    `it("${name}", () => { ${extra} send(); expect(ready).toBe(true); });`;
+  for (const [setup, call] of [
+    ['import { doesNotThrow } from "node:assert/strict";', "doesNotThrow(reset);"],
+    ['import { throws as verify } from "node:assert";', "verify(reset);"],
+    ['const { doesNotThrow: verify } = require("assert");', "verify(reset);"],
+    ['import assert from "node:assert";', "assert.doesNotThrow(reset);"],
+    ["const { getByText } = render();", "expect(getByText(reset)).toBeVisible();"],
+  ] as const)
+    lost(setup + run("old", ""), setup + run("new", call));
+  const setup = 'import { equal as check } from "node:assert";';
+  retained(setup + run("old", ""), setup + run("new", "check(count, 0);"));
+});
+
+test("only one direct call beside a tightened check can be repeated", () => {
+  const before = 'it("old", () => { expect(next()).toBeTruthy(); send(); });';
+  const extra = "expect(next()).toBeDefined();";
+  const renamed = (added: string, matcher = "toBe(true)") =>
+    `it("new", () => { ${added} expect(next()).${matcher}; send(); });`;
+  retained(before, renamed(extra));
+  lost(
+    before,
+    renamed(extra.repeat(2)),
+    renamed(extra + "expect(count).toBe(1);"),
+    renamed(extra, "toBeTruthy()"),
+  );
+  lost(
+    before.replace("next()", "queue.shift()"),
+    renamed(extra.repeat(10)).replaceAll("next()", "queue.shift()"),
+  );
+});
+
 test("a lookup added beside a deferred mock cannot run other code", () => {
   const before = 'it("loads", async () => { await load(); expect(view.text).toBe("ok"); });';
   const after = (lookup: string) => `it("shows progress", async () => {
@@ -225,7 +281,15 @@ test("a lookup added beside a deferred mock cannot run other code", () => {
   lost(
     before,
     after("const busy = screen.getByRole(reset()); expect(busy).toBeVisible();"),
+    after("const busy = screen.getByText(reset); expect(busy).toBeVisible();"),
     after('const busy = screen.getByRole("status"); expect(reset()).toBeUndefined();'),
+  );
+  retained(
+    before,
+    after("").replace(
+      'expect(view.text).toBe("ok");',
+      'expect(view.text).toBe("ok"); expect(queue.size()).toBe(1);',
+    ),
   );
 });
 
@@ -271,6 +335,22 @@ test("inputs can move into an adjacent constant that a later scenario reuses", (
   );
 });
 
+test("an extraction must not capture the expected value or run a check before initialization", () => {
+  const compare = (title: string, steps: string) =>
+    `it("${title}", async () => {
+      const expected = await baseline();
+      try { ${steps} expect(result).toEqual(expected); }
+      finally { dispose(); }
+    });`;
+  const before = compare("baseline", "const result = await run();");
+  const namedResult = (name: string) =>
+    compare("alias", `const ${name} = await run(); const result = ${name}; expect(result).toBeDefined();`);
+  retained(before, namedResult("fresh"));
+  lost(before, namedResult("expected"));
+  lost(report, inside(named, "const options", "options.strict"));
+  retained(report, inside(named, "expect(report.rows)", "state.options"));
+});
+
 test("a changed shared mock still blocks a test that only extracted its inputs", () => {
   const mock = (value: string) =>
     `import { expect, it, vi } from "vitest"; vi.mock("./state.js", () => ({ version: () => ${value} })); `;
@@ -308,6 +388,35 @@ test("a boolean column can select the original value and skip an added check", (
         `const flip = () => { ${write}; }; expect(flip()).toBeUndefined(); const first`,
       ),
     );
+});
+
+test("assigning a property reads the column without reassigning it", () => {
+  const single = (step: string) =>
+    `it("queued", () => { ${step} send("queue"); expect(status()).toBe("ok"); });`;
+  const table = (step: string) =>
+    `it.each(["queue", "dismiss"])("action %s", (action) => {
+      ${step} send(action); expect(status()).toBe("ok"); expect(done).toBe(true);
+    });`;
+  for (const step of [
+    'seen["queue"] = true;',
+    'seen["queue"]++;',
+    "state.action = value;",
+    '({ action: state.value = "queue" } = data);',
+  ]) {
+    retained(single(step), table(step.replace('"queue"', "action")));
+  }
+  // Put the write after the original steps so order alone cannot reject it.
+  for (const step of [
+    "action = other;",
+    "action++;",
+    "[action = other] = data;",
+    "({ key: action } = data);",
+    "({ action } = data);",
+    "[...action] = data;",
+    "for (action of values) {}",
+    "for (action in values) {}",
+  ])
+    lost(single(""), table("").replace("expect(done)", `const change = () => { ${step} }; expect(done)`));
 });
 
 test("side effects inside added checks cannot pass through the extraction and column rules", () => {

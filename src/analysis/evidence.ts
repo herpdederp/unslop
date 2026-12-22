@@ -46,7 +46,7 @@ import {
   missingRows,
 } from "./test-tables.js";
 import { testSupport, type TestLookup, type TestSupport } from "./test-support.js";
-import { observes } from "./observations.js";
+import { observes, readsOnly } from "./observations.js";
 import { changesState, testExtension, type Extension } from "./renames.js";
 import { subjectAlias } from "./subject-alias.js";
 import { mockCall, parameterTable, runtimeSkip, rstestUtility } from "./rstest.js";
@@ -685,14 +685,29 @@ function preservesChecks(before: Pattern, after: Pattern) {
       was?.position === next.position &&
       (was.key === next.key || preservesMatcher(was.check, next.check))
     ) {
-      changed ||= was.key !== next.key;
+      // A stronger matcher can introduce work of its own, e.g. an awaited
+      // argument to toHaveBeenCalledWith. Keep unchanged arguments intact.
+      if (was.key !== next.key) {
+        const oldArgs = was.check.call.arguments;
+        if (
+          !next.check.call.arguments.every((arg, j) => {
+            const prior = oldArgs[j];
+            return (prior && syntaxKey(prior) === syntaxKey(arg)) || readsOnly(arg);
+          })
+        )
+          return false;
+        changed = true;
+      }
       i++;
-    } else if (
-      (was || index < after.trailing) &&
-      !observes(next.check.call, was?.position === next.position ? was.check : undefined)
-    ) {
-      // An added check must not affect an original step that follows it.
-      return false;
+    } else if (was || index < after.trailing) {
+      // Only the check immediately before a tightening may repeat its subject.
+      const following = after.checks[index + 1];
+      const paired =
+        was &&
+        was.position === next.position &&
+        following?.position === was.position &&
+        matcherDirection(was.check, following.check) === "tightened";
+      if (!observes(next.check.call, paired ? was.check : undefined)) return false;
     }
   }
   return changed && i === before.checks.length && sameEnvironment(before.call, after.call);

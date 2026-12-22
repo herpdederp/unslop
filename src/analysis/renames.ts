@@ -131,6 +131,9 @@ function extraction(
     !constant?.initializer ||
     !ts.isIdentifier(constant.name) ||
     !fresh(constant.name, used) ||
+    // A nested alias must not capture a local of the enclosing test. The
+    // unchanged assertion text would then compare a different pair of values.
+    lexicalBinding(constant.name, first.parent.parent) ||
     !result?.initializer
   )
     return;
@@ -158,10 +161,23 @@ function extraction(
   return syntaxKey(old, undefined, left) === syntaxKey(next, undefined, inline) ? constant : undefined;
 }
 
-function refersTo(step: ts.Node, declarations: ReadonlySet<ts.Node>) {
+function readsExtractedOrLater(step: ts.Statement, extracted: ReadonlySet<ts.Node>) {
   let found = false;
   visit(step, (n) => {
-    if (ts.isIdentifier(n) && declarations.has(lexicalBinding(n)!)) found = true;
+    if (!ts.isIdentifier(n)) return;
+    const parent = n.parent;
+    if ((ts.isPropertyAccessExpression(parent) || ts.isPropertyAssignment(parent)) && parent.name === n)
+      return;
+    const binding = lexicalBinding(n);
+    // An assertion can also occur before the pair introducing the constant.
+    if (
+      binding &&
+      (extracted.has(binding) ||
+        (ts.isVariableDeclaration(binding) &&
+          binding.pos >= step.end &&
+          binding.parent.parent.parent === step.parent))
+    )
+      found = true;
   });
   return found;
 }
@@ -199,7 +215,7 @@ function bodyExtends(
           extracted.add(constant);
           i++;
           j++;
-        } else if (!observation(step, used) || refersTo(step, extracted)) return false;
+        } else if (!observation(step, used) || readsExtractedOrLater(step, extracted)) return false;
       }
     }
     return i === a.statements.length;
@@ -321,6 +337,31 @@ function project(body: ts.Node, values: Map<ts.Node, ts.Expression>) {
   return map;
 }
 
+// Follow assignment targets, not reads in subscripts, property names or
+// destructuring defaults. In seen[action] = true only seen is mutated.
+function assignsColumn(target: ts.Node, columns: ReadonlySet<ts.Node>): boolean {
+  if (ts.isIdentifier(target)) return columns.has(lexicalBinding(target)!);
+  if (
+    ts.isParenthesizedExpression(target) ||
+    ts.isAsExpression(target) ||
+    ts.isTypeAssertionExpression(target) ||
+    ts.isNonNullExpression(target) ||
+    ts.isSatisfiesExpression(target) ||
+    ts.isSpreadElement(target) ||
+    ts.isSpreadAssignment(target)
+  )
+    return assignsColumn(target.expression, columns);
+  if (ts.isArrayLiteralExpression(target))
+    return target.elements.some((element) => assignsColumn(element, columns));
+  if (ts.isObjectLiteralExpression(target))
+    return target.properties.some((prop) => assignsColumn(prop, columns));
+  if (ts.isPropertyAssignment(target)) return assignsColumn(target.initializer, columns);
+  if (ts.isShorthandPropertyAssignment(target)) return assignsColumn(target.name, columns);
+  if (ts.isBinaryExpression(target) && target.operatorToken.kind === ts.SyntaxKind.EqualsToken)
+    return assignsColumn(target.left, columns);
+  return false;
+}
+
 // Column values are substituted by name. A write anywhere in the callback,
 // even inside a nested function, means the literal may not reach the branch.
 function writes(body: ts.Node, declarations: ReadonlySet<ts.Node>) {
@@ -339,7 +380,7 @@ function writes(body: ts.Node, declarations: ReadonlySet<ts.Node>) {
     )
       target = n.operand;
     else if (ts.isForInStatement(n) || ts.isForOfStatement(n)) target = n.initializer;
-    if (target && refersTo(target, declarations)) found = true;
+    if (target && assignsColumn(target, declarations)) found = true;
   });
   return found;
 }
@@ -546,7 +587,7 @@ function deferredChecks(before: ts.Block, after: ts.Block) {
         released = true;
         continue;
       }
-      if (observation(step, used)) continue;
+      if (old ? observation(step, used) : assertion(call)?.subject && !changesState(call)) continue;
     }
     const binding = declaration(step);
     if (
@@ -572,7 +613,7 @@ function deferredChecks(before: ts.Block, after: ts.Block) {
       !ts.isPropertyAccessExpression(init.expression) ||
       !ts.isIdentifier(init.expression.expression) ||
       !/^(get|query)By[A-Z]/.test(init.expression.name.text) ||
-      !init.arguments.every((arg) => readsOnly(arg))
+      (old && !readsOnly(init))
     )
       return false;
   }
