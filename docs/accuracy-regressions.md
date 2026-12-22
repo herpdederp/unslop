@@ -105,6 +105,20 @@ Keep the benchmark and worksheet results separate from estimates of error rates.
 
 ## Measurement and repeat audit validation
 
+### December 21, 2026 cache replay
+
+On `55c9286`, all three [pinned histories](p1-windows.json) reused **80 of 80 landings** on a warm run. Each review covered 40 current and 40 preceding first-parent landings. For each project the uncached, cold and warm runs produced identical full JSON. Their compact summaries also matched each other and a separate warm `--summary` run. The [measurements](cache-benchmark.json) record these checks under `weeklyReviews`.
+
+| Project | Uncached seconds | Cold seconds | Warm seconds | Full JSON bytes | Summary JSON bytes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Solid | 8.15 | 8.21 | 1.58 | 631,746 | 7,832 |
+| Rstest | 8.16 | 7.96 | 2.93 | 377,843 | 8,678 |
+| OpenClaw | 46.57 | 47.60 | 22.31 | 1,356,615 | 9,313 |
+
+Each time measures one full `audit --review --json --progress` CLI process on Windows x64 with Node 24.19.0, including startup and output capture. The runs used the default profile, the pinned SHA ranges and no outcomes. Report sizes exclude the trailing newline. The [3,000-landing Kody benchmark](validation-followup.md#observed-results) includes Git outcomes and starts timing after imports. Compare times only within the same project and workload.
+
+### Earlier measurement and scale checks
+
 All 195 focused tests passed on both Windows and Linux with Node 24.19.0. This includes 20 new tests for the measurement and scale changes. The full Windows run passed 586 tests with zero failures. The temporary filesystem ignored letter case, so one case-sensitive filename check was skipped there and passed separately on Linux. All 11 seeded policy replays passed.
 
 We replayed the [pinned histories](p1-windows.json) against `155d3da`. Each project contributed 40 current first-parent landings and the preceding 40. All 240 retained the same findings, summary counts, endpoint changes and top-ten review results. For each project the new build produced identical full reports with the cache disabled, empty and warm.

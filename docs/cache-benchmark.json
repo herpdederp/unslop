@@ -1,0 +1,236 @@
+{
+  "date": "2026-12-21",
+  "commit": "55c92866c7bc5acf989ae48e12dadf2da07da166",
+  "git": "git version 2.55.0.windows.3",
+  "repository": "kody-hq/kody",
+  "node": "v24.19.0",
+  "platform": "win32",
+  "arch": "x64",
+  "period": 1500,
+  "advance": 50,
+  "pins": {
+    "initial": {
+      "head": "2f8bf392735a34c7c8e99870178836a38367370d",
+      "after": "bb8feb69acdf05a31602e2b4f155d96c7bafcff5",
+      "previousAfter": "3985bf9fcfbd97c2b55bc08eb2fa23b48c83e740"
+    },
+    "shifted": {
+      "head": "a7c5df19f7dfee8c18dd47b7ad2e6d954fc8f2e2",
+      "after": "9d19d0065323219d69931471ee6e33ad8d28c72b",
+      "previousAfter": "f2f6679f41e4bb487e26ad5379580b17c9eecae0"
+    }
+  },
+  "runs": {
+    "initial": {
+      "ruleset": "3ed8df92012864135d1c2bb352652c26f32d48ed177764bb8f4f1333a8eeeb76",
+      "profileDigest": "04fb75c25e9f45cba52bf363ac9cd814a3b3987cb067f3a1da2a5400875f2ba9",
+      "auditMs": 3878942.0505,
+      "reviewMs": 3216810.6958000003,
+      "serializeMs": 546.9237999999896,
+      "totalMs": 7096299.6701,
+      "auditPeakKiB": 2855468,
+      "reviewPeakKiB": 2857008,
+      "peakKiB": 2888472,
+      "mature": 469,
+      "measuredSizes": 469,
+      "pending": 980,
+      "fullBytes": 42206747,
+      "compactBytes": 389574,
+      "fullDigest": "c70dcedf8d4c30ac89e686fdcf67fb00e3c762b1146ffae70c1d1d466be380f7",
+      "compactDigest": "ba2c351dae4fc139046431362c213946ab53e0e1dc794c7d11fd6d71936a02db"
+    },
+    "cold": {
+      "ruleset": "3ed8df92012864135d1c2bb352652c26f32d48ed177764bb8f4f1333a8eeeb76",
+      "profileDigest": "04fb75c25e9f45cba52bf363ac9cd814a3b3987cb067f3a1da2a5400875f2ba9",
+      "auditMs": 2574767.5716999997,
+      "reviewMs": 1877159.3207,
+      "serializeMs": 309.0271000005305,
+      "totalMs": 4452235.919500001,
+      "auditPeakKiB": 2888204,
+      "reviewPeakKiB": 2888204,
+      "peakKiB": 2903972,
+      "mature": 469,
+      "measuredSizes": 469,
+      "pending": 980,
+      "fullBytes": 42206747,
+      "compactBytes": 389574,
+      "fullDigest": "c70dcedf8d4c30ac89e686fdcf67fb00e3c762b1146ffae70c1d1d466be380f7",
+      "compactDigest": "ba2c351dae4fc139046431362c213946ab53e0e1dc794c7d11fd6d71936a02db",
+      "cache": {
+        "hits": 0,
+        "misses": 3000,
+        "rechecks": 0
+      }
+    },
+    "warm": {
+      "ruleset": "3ed8df92012864135d1c2bb352652c26f32d48ed177764bb8f4f1333a8eeeb76",
+      "profileDigest": "04fb75c25e9f45cba52bf363ac9cd814a3b3987cb067f3a1da2a5400875f2ba9",
+      "auditMs": 620022.3846,
+      "reviewMs": 774512.5615000001,
+      "serializeMs": 317.33520000008866,
+      "totalMs": 1394852.2813000001,
+      "auditPeakKiB": 1134680,
+      "reviewPeakKiB": 2164508,
+      "peakKiB": 2164508,
+      "mature": 469,
+      "measuredSizes": 469,
+      "pending": 980,
+      "fullBytes": 42206747,
+      "compactBytes": 389574,
+      "fullDigest": "c70dcedf8d4c30ac89e686fdcf67fb00e3c762b1146ffae70c1d1d466be380f7",
+      "compactDigest": "ba2c351dae4fc139046431362c213946ab53e0e1dc794c7d11fd6d71936a02db",
+      "cache": {
+        "hits": 3000,
+        "misses": 0,
+        "rechecks": 80287
+      }
+    },
+    "incremental": {
+      "ruleset": "3ed8df92012864135d1c2bb352652c26f32d48ed177764bb8f4f1333a8eeeb76",
+      "profileDigest": "04fb75c25e9f45cba52bf363ac9cd814a3b3987cb067f3a1da2a5400875f2ba9",
+      "auditMs": 729534.1049,
+      "reviewMs": 560669.7158,
+      "serializeMs": 182.68130000005476,
+      "totalMs": 1290386.502,
+      "auditPeakKiB": 2699308,
+      "reviewPeakKiB": 3147840,
+      "peakKiB": 3147840,
+      "mature": 433,
+      "measuredSizes": 433,
+      "pending": 1016,
+      "fullBytes": 41701036,
+      "compactBytes": 389270,
+      "fullDigest": "490b82574bbeae5523d60664a278d7826f5e9e2c7f9b4f4aec746539e1a49f7b",
+      "compactDigest": "fd26105858c677408686c8a130b6b11aa08f4999f070e78f42d495b7baa47f3f",
+      "cache": {
+        "hits": 2950,
+        "misses": 50,
+        "rechecks": 75921
+      }
+    },
+    "shifted": {
+      "ruleset": "3ed8df92012864135d1c2bb352652c26f32d48ed177764bb8f4f1333a8eeeb76",
+      "profileDigest": "04fb75c25e9f45cba52bf363ac9cd814a3b3987cb067f3a1da2a5400875f2ba9",
+      "auditMs": 1362963.3733,
+      "reviewMs": 1152788.2312,
+      "serializeMs": 143.86719999974594,
+      "totalMs": 2515895.4717,
+      "auditPeakKiB": 3151028,
+      "reviewPeakKiB": 3331196,
+      "peakKiB": 3459584,
+      "mature": 433,
+      "measuredSizes": 433,
+      "pending": 1016,
+      "fullBytes": 41701036,
+      "compactBytes": 389270,
+      "fullDigest": "490b82574bbeae5523d60664a278d7826f5e9e2c7f9b4f4aec746539e1a49f7b",
+      "compactDigest": "fd26105858c677408686c8a130b6b11aa08f4999f070e78f42d495b7baa47f3f"
+    }
+  },
+  "cacheAfterAdvance": {
+    "files": 3050,
+    "bytes": 258182731
+  },
+  "warmRepeat": {
+    "head": "2f8bf392735a34c7c8e99870178836a38367370d",
+    "freeBytesBefore": 12223635456,
+    "freeBytesAfter": 9649643520,
+    "warm": {
+      "ruleset": "3ed8df92012864135d1c2bb352652c26f32d48ed177764bb8f4f1333a8eeeb76",
+      "profileDigest": "04fb75c25e9f45cba52bf363ac9cd814a3b3987cb067f3a1da2a5400875f2ba9",
+      "auditMs": 331639.8018,
+      "reviewMs": 424248.1419,
+      "serializeMs": 193.78650000004563,
+      "totalMs": 756081.7302,
+      "auditPeakKiB": 1182064,
+      "reviewPeakKiB": 2077756,
+      "peakKiB": 2240324,
+      "mature": 469,
+      "measuredSizes": 469,
+      "pending": 980,
+      "fullBytes": 42206747,
+      "compactBytes": 389574,
+      "fullDigest": "c70dcedf8d4c30ac89e686fdcf67fb00e3c762b1146ffae70c1d1d466be380f7",
+      "compactDigest": "ba2c351dae4fc139046431362c213946ab53e0e1dc794c7d11fd6d71936a02db",
+      "cache": {
+        "hits": 3000,
+        "misses": 0,
+        "rechecks": 80287
+      }
+    }
+  },
+  "weeklyReviews": [
+    {
+      "repo": "solidjs/solid",
+      "head": "d01c7bb981a48aa85c783285820693f3a545c61d",
+      "after": "089b2ee0eef810d32656357baf3b21e04377a3d0",
+      "previousAfter": "44f26d601913234064db134c304d85d75bd6006e",
+      "fullBytes": 631746,
+      "compactBytes": 7832,
+      "fullDigest": "28c6f9e22d3df49921634cfc29237d45e5de7876e6b08b4337f186de75e8f8ef",
+      "compactDigest": "1cfb4ec07dada70a6956126a0b0fb50ebbd00537870d6d2379d7ddd967dc04e5",
+      "uncachedMs": 8145.5304,
+      "coldMs": 8207.184000000001,
+      "warmMs": 1576.0792999999976,
+      "compactCliMs": 1547.4948999999979,
+      "cold": {
+        "hits": 0,
+        "misses": 80,
+        "rechecks": 0
+      },
+      "warm": {
+        "hits": 80,
+        "misses": 0,
+        "rechecks": 43
+      }
+    },
+    {
+      "repo": "web-infra-dev/rstest",
+      "head": "cb48155a473eb93863970ba609f1beeb2ddf9433",
+      "after": "0b88fe0daad3d8d625f1c3882d31a6b141edb19b",
+      "previousAfter": "f86decb20ce95118b52656c1eabb21eae497b447",
+      "fullBytes": 377843,
+      "compactBytes": 8678,
+      "fullDigest": "dbb59a77d9d50b8aa8d3cb60be8fc889f8188c3eaf5050df007a36e3e0aa255b",
+      "compactDigest": "fb6b2d83c033dba2ed706dec160a01d94f9a682b9d1d01d68eb593f0ee5488ea",
+      "uncachedMs": 8156.1384,
+      "coldMs": 7956.472600000005,
+      "warmMs": 2932.3378999999986,
+      "compactCliMs": 2900.6242000000057,
+      "cold": {
+        "hits": 0,
+        "misses": 80,
+        "rechecks": 0
+      },
+      "warm": {
+        "hits": 80,
+        "misses": 0,
+        "rechecks": 60
+      }
+    },
+    {
+      "repo": "openclaw/openclaw",
+      "head": "2f90f0eeb0d882e2a92202c2f2a31f3ac7368e4b",
+      "after": "4778a05057fff863645dd655a4f66745430a37d3",
+      "previousAfter": "a8956fb0e5241d8124ebe370c60afcfe4dc9cec9",
+      "fullBytes": 1356615,
+      "compactBytes": 9313,
+      "fullDigest": "52bb5803e10057b548be1d12133bac63376dc8c9028398c43eb33eb0796f7165",
+      "compactDigest": "e53cedb1bacc499079ba2007b66b009c459995b30098d05c1c01812665b341d8",
+      "uncachedMs": 46569.21929999999,
+      "coldMs": 47598.95079999999,
+      "warmMs": 22307.342799999984,
+      "compactCliMs": 23510.153300000005,
+      "cold": {
+        "hits": 0,
+        "misses": 80,
+        "rechecks": 0
+      },
+      "warm": {
+        "hits": 80,
+        "misses": 0,
+        "rechecks": 7
+      }
+    }
+  ]
+}
