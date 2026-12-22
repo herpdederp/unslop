@@ -16,6 +16,8 @@ node dist/src/cli.js review --input change.json
 
 The default comparison runs from `HEAD` to the working tree. In CI pass the merge base and proposed SHA with `--base` and `--head` and propagate the exit code. Open blockers return 1. An invalid or incomplete check returns 2. Use `--advisory` to try the added rules while retaining the existing evidence blockers. See the [rules](docs/check.md) and [pull request workflow](examples/check-pr.yml).
 
+Pull requests into Unslop’s `main` branch must pass [Unslop change check](.github/workflows/unslop.yml). GitHub Actions builds the checker from the base commit and compares the proposed commit with the merge base using `--typed`. Open the job’s **Check the proposed change** step to see findings. Advisories alone allow the merge. Blockers and incomplete checks stop it.
+
 ## Discover issues without a model
 
 Run [Unslop discovery](docs/discovery.md) at a Git commit. It learns patterns, follows context across calls and generates differential, property, metamorphic and state checks. The default invocation analyzes source and plans examples. On a trusted checkout, add `--execute` to run isolated function examples.
