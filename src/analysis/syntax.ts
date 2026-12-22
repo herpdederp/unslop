@@ -184,9 +184,112 @@ function frameworkExport(module: string, name: string) {
   }
   if (/^(?:node:)?assert(?:\/strict)?$/.test(module)) return "assert";
   if ((module === "node:test" || module === "@playwright/test") && name === "default") return "test";
-  if (/^(?:vitest|@jest\/globals|node:test|@playwright\/test|@rstest\/core|chai)$/.test(module))
+  if (
+    /^(?:vitest|vite-plus\/test|bun:test|mocha|@jest\/globals|node:test|@playwright\/test|@rstest\/core|chai)$/.test(
+      module,
+    )
+  )
     return name;
   return "";
+}
+
+// Projects often extend a runner in their own fixtures module. That module is
+// usually outside the diff, so infer the binding from its use in a test file.
+// Require a registration with a callback before trusting names from a module.
+// A package that merely exports "test" does not establish a runner. Only follow
+// relative paths, subpath imports and the conventional source aliases.
+const localModule = /^(?:\.{1,2}(?:\/|$)|#|[@~]\/)/;
+const runnerNames = /^(?:[fx]?(?:test|it|describe)|suite|(?:before|after)(?:Each|All)?)$/;
+const registers = /^(?:[fx]?(?:test|it|describe)|suite)$/;
+type Imported = ts.ImportSpecifier | ts.ImportClause;
+function importedFrom(decl: ts.Node | undefined): decl is Imported {
+  return !!decl && (ts.isImportSpecifier(decl) || ts.isImportClause(decl));
+}
+function importSource(decl: Imported) {
+  const clause = ts.isImportSpecifier(decl) ? decl.parent.parent : decl;
+  const module = clause.parent.moduleSpecifier;
+  if (clause.isTypeOnly || (ts.isImportSpecifier(decl) && decl.isTypeOnly) || !ts.isStringLiteral(module))
+    return;
+  const name = ts.isImportSpecifier(decl) ? (decl.propertyName ?? decl.name).text : "default";
+  // A default export has no name of its own. Use the conventional local one.
+  return { module: module.text, name: name === "default" ? (decl.name?.text ?? "") : name, exported: name };
+}
+const inferredRunners = new WeakMap<ts.SourceFile, { modules: Set<string>; checks: Set<ts.Node> }>();
+function inferred(file: ts.SourceFile) {
+  let found = inferredRunners.get(file);
+  if (found) return found;
+  found = { modules: new Set(), checks: new Set() };
+  inferredRunners.set(file, found);
+  if (!isTest(file.fileName)) return found;
+  const { modules, checks } = found;
+  visit(file, (node) => {
+    if (!ts.isCallExpression(node)) return;
+    let root: ts.Expression = node.expression;
+    while (ts.isPropertyAccessExpression(root) || ts.isCallExpression(root)) root = root.expression;
+    if (!ts.isIdentifier(root)) return;
+    const decl = lexicalBinding(root);
+    const source = importedFrom(decl) ? importSource(decl) : undefined;
+    if (!decl || !source || !localModule.test(source.module)) return;
+    const callback = node.arguments
+      .slice(1)
+      .some((a) => ts.isArrowFunction(a) || ts.isFunctionExpression(a));
+    if (registers.test(source.name) && callback && ts.isExpressionStatement(node.parent))
+      modules.add(source.module);
+    // expect(value).matcher() can come from a different module than test().
+    if (
+      source.name === "expect" &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      ts.isCallExpression(leftmostCall(node.expression.expression))
+    )
+      checks.add(decl);
+  });
+  return found;
+}
+function leftmostCall(node: ts.Expression): ts.Expression {
+  while (ts.isPropertyAccessExpression(node)) node = node.expression;
+  return node;
+}
+function inferredName(decl: Imported) {
+  const source = importSource(decl);
+  if (!source) return "";
+  const { modules, checks } = inferred(decl.getSourceFile());
+  if (checks.has(decl) || (runnerNames.test(source.name) && modules.has(source.module))) return source.name;
+  return "";
+}
+
+// Swapping a known runner for a local module can replace every check with a
+// stub. The import alone cannot show whether the new module still runs them.
+export function replacedRunners(before: ts.SourceFile, after: ts.SourceFile) {
+  function sources(file: ts.SourceFile) {
+    const known = new Map<string, string>(),
+      unknown = new Map<string, { module: string; node: ts.Node }>();
+    visit(file, (node) => {
+      if (!ts.isIdentifier(node) || importedFrom(node.parent)) return;
+      const decl = lexicalBinding(node);
+      if (!decl) {
+        if (
+          (registers.test(node.text) || node.text === "expect") &&
+          ts.isCallExpression(node.parent) &&
+          node.parent.expression === node
+        )
+          known.set(node.text, "the global runner");
+        return;
+      }
+      const source = importedFrom(decl) ? importSource(decl) : undefined;
+      if (!source || !(registers.test(source.name) || source.name === "expect")) return;
+      if (frameworkExport(source.module, source.exported))
+        known.set(source.name, JSON.stringify(source.module));
+      else if (frameworkName(node)) unknown.set(source.name, { module: source.module, node: decl });
+    });
+    return { known, unknown };
+  }
+  const { unknown } = sources(after);
+  if (!unknown.size) return [];
+  const { known } = sources(before);
+  return [...unknown].flatMap(([name, { module, node }]) => {
+    const from = known.get(name);
+    return from ? [{ name, from, module, node }] : [];
+  });
 }
 export function frameworkName(id: ts.Identifier): string {
   const decl = lexicalBinding(id);
@@ -209,7 +312,7 @@ export function frameworkName(id: ts.Identifier): string {
       : ts.isNamespaceImport(decl)
         ? "*"
         : "default";
-    return frameworkExport(module.text, name);
+    return frameworkExport(module.text, name) || (ts.isNamespaceImport(decl) ? "" : inferredName(decl));
   }
   // Preserve direct CommonJS bindings when excluding shadowed globals.
   const declaration = ts.isBindingElement(decl) ? decl.parent.parent : decl;
@@ -312,6 +415,13 @@ export function testFramework(call: ts.CallExpression) {
   return;
 }
 
+// A custom fixture module can extend Playwright. Its annotations have the
+// same shape, and a title with a callback remains a declaration either way.
+function mayBePlaywright(call: ts.CallExpression) {
+  const module = testFramework(call);
+  return module === "@playwright/test" || (!!module && localModule.test(module));
+}
+
 // Playwright overloads test.skip with a runtime annotation. A callback in
 // the second position still declares a real disabled test.
 export function playwrightSkip(call: ts.CallExpression) {
@@ -320,7 +430,7 @@ export function playwrightSkip(call: ts.CallExpression) {
     !ts.isPropertyAccessExpression(target) ||
     target.name.text !== "skip" ||
     !ts.isIdentifier(target.expression) ||
-    testFramework(call) !== "@playwright/test" ||
+    !mayBePlaywright(call) ||
     call.arguments.length > 2
   )
     return;
@@ -349,7 +459,7 @@ export function playwrightSkip(call: ts.CallExpression) {
           ts.isCallExpression(n) &&
           ts.isIdentifier(n.expression) &&
           n.arguments.length >= 2 &&
-          testFramework(n) === "@playwright/test",
+          mayBePlaywright(n),
       )
     )
       return;
@@ -392,6 +502,7 @@ function unconditional(expr: ts.Expression, depth = 0): boolean {
   );
 }
 
+const builderNames = /^(each|for|skipIf|runIf|todoIf|if)$/;
 // Only count the invocation with the title, not the builder in it.each(rows)(...).
 export function testName(call: ts.CallExpression) {
   if (playwrightSkip(call)) return;
@@ -403,8 +514,7 @@ export function testName(call: ts.CallExpression) {
       callee = callee.expression;
     } else if (ts.isCallExpression(callee) || ts.isTaggedTemplateExpression(callee)) {
       const builder = ts.isCallExpression(callee) ? callee.expression : callee.tag;
-      if (!ts.isPropertyAccessExpression(builder) || !/^(each|for|skipIf|runIf)$/.test(builder.name.text))
-        return;
+      if (!ts.isPropertyAccessExpression(builder) || !builderNames.test(builder.name.text)) return;
       callee = builder;
     } else break;
   }
@@ -414,18 +524,18 @@ export function testName(call: ts.CallExpression) {
   if (
     !/^(?:[fx]?(?:test|it|describe)|suite)$/.test(text) ||
     modifiers.some(
-      (m) => !/^(skip|only|todo|concurrent|sequential|fails|skipIf|runIf|each|for)$/.test(m),
+      (m) =>
+        !/^(skip|only|todo|concurrent|sequential|fails|failing|skipIf|runIf|todoIf|if|each|for)$/.test(m),
     ) ||
-    (ts.isPropertyAccessExpression(call.expression) &&
-      /^(each|for|skipIf|runIf)$/.test(call.expression.name.text))
+    (ts.isPropertyAccessExpression(call.expression) && builderNames.test(call.expression.name.text))
   )
     return;
   const title = name && ts.isStringLiteralLike(name) ? name.text : "<dynamic>";
   const group = /^(?:[fx]?describe|suite)\b/.test(text);
   const todo = modifiers.includes("todo");
   const hardDisabled = todo || modifiers.includes("skip") || text.startsWith("x");
-  const expectedFailure = modifiers.includes("fails");
-  const conditional = modifiers.includes("skipIf") || modifiers.includes("runIf");
+  const expectedFailure = modifiers.includes("fails") || modifiers.includes("failing");
+  const conditional = modifiers.some((m) => /^(skipIf|runIf|todoIf|if)$/.test(m));
   const disabled = hardDisabled || expectedFailure || conditional;
   const only = modifiers.includes("only") || text.startsWith("f");
   const table = modifiers.find((m) => m === "each" || m === "for");
@@ -439,6 +549,16 @@ export function testScope(node: ts.Node) {
       if (t) scopes.unshift(t.title);
     }
   return scopes.join(" > ");
+}
+// Unslop cannot compare a test file whose registrations it does not recognize.
+export function unrecognizedTests(path: string, text: string | undefined) {
+  if (!text?.trim() || !/\.(?:test|spec)\.[cm]?[jt]sx?$/i.test(path)) return false;
+  let found = false;
+  const file = parseSource(path, text);
+  visit(file, (n) => {
+    found ||= ts.isCallExpression(n) && testName(n)?.group === false;
+  });
+  return !found && file.statements.length > 0;
 }
 export function testsIn(path: string, text: string) {
   const tests: string[] = [],

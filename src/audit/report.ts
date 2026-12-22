@@ -185,6 +185,7 @@ function endpoints(
     if (!gaps)
       for (const commit of commits) {
         for (const path of commit.counts.partialImportTargets ?? []) partialTargets.add(path);
+        for (const path of commit.counts.unrecognizedTests ?? []) partialTargets.add(path);
         for (const file of commit.counts.files) {
           const prior = cached.get(file.path);
           cached.set(file.path, {

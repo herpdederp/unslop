@@ -134,11 +134,18 @@ export function checkProject(p: Project, options: Options = {}) {
   const blocking = findings.filter((f) => f.severity === "blocking" && !f.declared).length;
   const changed = new Set(p.changes.map((c) => c.path));
   const incomplete =
+    !!evidence.counts.unrecognizedTests ||
     skipped.some((path) => changed.has(path)) ||
     p.omitted.some(
       (path) => projectFile(path) || protectedEntry(path, profile.protect, false, profile.unprotect),
     );
   if (p.omitted.length) warnings.push("Some changed files could not be analyzed. Check the omitted paths.");
+  if (evidence.counts.unrecognizedTests)
+    warnings.push(
+      "Unslop recognized no tests in " +
+        evidence.counts.unrecognizedTests.join(", ") +
+        ". Review these files manually.",
+    );
   const info = findings.filter((f) => f.severity === "info" && !f.declared).length;
   const status: "incomplete" | "fail" | "pass" = incomplete ? "incomplete" : blocking ? "fail" : "pass";
   return {

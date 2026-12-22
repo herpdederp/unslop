@@ -81,7 +81,8 @@ export function evidenceMain(args: string[]) {
       mutationRevision: v["mutation-revision"],
     });
     console.log(JSON.stringify(report, null, 2));
-    if (!v.json && report.findings.length) console.error(explain(report));
+    if (!v.json && (report.findings.length || report.counts.unrecognizedTests))
+      console.error(explain(report));
     if (!v.json && report.patchCoverage) console.error(explainCoverage(report.patchCoverage));
     if (!v.json && report.patchMutation) console.error(explainMutation(report.patchMutation));
     if (report.blocking) process.exitCode = 1;
