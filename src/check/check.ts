@@ -4,6 +4,7 @@ import { checkEvidence, protectedEntry, protectGlobs } from "../evidence/check.j
 import { effectiveProfile } from "../evidence/profile.js";
 import { snapshot, type Project } from "../review/project.js";
 import { compareSources, projectFile } from "./compare.js";
+import { packageFile, readManifest } from "./imports.js";
 import { finding, keyOf, selectable, type Issue, type Rule } from "./findings.js";
 import { fallowIssues, knipIssues, requirementIssues, runKnip, styleIssues } from "./reports.js";
 import { eslintIssues } from "./eslint.js";
@@ -36,6 +37,20 @@ function checked(issues: Issue[], tree: Tree, entries: string[] = []) {
   return [...new Map(included.map((f) => [keyOf(f), f])).values()];
 }
 
+// The evidence rules need valid manifests. Compare a repaired one with an empty
+// manifest, so its scripts still need review, and leave out a broken candidate.
+function readableChanges(changes: Project["changes"]) {
+  const invalid = (path: string, body?: string) =>
+    body !== undefined && packageFile(path) && !readManifest(body);
+  const broken = changes.filter((c) => invalid(c.path, c.after)).map((c) => c.path);
+  return {
+    broken,
+    changes: changes
+      .filter((c) => !broken.includes(c.path))
+      .map((c) => (invalid(c.path, c.before) ? { ...c, before: "{}" } : c)),
+  };
+}
+
 export function checkProject(p: Project, options: Options = {}) {
   const entries = protectGlobs.parse(options.entries ?? []);
   const profile = options.profile ?? effectiveProfile();
@@ -56,10 +71,15 @@ export function checkProject(p: Project, options: Options = {}) {
     failOn: [...new Set(extra)].sort(),
     defaults: options.advisory ? [] : defaultBlockers,
   };
-  const base = snapshot(p.repo, p.base, projectFile),
-    head = snapshot(p.repo, p.head, projectFile);
-  const comparison = compareSources(base, head, entries, policy.typed);
-  const { warnings, skipped } = comparison;
+  const before = snapshot(p.repo, p.base, projectFile),
+    after = snapshot(p.repo, p.head, projectFile);
+  const base = before.tree,
+    head = after.tree;
+  const comparison = compareSources(base, head, entries, policy.typed, {
+    base: before.unreadable,
+    head: after.unreadable,
+  });
+  const { warnings, unresolved, ungoverned } = comparison;
   const engines = ["source", "typescript"];
   if (options.knip) {
     const reports =
@@ -103,8 +123,10 @@ export function checkProject(p: Project, options: Options = {}) {
   });
   const declarations = options.declarations ?? [];
   const ids = new Set(quality.map((f) => f.id));
+  const { changes, broken } = readableChanges(p.changes);
+  const omitted = [...p.omitted, ...broken];
   const evidence = checkEvidence(
-    p.changes,
+    changes,
     declarations.filter((d) => !ids.has(d.edit)),
     false,
     profile.protect,
@@ -112,7 +134,7 @@ export function checkProject(p: Project, options: Options = {}) {
       lookup: p.lookup,
       unprotect: profile.unprotect,
       reporters: profile.reporters,
-      skipped: p.omitted.length,
+      skipped: omitted.length,
     },
   );
   for (const f of evidence.findings) {
@@ -134,11 +156,14 @@ export function checkProject(p: Project, options: Options = {}) {
   const blocking = findings.filter((f) => f.severity === "blocking" && !f.declared).length;
   const changed = new Set(p.changes.map((c) => c.path));
   const incomplete =
-    skipped.some((path) => changed.has(path)) ||
-    p.omitted.some(
+    ungoverned.length > 0 ||
+    unresolved.some((path) => changed.has(path)) ||
+    omitted.some(
       (path) => projectFile(path) || protectedEntry(path, profile.protect, false, profile.unprotect),
     );
-  if (p.omitted.length) warnings.push("Some changed files could not be analyzed. Check the omitted paths.");
+  for (const path of ungoverned)
+    warnings.push("Production sources depend on " + path + ", which could not be read. Fix it and rerun.");
+  if (omitted.length) warnings.push("Some changed files could not be analyzed. Check the omitted paths.");
   const info = findings.filter((f) => f.severity === "info" && !f.declared).length;
   const status: "incomplete" | "fail" | "pass" = incomplete ? "incomplete" : blocking ? "fail" : "pass";
   return {
@@ -160,6 +185,6 @@ export function checkProject(p: Project, options: Options = {}) {
       scope: comparison.scope,
     },
     warnings,
-    omitted: p.omitted,
+    omitted,
   };
 }

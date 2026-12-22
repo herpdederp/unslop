@@ -50,22 +50,20 @@ export function revision(repo: string, ref: string): Revision {
 const readable = (entry: Entry) => entry.regular && entry.size <= maxFile;
 // Project-wide checks need unchanged importers and the old copy of a new
 // function. Use the same pinned Git blobs and worktree overlay as review.
-export function snapshot(repo: string, version: Revision, include: (path: string) => boolean): Tree {
+// Return files that cannot be read by name so that the caller can judge them.
+export function snapshot(repo: string, version: Revision, include: (path: string) => boolean) {
   const files = [...version.entries].filter(([path]) => include(path));
-  requireThat(
-    files.every(([path, e]) => allowed(path) && readable(e)) &&
-      files.reduce((bytes, [, e]) => bytes + e.size, 0) <= maxBytes,
-    "unreadable-project-snapshot",
-  );
+  const usable = files.filter(([path, e]) => allowed(path) && readable(e));
+  requireThat(usable.reduce((bytes, [, e]) => bytes + e.size, 0) <= maxBytes, "oversized-project-snapshot");
   load(
     repo,
-    files.map(([, e]) => e),
+    usable.map(([, e]) => e),
   );
-  const values = files.map(([path, e]) => {
-    requireThat(e.value !== undefined && text(e.value), "binary-project-source");
-    return [path, e.value.replaceAll("\r\n", "\n")] as const;
-  });
-  return validTree(Object.fromEntries(values));
+  const tree: Tree = {};
+  for (const [path, e] of usable)
+    if (e.value !== undefined && text(e.value)) tree[path] = e.value.replaceAll("\r\n", "\n");
+  const unreadable = files.map(([path]) => path).filter((path) => !Object.hasOwn(tree, path));
+  return { tree: validTree(tree), unreadable };
 }
 
 function load(repo: string, entries: Entry[]) {
