@@ -53,6 +53,26 @@ test("an import used only for types needs its types package, a value still needs
   assert.deepEqual(undeclared({ ...initial, [main]: source }), missing("aws-lambda"));
 });
 
+test("CommonJS output keeps runtime loads separate from erased type bindings", () => {
+  const pkg = manifest({ devDependencies: { "@types/lodash": "4", "@types/scope__lib": "1" } });
+  const check = (source: string) => undeclared({ "package.json": pkg, "src/index.cts": source });
+  assert.deepEqual(
+    check('import {chunk} from "lodash"; export const groups=chunk([1,2],1);'),
+    missing("lodash"),
+  );
+  assert.deepEqual(
+    check('import * as lib from "@scope/lib"; export const result=lib.run();'),
+    missing("@scope/lib"),
+  );
+  assert.deepEqual(
+    check('import chunk from "lodash/chunk"; export const xs=chunk([1],1);'),
+    missing("lodash"),
+  );
+  const types = 'import {Dictionary} from "lodash"; export const values:Dictionary<number>={};';
+  assert.deepEqual(check(types), []);
+  assert.deepEqual(check(types + 'try { require("lodash") } catch {}'), [["lodash", true, "package.json"]]);
+});
+
 test("JSX factories and decorator metadata still require a runtime package", () => {
   const typed = manifest({ devDependencies: { "@types/react": "18", "@types/ui": "1" } });
   const check = (source: string, compilerOptions: object) =>

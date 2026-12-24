@@ -44,12 +44,29 @@ function emittedImports(path: string, source: string, opts: Config["compilerOpti
       emitDecoratorMetadata: opts?.emitDecoratorMetadata === true,
     },
   });
-  const emitted = ts.createSourceFile("output.jsx", outputText, ts.ScriptTarget.Latest);
+  const emitted = ts.createSourceFile("output.jsx", outputText, ts.ScriptTarget.Latest, true);
   const packages = new Set<string>();
-  for (const node of emitted.statements) {
-    if (!ts.isImportDeclaration(node) || !ts.isStringLiteral(node.moduleSpecifier)) continue;
-    const name = packageName(node.moduleSpecifier.text);
+  function record(specifier: ts.Expression | undefined) {
+    if (!specifier || !ts.isStringLiteralLike(specifier)) return;
+    const name = packageName(specifier.text);
     if (name) packages.add(name);
+  }
+  // A .cts import becomes a top-level initializer, sometimes wrapped by
+  // an interop helper. Deferred and guarded loads have their own source sites.
+  function initializer(node: ts.Node) {
+    if (ts.isFunctionLike(node)) return;
+    if (
+      ts.isCallExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === "require" &&
+      !lexicalBinding(node.expression)
+    )
+      record(node.arguments[0]);
+    node.forEachChild(initializer);
+  }
+  for (const node of emitted.statements) {
+    if (ts.isImportDeclaration(node)) record(node.moduleSpecifier);
+    else if (/\.cts$/i.test(path) && ts.isVariableStatement(node)) initializer(node);
   }
   return packages;
 }
