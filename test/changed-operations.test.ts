@@ -190,6 +190,95 @@ test("moving a call between exception paths or out of a callback changes when it
   assert.deepEqual(list("ready(function () { send(); });", "ready((() => { send(); }));"), []);
 });
 
+test("handlers and calls inside JSX move when the condition around them changes", () => {
+  const page = (inside: string, outside = "") =>
+    `const A = () => <p>{ok && <div><X />${inside}</div>}${outside}</p>;`;
+  const rows = (before: string, after: string) =>
+    brief(listOperations([[{ path: "src/a.tsx", before, after }]]));
+  assert.deepEqual(rows(page("<B a={get(1)} />"), page("<B a={get(2)} />")), [
+    ["changed", "call", "get(1)"],
+  ]);
+  const handler = "<B onClick={() => { send(); }} />";
+  for (const after of [page("", handler), page(handler.replace("onClick", "onBlur"))])
+    assert.deepEqual(rows(page(handler), after), [["moved", "call", "send()"]]);
+  assert.deepEqual(rows(page("<B a={get()} />"), page("", "<B a={get()} />")), [
+    ["moved", "call", "get()"],
+  ]);
+  assert.deepEqual(rows(page(handler), page(handler.replace("()", "(event)"))), []);
+  assert.deepEqual(brief(list("x ??= get();", "x = get();")), [["moved", "call", "get()"]]);
+
+  const set = "x.onload = () => { send(); };";
+  const [moved, ...others] = list(`if (ok) { log(); ${set} }`, `if (ok) { log(); } ${set}`);
+  assert.deepEqual([moved?.status, moved?.code, others], ["moved", "send()", []]);
+  // A named helper runs where it's called, and a function called right where it's written runs in place.
+  const helper = "const go = () => { send(); };";
+  assert.deepEqual(list(`if (ok) { ${helper} go(); }`, `${helper} if (ok) { go(); }`), []);
+  assert.deepEqual(list("log(); send();", "log(); (() => { send(); })();"), []);
+});
+
+test("a new early exit lists the first operation it can skip", () => {
+  const loop = (body: string) => `for (const x of xs) { ${body} }`;
+  for (const [before, after, code] of [
+    ["log(); send(); more();", "log(); if (!ok) return; send(); more();", "send()"],
+    ["log(); send(); more();", "log(); if (!ok) { warn(); throw 1; } send(); more();", "send()"],
+    ["if (ok) { log(); } send();", "if (ok) { log(); if (a) return; } send();", "send()"],
+    [loop("log(); send();"), loop("log(); if (!ok) continue; send();"), "send()"],
+    // An exit at the end of a loop decides how often it runs. A continue there does nothing.
+    [loop("send();"), loop("send(); if (ok) break;"), "xs"],
+    [loop("send();"), loop("send(); if (ok) return;"), "xs"],
+    [loop("send();") + " more();", loop("send(); if (ok) continue;") + " more();", undefined],
+    [loop("send();") + " more();", loop("send(); if (ok) return;") + " more();", "more()"],
+    [
+      "switch (k) { case 1: log(); } send();",
+      "switch (k) { case 1: log(); if (ok) break; } send();",
+      undefined,
+    ],
+    // An exit that replaces another is listed already.
+    ["if (!ok) return; send();", "if (!ready) return; send();", "!ok"],
+    ["if (!ok) return; if (!a) return; send();", "if (!ok || !a) return; send();", "!ok,!a"],
+  ] as const) {
+    const wrap = (body: string) => `function f() { ${body} }`;
+    const codes = list(wrap(before), wrap(after)).map((o) => o.code);
+    assert.equal(codes.join() || undefined, code, after);
+  }
+});
+
+test("a lost return, throw or rethrow counts as a change", () => {
+  const wrap = (body: string) => `function f(a) { ${body} }`;
+  for (const [before, after, code] of [
+    ["return save(a);", "save(a);", "save(a)"],
+    ["throw new Error(a);", "return new Error(a);", "new Error(a)"],
+    ["try { go(); } catch (e) { log(e); throw e; }", "try { go(); } catch (e) { log(e); }", "throw e;"],
+    ["if (a) throw a; go();", "go();", "a"],
+    ["save(a);", "void save(a);", undefined],
+    ["return save(a);", "const saved = save(a); return saved;", undefined],
+  ] as const) {
+    const codes = list(wrap(before), wrap(after)).map((o) => o.code);
+    assert.equal(codes.join() || undefined, code, before);
+  }
+});
+
+test("what a loop goes through is listed, and so is a lost for await", () => {
+  const [items, ...others] = list("for (const x of xs) tick();", "for (const x of ys) tick();");
+  assert.deepEqual([items?.status, items?.code, edits(items), others], ["changed", "xs", ["xs => []"], []]);
+  for (const [before, code] of [
+    ["for await (const x of xs) tick();", "xs"],
+    ["for await (const x of read()) tick();", "read()"],
+  ] as const)
+    assert.equal(list(before, before.replace(" await", ""))[0]?.code, code);
+});
+
+test("code that doesn't parse can't hang the script", () => {
+  assert.equal(
+    list("function f(a) { if (a) return 1; }", "function f(a) { if () return 1; }")[0]?.code,
+    "a",
+  );
+  assert.deepEqual(
+    operations(path, "while () tick();").flatMap((o) => o.changes.map((c) => c.from)),
+    ["tick()"],
+  );
+});
+
 test("rewriting one repeated guard leaves its unchanged calls in place", () => {
   for (const [before, after] of [
     ["if (a) first(); if (a) second();", "if (a) first(); if (b) second();"],
@@ -391,11 +480,15 @@ test("the printed command uses each file's closest tests, even behind an index f
   for (const name of ["one", "two", "three"]) write(`src/${name}.ts`, limit(name).replace(">", "<"));
   const faults = join(repo, "first.json");
   const { out } = run(repo, "--faults", faults);
-  const files = ["src/one.test.ts", "src/a-index.test.ts", "src/b-far.test.ts"],
+  const files = ["src/one.test.ts", "src/a-index.test.ts"],
     targets = ["src/one.ts", "src/two.ts"];
   const chosen = [...files.map((f) => " --file " + f), ...targets.map((f) => " --target " + f)].join("");
   assert(out.includes(` --base ${base} --head ${base}${chosen} --faults `), out);
-  assert.match(out, /covers 2 of 3 operations, with 3 of 3 reachable test files/);
+  assert.match(out, /covers 2 of 3 operations, with the closest 2 of 3 test files that reach them/);
+  assert.match(
+    out,
+    /rerun it with\n {2}the tests further away, up to 12 at a time: src\/b-far\.test\.ts\./,
+  );
   assert.match(out, /can't follow an import from any test to src\/three\.ts/);
   assert.match(out, /can't read what these tests need: src\/binary\.test\.ts/);
   const saved: Change[] = JSON.parse(readFileSync(faults, "utf8"));
@@ -428,8 +521,13 @@ test("a direct importer cannot hide a boundary test behind a re-export", (t) => 
     "src/two.test.ts": 'import { invoice } from "./index"; check(invoice(100), 90);',
   });
   write(path, extracted("subtotal > 100"));
-  const { out } = run(repo, "--faults", join(repo, "first.json"));
-  assert.match(out, /--file src\/one\.test\.ts --file src\/two\.test\.ts --target src\/a\.ts/);
+  const file = join(repo, "operations.json");
+  const { out } = run(repo, "--faults", join(repo, "first.json"), "--out", file);
+  assert.match(out, /--file src\/one\.test\.ts --target src\/a\.ts/);
+  assert.match(out, /Before calling its operation unprotected, rerun it .*: src\/two\.test\.ts\./s);
+  assert.deepEqual(JSON.parse(readFileSync(file, "utf8")).tests, {
+    [path]: ["src/one.test.ts", "src/two.test.ts"],
+  });
 });
 
 test("the test cap leaves a named, inconclusive remainder", (t) => {
@@ -440,10 +538,23 @@ test("the test cap leaves a named, inconclusive remainder", (t) => {
   write(path, extracted("subtotal > 100"));
   const { out } = run(repo, "--faults", join(repo, "first.json"));
   assert.equal(out.match(/ --file /g)?.length, 12);
-  assert.match(out, /12 of 13 reachable test files/);
-  assert.match(out, /[Pp]artial coverage.*src\/t12\.test\.ts/);
-  assert.match(out, /unknown.*inconclusive/i);
+  assert.match(out, /the closest 12 of 13 test files/);
+  assert.match(out, /Before calling its operation unprotected, rerun it .*: src\/t12\.test\.ts\./s);
+  assert.match(out, /inconclusive while oldBase passes/);
   const json = run(repo, "--faults", join(repo, "second.json"), "--json");
   assert.equal(JSON.parse(json.out).operations.length, 1);
-  assert.match(json.error, /Partial coverage.*src\/t12\.test\.ts/);
+  assert.match(json.error, /rerun it .*: src\/t12\.test\.ts\./s);
+});
+
+test("files take turns at the 12 tests, and only the next 12 are named", (t) => {
+  const { repo, write, commit } = fixture(t, { [path]: original, "src/z.ts": original });
+  const names = Array.from({ length: 26 }, (_, i) => `src/t${String(i).padStart(2, "0")}.test.ts`);
+  for (const name of names) write(name, 'import { invoice } from "./a";');
+  write("src/z.test.ts", 'import { invoice } from "./z";');
+  commit();
+  for (const file of [path, "src/z.ts"]) write(file, extracted("subtotal > 100"));
+  const { out } = run(repo, "--faults", join(repo, "first.json"));
+  assert.match(out, / --file src\/z\.test\.ts /);
+  assert.match(out, /the closest 12 of 27 test files/);
+  assert(out.includes(names.slice(11, 23).join(", ") + " and 3 more"), out);
 });
