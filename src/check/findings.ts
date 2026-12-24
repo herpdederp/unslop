@@ -20,6 +20,8 @@ const actions = {
   "promise-fallback":
     "Check whether a rejected request should be distinguishable from a valid empty result.",
   "redundant-condition": "Check the declared type and whether this is an intentional runtime boundary.",
+  "unrecognized-tests":
+    "Review the changes to this test file manually, then declare the finding with the reason.",
   "requirement-failed": "Confirm the requirement and fix the regression or revise the approved example.",
 };
 export type Rule = keyof typeof actions;

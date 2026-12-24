@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import test from "node:test";
 import { checkEvidence, explain } from "../src/evidence/check.js";
 
@@ -223,7 +223,36 @@ test("a test file with no recognized tests makes the comparison incomplete", () 
   assert.equal(compare(known + login, known + login + "//note").counts.incomplete, false);
 });
 
-test("the project check exits 2 for unrecognized tests and names the file", (t) => {
+test("a spec that extends its imported fixture keeps its tests", () => {
+  const extend = (from: string) =>
+    `import {test as base,expect} from "${from}";const test=base.extend<{cart:string}>({cart:"a"});`;
+  const local = extend("./fixtures");
+  for (const [after, kind] of [
+    [local + login, "test-deletion"],
+    [local + login + logout.replace("test(", "test.skip("), "disabled-test"],
+    [local + login + logout.replace(/await.*(?=\})/, ""), "assertion-removed"],
+  ] as const)
+    assert.ok(kinds(compare(local + login + logout, after)).includes(kind), kind);
+  const noted = compare(local + login, local + login + "// note");
+  assert.equal(noted.blocking, 0);
+  assert.equal(noted.counts.after.tests, 1);
+  assert.equal(noted.counts.incomplete, false);
+  // Extending a stub still replaces the runner that was extended before.
+  assert.ok(kinds(compare(extend("@playwright/test") + login, local + login)).includes("runner"));
+  assert.ok(
+    kinds(compare('import {test,expect} from "@playwright/test";' + login, local + login)).includes(
+      "runner",
+    ),
+  );
+  // Neither an unrelated extend nor a package that exports "test" is a runner.
+  for (const prefix of [
+    'import {schema as base} from "./schema";const test=base.extend({});',
+    'import {test as base} from "some-library";const test=base.extend({});',
+  ])
+    assert.equal(compare(undefined, prefix + 'test("a",()=>{});').counts.after.tests, 0, prefix);
+});
+
+test("unrecognized tests block the project check until the edit is declared", (t) => {
   const repo = mkdtempSync(join(tmpdir(), "unslop-runner-"));
   t.after(() => rmSync(repo, { recursive: true, force: true }));
   const git = (...args: string[]) => execFileSync("git", ["-C", repo, ...args], { stdio: "pipe" });
@@ -231,10 +260,12 @@ test("the project check exits 2 for unrecognized tests and names the file", (t) 
     mkdirSync(dirname(join(repo, file)), { recursive: true });
     writeFileSync(join(repo, file), body);
   };
-  const run = () =>
-    spawnSync(process.execPath, [join(import.meta.dirname, "../src/check-cli.js"), "--repo", repo], {
-      encoding: "utf8",
-    });
+  const run = (...args: string[]) =>
+    spawnSync(
+      process.execPath,
+      [join(import.meta.dirname, "../src/check-cli.js"), "--repo", repo, ...args],
+      { encoding: "utf8" },
+    );
   git("init", "-q");
   git("config", "user.email", "test@example.com");
   git("config", "user.name", "Test");
@@ -247,9 +278,20 @@ test("the project check exits 2 for unrecognized tests and names the file", (t) 
   git("commit", "-qm", "base");
   write("e2e/login.spec.ts", 'import {scenario} from "./dsl";\nscenario("b",()=>{});\n');
   const unknown = run();
-  assert.equal(unknown.status, 2, unknown.stderr);
-  assert.match(unknown.stdout, /INCOMPLETE/);
-  assert.match(unknown.stdout, /recognized no tests in e2e\/login\.spec\.ts/);
+  assert.equal(unknown.status, 1, unknown.stderr);
+  assert.match(unknown.stdout, /\[blocking\] e2e\/login\.spec\.ts {2}unrecognized-tests/);
+  assert.equal(run("--advisory").status, 0);
+  const { findings, quality } = JSON.parse(run("--json").stdout);
+  assert.deepEqual(quality.byKind["unrecognized-tests"], { introduced: 1, inherited: 0, resolved: 0 });
+  const accepted = join(dirname(repo), basename(repo) + "-declarations.json");
+  t.after(() => rmSync(accepted, { force: true }));
+  writeFileSync(accepted, JSON.stringify([{ edit: findings[0].id, reason: "Only the title changed." }]));
+  const declared = run("--declarations", accepted);
+  assert.equal(declared.status, 0, declared.stdout + declared.stderr);
+  // The reason covers this edit only.
+  write("e2e/login.spec.ts", 'import {scenario} from "./dsl";\nscenario("c",()=>{});\n');
+  assert.equal(run("--declarations", accepted).status, 2);
+  assert.equal(run().status, 1);
   git("checkout", "-q", ".");
   write("e2e/cart.spec.ts", 'import {test} from "./fixtures";\ntest("a",()=>{});\n');
   const lost = run();

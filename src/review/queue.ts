@@ -113,6 +113,7 @@ const ranks: Record<string, number> = {
   "assertion-removed": 80,
   protected: 76,
   "test-deletion": 74,
+  "unrecognized-tests": 73,
   runner: 65,
   suppression: 64,
   "expectation-changed": 42,

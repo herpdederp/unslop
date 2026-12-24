@@ -214,6 +214,33 @@ function importSource(decl: Imported) {
   // A default export has no name of its own. Use the conventional local one.
   return { module: module.text, name: name === "default" ? (decl.name?.text ?? "") : name, exported: name };
 }
+// A spec can extend the runner it imports: const test = base.extend({...}).
+// Restrict the lookup to one hop and a constant binding.
+function extendedRunner(decl: ts.Node | undefined) {
+  if (
+    !decl ||
+    !ts.isVariableDeclaration(decl) ||
+    !ts.isVariableDeclarationList(decl.parent) ||
+    !(decl.parent.flags & ts.NodeFlags.Const)
+  )
+    return;
+  const init = decl.initializer;
+  if (
+    init &&
+    ts.isCallExpression(init) &&
+    ts.isPropertyAccessExpression(init.expression) &&
+    init.expression.name.text === "extend" &&
+    ts.isIdentifier(init.expression.expression)
+  )
+    return init.expression.expression;
+  return;
+}
+function runnerImport(root: ts.Identifier) {
+  const decl = lexicalBinding(root);
+  const base = extendedRunner(decl);
+  const source = base ? lexicalBinding(base) : decl;
+  return importedFrom(source) ? source : undefined;
+}
 const inferredRunners = new WeakMap<ts.SourceFile, { modules: Set<string>; checks: Set<ts.Node> }>();
 // The registration sits outside its builder, including test.each`...`(...).
 function runnerRoot(call: ts.CallExpression) {
@@ -238,9 +265,9 @@ function inferred(file: ts.SourceFile) {
     if (!ts.isCallExpression(node)) return;
     const root = runnerRoot(node);
     if (!root) return;
-    const decl = lexicalBinding(root);
-    const source = importedFrom(decl) ? importSource(decl) : undefined;
-    if (!decl || !source || !localModule.test(source.module)) return;
+    const decl = runnerImport(root);
+    const source = decl && importSource(decl);
+    if (!source || !localModule.test(source.module)) return;
     const callback = node.arguments
       .slice(1)
       .some((a) => ts.isArrowFunction(a) || ts.isFunctionExpression(a));
@@ -298,9 +325,9 @@ export function replacedRunners(before: ts.SourceFile, after: ts.SourceFile) {
       const role = !registration ? "expect" : registration.group ? "suite" : "test";
       const title = testScope(call);
       const scopes = [JSON.stringify([role, title]), JSON.stringify([role, title, runnerUse(call, root)])];
-      const decl = lexicalBinding(root);
-      const source = importedFrom(decl) ? importSource(decl) : undefined;
-      if (source && importedFrom(decl) && localModule.test(source.module)) {
+      const decl = runnerImport(root);
+      const source = decl && importSource(decl);
+      if (source && localModule.test(source.module)) {
         for (const scope of scopes) {
           const id = JSON.stringify([scope, source.module, name]);
           local.set(id, {
@@ -317,7 +344,11 @@ export function replacedRunners(before: ts.SourceFile, after: ts.SourceFile) {
       // frameworkName also resolves known CommonJS imports and globals.
       const module = source?.module ?? testFramework(call);
       if (module && localModule.test(module)) return;
-      const from = module ? JSON.stringify(module) : decl ? "a known runner" : "the global runner";
+      const from = module
+        ? JSON.stringify(module)
+        : lexicalBinding(root)
+          ? "a known runner"
+          : "the global runner";
       for (const key of [...scopes, role])
         known.set(key, { from, count: (known.get(key)?.count ?? 0) + 1 });
     });
@@ -367,18 +398,9 @@ export function frameworkName(id: ts.Identifier): string {
   if (ts.isVariableDeclaration(declaration)) {
     const init = declaration.initializer;
     // A fixture created directly from an imported runner is itself a test
-    // registration. Restrict the lookup to one hop and a constant binding.
-    if (
-      decl === declaration &&
-      ts.isVariableDeclarationList(declaration.parent) &&
-      declaration.parent.flags & ts.NodeFlags.Const &&
-      init &&
-      ts.isCallExpression(init) &&
-      ts.isPropertyAccessExpression(init.expression) &&
-      init.expression.name.text === "extend" &&
-      ts.isIdentifier(init.expression.expression)
-    ) {
-      const base = init.expression.expression;
+    // registration.
+    const base = decl === declaration ? extendedRunner(decl) : undefined;
+    if (base) {
       const source = lexicalBinding(base);
       if (source && ts.isImportSpecifier(source)) {
         const name = frameworkName(base);
@@ -597,9 +619,10 @@ export function testScope(node: ts.Node) {
     }
   return scopes.join(" > ");
 }
+export const testFile = (path: string) => /\.(?:test|spec)\.[cm]?[jt]sx?$/i.test(path);
 // Unslop cannot compare a test file whose registrations it does not recognize.
 export function unrecognizedTests(path: string, text: string | undefined) {
-  if (!text?.trim() || !/\.(?:test|spec)\.[cm]?[jt]sx?$/i.test(path)) return false;
+  if (!text?.trim() || !testFile(path)) return false;
   let found = false;
   const file = parseSource(path, text);
   visit(file, (n) => {

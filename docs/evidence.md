@@ -259,7 +259,7 @@ Start with `counts.before`, `counts.after` and `counts.net`. The same fields app
 
 ## Recognized test imports
 
-The checker follows `test`, `it`, `describe`, `expect` and hooks imported from Vitest, Vite+, Jest, `node:test`, Playwright, Rstest, `bun:test` and Mocha, and `expect` from Chai. It also follows them from a project's own module, such as `./fixtures`, `@/testing/fixtures` or `#fixtures`, when a test file uses the import to register a test with a callback. The import has to use a relative path, a `#` subpath, or an `@/` or `~/` alias. An unknown package that exports `test` is not treated as a runner.
+The checker follows `test`, `it`, `describe`, `expect` and hooks imported from Vitest, Vite+, Jest, `node:test`, Playwright, Rstest, `bun:test` and Mocha, and `expect` from Chai. It also follows them from a project's own module, such as `./fixtures`, `@/testing/fixtures` or `#fixtures`, when a test file uses the import to register a test with a callback, directly or through `const test = base.extend({...})`. The import has to use a relative path, a `#` subpath, or an `@/` or `~/` alias. An unknown package that exports `test` is not treated as a runner.
 
 Replacing a known runner with a local module produces one blocking `runner` finding for each of the affected names. The tests can look the same while the new module skips them, so check that it still runs them and declare the change.
 
