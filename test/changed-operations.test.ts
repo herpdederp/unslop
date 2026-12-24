@@ -175,6 +175,32 @@ test("calls that cross a control-flow boundary are moves even in the same call o
   assert.deepEqual(brief(list(guard, guard.replace("ok", "ready"))), [["changed", "condition", "ok"]]);
 });
 
+test("moving a call between exception paths or out of a callback changes when it runs", () => {
+  for (const [before, after] of [
+    ["try { send(); } catch {}", "try {} catch { send(); }"],
+    ["try { log(); send(); } finally { stop(); }", "try { log(); } finally { send(); stop(); }"],
+    ["try { log(); } catch { send(); }", "try { log(); } catch {} send();"],
+    ["items.forEach(item => { log(); send(); });", "items.forEach(item => { log(); }); send();"],
+    ["if (ok) { ready(() => { send(); }); }", "if (ok) { ready(() => {}); } send();"],
+    ["ready(() => { send(); }, () => {});", "ready(() => {}, () => { send(); });"],
+  ] as const) {
+    const wrap = (body: string) => `function f() { ${body} }`;
+    assert.deepEqual(brief(list(wrap(before), wrap(after))), [["moved", "call", "send()"]], before);
+  }
+  assert.deepEqual(list("ready(function () { send(); });", "ready((() => { send(); }));"), []);
+});
+
+test("rewriting one repeated guard leaves its unchanged calls in place", () => {
+  for (const [before, after] of [
+    ["if (a) first(); if (a) second();", "if (a) first(); if (b) second();"],
+    ["if (a) first(); if (b) second();", "if (b) first(); if (b) second();"],
+    ["while (a) read(); while (a) flush();", "while (a) read(); while (b) flush();"],
+  ] as const) {
+    assert.deepEqual(brief(list(before, after)), [["changed", "condition", "a"]], before);
+    assert.deepEqual(brief(list(after, before)), [["changed", "condition", "b"]], after);
+  }
+});
+
 test("loop conditions include properties, identifiers and calls without forcing the loop to run", () => {
   for (const before of [
     "while (state.ready) tick();",
@@ -219,6 +245,13 @@ test("the alignment table only covers the unmatched middle", (t) => {
     tables.mock.calls.map((c) => c.arguments),
     [[4]],
   );
+});
+
+test("a regex and a string with the same text are different arguments", () => {
+  const before = 'name.replace(/abc/g, "");';
+  assert.deepEqual(brief(list(before, 'name.replace("/abc/g", "");')), [
+    ["changed", "call", before.slice(0, -1)],
+  ]);
 });
 
 test("a repeated or reordered check is matched by its position", () => {
@@ -325,6 +358,18 @@ test("the command reads a commit or the working tree and never overwrites a file
   assert.equal(again.status, 2);
   assert.match(again.error, /EEXIST/);
   assert.equal(run(repo, "--head", "missing").status, 2);
+});
+
+test("the printed command preserves literal route parameters", (t) => {
+  const route = "src/routes/$id.ts";
+  const { repo, write } = fixture(t, {
+    [route]: original,
+    "src/route.test.ts": 'import {invoice} from "./routes/$id";',
+  });
+  write(route, original.replace(">=", ">"));
+  const result = run(repo, "--faults", join(repo, "first.json"));
+  assert.equal(result.status, 0, result.error);
+  assert.ok(result.out.includes("--target 'src/routes/$id.ts'"), result.out);
 });
 
 test("the printed command uses each file's closest tests, even behind an index file", (t) => {

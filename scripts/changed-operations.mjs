@@ -89,6 +89,7 @@ function shape(node, inCondition = false) {
       (n.dotDotDotToken ? "..." : "") + shape(n.name) + (n.initializer ? "=" + shape(n.initializer) : "")
     );
   if (ts.isIdentifier(n) || ts.isPrivateIdentifier(n) || ts.isNumericLiteral(n)) return n.text;
+  if (ts.isRegularExpressionLiteral(n)) return "regexp:" + n.text;
   if (ts.isLiteralExpression(n) || ts.isTemplateLiteralToken(n)) return JSON.stringify(n.text);
   if (ts.isPrefixUnaryExpression(n) || ts.isPostfixUnaryExpression(n))
     return ts.SyntaxKind[n.kind] + ts.tokenToString(n.operator) + shape(n.operand, inCondition);
@@ -154,10 +155,21 @@ const unguarded = { branch: -1, path: -1 };
 function controlOf(node, known) {
   if (known.has(node)) return known.get(node);
   const p = node.parent;
-  if (!p || ts.isFunctionLike(p)) return unguarded;
-  const outer = controlOf(p, known);
+  if (!p) return unguarded;
   let arm;
-  if (ts.isIfStatement(p) && node !== p.expression)
+  if (ts.isFunctionLike(p)) {
+    // A named helper has its own owner. An inline callback runs through
+    // its caller, possibly under a guard, and can move to a different slot.
+    if (!ts.isArrowFunction(p) && !ts.isFunctionExpression(p)) return unguarded;
+    let fn = p;
+    while (bare(fn.parent) === p) fn = fn.parent;
+    const caller = fn.parent;
+    if (!isCall(caller)) return unguarded;
+    const slot = caller.arguments?.indexOf(fn) ?? -1;
+    arm = ["callback:" + slot, shape(caller.expression, true)];
+  } else if (ts.isTryStatement(p))
+    arm = [node === p.tryBlock ? "try" : node === p.catchClause ? "catch" : "finally", ""];
+  else if (ts.isIfStatement(p) && node !== p.expression)
     arm = [node === p.thenStatement ? "then" : "else", shape(p.expression, true)];
   else if (ts.isConditionalExpression(p) && node !== p.condition)
     arm = [node === p.whenTrue ? "whenTrue" : "whenFalse", shape(p.condition, true)];
@@ -165,6 +177,7 @@ function controlOf(node, known) {
     arm = ["case:" + shape(node.expression, true), shape(p.parent.expression, true)];
   else if ((isLoop(p) || ts.isForOfStatement(p) || ts.isForInStatement(p)) && node === p.statement)
     arm = [ts.SyntaxKind[p.kind], shape(ts.isForStatement(p) ? p.condition : p.expression, true)];
+  const outer = controlOf(p, known);
   const control = arm
     ? {
         branch: numbered(JSON.stringify([outer.branch, arm[0]])),
@@ -347,8 +360,13 @@ function align(before, after) {
   if (!before.length || !after.length) return [];
   // Use the exact guard to distinguish neighboring branches. When a guard
   // itself was rewritten, keep matching its unchanged body by branch alone.
-  const paths = (ops) => new Set(ops.map((o) => o.control.path));
-  const shared = paths(before).intersection(paths(after));
+  // Count distinct arms, not their calls. If two guards become identical
+  // (or stop being identical), the surviving spelling is ambiguous.
+  const arms = (ops) => Map.groupBy(new Set(ops.map((o) => o.control)), (c) => c.path);
+  const from = arms(before),
+    to = arms(after);
+  const shared = new Set();
+  for (const [path, group] of from) if (group.length === to.get(path)?.length) shared.add(path);
   const position = ({ control }) => (shared.has(control.path) ? control.path : control.branch);
   const weight = (a, b) =>
     a.shape === b.shape && position(a) === position(b) ? 1024 + Number(a.context === b.context) : 0;
@@ -492,7 +510,15 @@ function unprotected(original, list, { repo, faults, json }, save) {
     ...new Set(usable.map((c) => c.path)).values().flatMap((path) => ["--target", path]),
     ...["--faults", faults, "--limit", String(usable.length), "--execute"],
   ];
-  const quoted = args.map((arg) => (/^[\w./:\\@-]+$/.test(arg) ? arg : `"${arg}"`)).join(" ");
+  // Dollar-prefixed route parameters are literal path components. Double
+  // quotes would expand them in both PowerShell and POSIX shells.
+  const quoted = args
+    .map((arg) => {
+      if (/^[\w./:@-]+$/.test(arg)) return arg;
+      const apostrophe = process.platform === "win32" ? "''" : "'\\''";
+      return "'" + arg.replaceAll("'", apostrophe) + "'";
+    })
+    .join(" ");
   return [
     "Run this on the original code. A surviving change applies only to the selected tests.",
     `It covers ${usable.length} of ${first.length} operations, with ${tests.length} of ${all.length} reachable test files.`,
