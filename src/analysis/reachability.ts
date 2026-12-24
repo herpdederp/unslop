@@ -95,6 +95,9 @@ function unusedLocal(node: ts.SignatureDeclaration, owner: ts.CallExpression | t
     ts.isTypeAssertionExpression(def)
   )
     def = def.parent;
+  // A standalone function expression is discarded. An immediately invoked
+  // one has a call as its parent and can register tests normally.
+  if (ts.isSourceFile(owner) && ts.isExpressionStatement(def)) return true;
   if (
     !(
       ts.isFunctionDeclaration(def) ||

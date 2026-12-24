@@ -45,6 +45,16 @@ test("called, exported and environment-dependent registrations do not block", ()
     assert.deepEqual(disabled(compare(after)), [], after);
 });
 
+test("removing the invocation from a standalone function leaves its tests unregistered", () => {
+  for (const fn of ["(function register(){" + row + "})", "(() => {" + row + "})"]) {
+    const called = fn + "();";
+    const discarded = fn + ";";
+    assert.equal(disabled(compare(discarded, head + called)).length, 1, fn);
+    assert.deepEqual(disabled(compare(called)), [], fn);
+    assert.deepEqual(disabled(compare(discarded + "// note", head + discarded)), [], fn);
+  }
+});
+
 test("an existing uncalled registration is not reported again", () => {
   const before = head + "function later(){" + row + "}";
   assert.equal(compare("function later(){" + row + "}//note", before).blocking, 0);
