@@ -35,7 +35,8 @@ const opposite = new Map([
   ["!=", "=="],
 ]);
 
-// Parentheses and type-only syntax don't affect what runs.
+// Ignore redundant grouping. The parser marks which accesses and calls still
+// short-circuit, so we keep those marks when building the operation's shape.
 function bare(n) {
   while (
     ts.isParenthesizedExpression(n) ||
@@ -87,6 +88,7 @@ function shape(node, inCondition = false) {
       (n.dotDotDotToken ? "..." : "") + shape(n.name) + (n.initializer ? "=" + shape(n.initializer) : "")
     );
   if (ts.isIdentifier(n) || ts.isPrivateIdentifier(n) || ts.isNumericLiteral(n)) return n.text;
+  if (ts.isRegularExpressionLiteral(n)) return "regexp:" + n.text;
   if (ts.isLiteralExpression(n) || ts.isTemplateLiteralToken(n)) return JSON.stringify(n.text);
   if (ts.isPrefixUnaryExpression(n) || ts.isPostfixUnaryExpression(n))
     return ts.SyntaxKind[n.kind] + ts.tokenToString(n.operator) + shape(n.operand, inCondition);
@@ -102,7 +104,7 @@ function shape(node, inCondition = false) {
     if (!ts.isTypeNode(child) || ts.isExpressionWithTypeArguments(child))
       parts.push(shape(child, inCondition));
   });
-  return ts.SyntaxKind[n.kind] + "(" + parts.join() + ")";
+  return (ts.isOptionalChain(n) ? "chain:" : "") + ts.SyntaxKind[n.kind] + "(" + parts.join() + ")";
 }
 // A guard also depends on where it leads. Longer branches have operations of their own.
 function exit(statement) {
@@ -146,11 +148,39 @@ function contextOf(node, known) {
   }
 }
 
+// The same calls in the same order can run on different paths. Match them
+// within a branch first, then allow the move pass to pair them across branches.
+const unguarded = { branch: -1, path: -1 };
+function controlOf(node, known) {
+  if (known.has(node)) return known.get(node);
+  const p = node.parent;
+  if (!p || ts.isFunctionLike(p)) return unguarded;
+  const outer = controlOf(p, known);
+  let arm;
+  if (ts.isIfStatement(p) && node !== p.expression)
+    arm = [node === p.thenStatement ? "then" : "else", shape(p.expression, true)];
+  else if (ts.isConditionalExpression(p) && node !== p.condition)
+    arm = [node === p.whenTrue ? "whenTrue" : "whenFalse", shape(p.condition, true)];
+  else if (ts.isCaseBlock(p))
+    arm = ["case:" + shape(node.expression, true), shape(p.parent.expression, true)];
+  else if ((isLoop(p) || ts.isForOfStatement(p) || ts.isForInStatement(p)) && node === p.statement)
+    arm = [ts.SyntaxKind[p.kind], shape(ts.isForStatement(p) ? p.condition : p.expression, true)];
+  const control = arm
+    ? {
+        branch: numbered(JSON.stringify([outer.branch, arm[0]])),
+        path: numbered(JSON.stringify([outer.path, ...arm])),
+      }
+    : outer;
+  known.set(node, control);
+  return control;
+}
+
 export function operations(path, text) {
   const file = parseSource(path, text);
   const found = [];
   const listed = new Set();
   const contexts = new Map();
+  const controls = new Map();
   const lineOf = (offset) => file.getLineAndCharacterOfPosition(offset).line + 1;
   const source = (n) => n.getText(file);
 
@@ -271,7 +301,7 @@ export function operations(path, text) {
       else if (p === bare(p)) break;
     }
     const parts = [n.expression, ...(n.arguments ?? [])].map((part) => shape(part));
-    const optional = n.questionDotToken ? "?." : "";
+    const optional = n.questionDotToken ? "?." : ts.isOptionalChain(n) ? "chain" : "";
     add(n, 3, [prefix, ts.SyntaxKind[n.kind], optional, ...parts], [callEdit(n)]);
   }
 
@@ -285,6 +315,7 @@ export function operations(path, text) {
       line: lineOf(start),
       owner: ownerOf(node),
       context: contextOf(node, contexts),
+      control: controlOf(node, controls),
       rank,
       code: code.replace(/\s+/g, " "),
       shape: numbered(identity.join("|")),
@@ -301,7 +332,7 @@ export function operations(path, text) {
     else if (ts.isConditionalExpression(n)) condition(n.condition, "ternary", n);
     else if (isLoop(n)) {
       const test = ts.isForStatement(n) ? n.condition : n.expression;
-      if (test && isCondition(bare(test))) condition(test, "loop", n);
+      if (test) condition(test, "loop", n);
     } else if (ts.isSwitchStatement(n)) choice(n);
     else if (isCondition(n) && !listed.has(n)) condition(n, "value", n);
     else if (isCall(n) && !listed.has(n)) call(n);
@@ -313,7 +344,14 @@ export function operations(path, text) {
 // Pairs operations in order (a longest common subsequence). When the same check appears more than once,
 // it prefers the copy whose surrounding code is also the same.
 function align(before, after) {
-  const weight = (a, b) => (a.shape === b.shape ? 1024 + Number(a.context === b.context) : 0);
+  if (!before.length || !after.length) return [];
+  // Use the exact guard to distinguish neighboring branches. When a guard
+  // itself was rewritten, keep matching its unchanged body by branch alone.
+  const paths = (ops) => new Set(ops.map((o) => o.control.path));
+  const shared = paths(before).intersection(paths(after));
+  const position = ({ control }) => (shared.has(control.path) ? control.path : control.branch);
+  const weight = (a, b) =>
+    a.shape === b.shape && position(a) === position(b) ? 1024 + Number(a.context === b.context) : 0;
   const pairs = [];
   let start = 0,
     m = before.length,
@@ -322,15 +360,17 @@ function align(before, after) {
     pairs.push([before[start], after[start++]]);
   while (m > start && n > start && weight(before[m - 1], after[n - 1]) > 1024)
     pairs.push([before[--m], after[--n]]);
-  // Leave a vast rewrite to the later passes instead of filling memory.
-  if ((m - start) * (n - start) > 1e7) return pairs;
-  const width = n + 1;
-  const best = new Uint32Array((m + 1) * width);
-  const at = (i, j) => best[i * width + j];
+  // Allocate only the unmatched rectangle, including its sentinel row and column.
+  const width = n - start + 1;
+  const cells = (m - start + 1) * width;
+  if (m === start || n === start || cells > 1e7) return pairs;
+  const best = new Uint32Array(cells);
+  const index = (i, j) => (i - start) * width + (j - start);
+  const at = (i, j) => best[index(i, j)];
   for (let i = m - 1; i >= start; i--)
     for (let j = n - 1; j >= start; j--) {
       const w = weight(before[i], after[j]);
-      best[i * width + j] = Math.max(at(i + 1, j), at(i, j + 1), w && at(i + 1, j + 1) + w);
+      best[index(i, j)] = Math.max(at(i + 1, j), at(i, j + 1), w && at(i + 1, j + 1) + w);
     }
   for (let i = start, j = start; i < m && j < n;) {
     const w = weight(before[i], after[j]);
@@ -453,7 +493,15 @@ function unprotected(original, list, { repo, faults }, save) {
     ...new Set(usable.map((c) => c.path)).values().flatMap((path) => ["--target", path]),
     ...["--faults", faults, "--limit", String(usable.length), "--execute"],
   ];
-  const quoted = args.map((arg) => (/^[\w./:\\@-]+$/.test(arg) ? arg : `"${arg}"`)).join(" ");
+  // Dollar-prefixed route parameters are literal path components. Double
+  // quotes would expand them in both PowerShell and POSIX shells.
+  const quoted = args
+    .map((arg) => {
+      if (/^[\w./:@-]+$/.test(arg)) return arg;
+      const apostrophe = process.platform === "win32" ? "''" : "'\\''";
+      return "'" + arg.replaceAll("'", apostrophe) + "'";
+    })
+    .join(" ");
   const all = new Set(paths.flatMap((path) => reaching.get(path).map((t) => t.test))).size;
   return [
     "To find what the tests don't protect, run this on the original code and look for changes that survived.",

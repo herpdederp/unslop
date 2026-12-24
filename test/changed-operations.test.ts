@@ -152,6 +152,82 @@ test("a lost await, negation, async or branch counts as a change", () => {
   }
 });
 
+test("calls that cross a control-flow boundary are moves even in the same call order", () => {
+  for (const [before, after] of [
+    ["if (ok) { log(); send(); }", "if (ok) { log(); } send();"],
+    ["if (ok) { log(); send(); } else { skip(); }", "if (ok) { log(); } else { send(); skip(); }"],
+    ["if (a) { log(); send(); } if (b) skip();", "if (a) log(); if (b) { send(); skip(); }"],
+    ["while (ok) { log(); send(); }", "while (ok) log(); send();"],
+    [
+      "switch (k) { case 1: send(); break; case 2: break; }",
+      "switch (k) { case 1: break; case 2: send(); break; }",
+    ],
+    [
+      "switch (k) { case 1: log(); send(); break; default: skip(); }",
+      "switch (k) { case 1: log(); break; default: send(); skip(); }",
+    ],
+  ] as const) {
+    const wrap = (body: string) => `function f() { ${body} }`;
+    assert.deepEqual(brief(list(wrap(before), wrap(after))), [["moved", "call", "send()"]], before);
+  }
+  assert.deepEqual(list("if (ok) send();", "if ((ok as boolean)) { send(); }"), []);
+  const guard = "if (ok) { log(); send(); }";
+  assert.deepEqual(brief(list(guard, guard.replace("ok", "ready"))), [["changed", "condition", "ok"]]);
+});
+
+test("loop conditions include properties, identifiers and calls without forcing the loop to run", () => {
+  for (const before of [
+    "while (state.ready) tick();",
+    "do { tick(); } while (state.ready);",
+    "for (; state.ready; ) tick();",
+  ]) {
+    const rows = list(before, before.replace("state.ready", "state.pending"));
+    assert.deepEqual(brief(rows), [["changed", "condition", "state.ready"]]);
+    assert.deepEqual(edits(rows[0]), ["state.ready => false"]);
+  }
+  assert.equal(list("while (ok) tick();", "while (!ok) tick();")[0]?.code, "ok");
+  assert.deepEqual(
+    operations(path, "while (ready()) tick();").map((o) => o.code),
+    ["ready()", "tick()"],
+  );
+  assert.deepEqual(
+    operations(path, "for (;;) tick();").map((o) => o.code),
+    ["tick()"],
+  );
+});
+
+test("grouping that ends optional chaining changes the operation", () => {
+  for (const [before, after] of [
+    ["user?.profile.name()", "(user?.profile).name()"],
+    ["user?.profile.name()", "(user?.profile.name)()"],
+    ["show(user?.profile[key])", "show((user?.profile)[key])"],
+    ["user?.get()()", "(user?.get())()"],
+  ] as const) {
+    assert.deepEqual(brief(list(before, after)), [["changed", "call", before]]);
+  }
+  assert.deepEqual(list("user?.profile.name()", "((user?.profile.name()))"), []);
+  assert.deepEqual(list("user?.profile?.name()", "(user?.profile)?.name()"), []);
+});
+
+test("the alignment table only covers the unmatched middle", (t) => {
+  const prefix = Array.from({ length: 250 }, (_, i) => `record(${i});`).join("\n");
+  const wrap = (middle: string) => `function f() { ${prefix}\n${middle}\nfinish(); }`;
+  const tables = t.mock.method(globalThis, "Uint32Array");
+  assert.deepEqual(brief(list(wrap("pay(1);"), wrap("pay(2);"))), [["changed", "call", "pay(1)"]]);
+  assert.deepEqual(brief(list(wrap("pay(1);"), wrap(""))), [["changed", "call", "pay(1)"]]);
+  assert.deepEqual(
+    tables.mock.calls.map((c) => c.arguments),
+    [[4]],
+  );
+});
+
+test("a regex and a string with the same text are different arguments", () => {
+  const before = 'name.replace(/abc/g, "");';
+  assert.deepEqual(brief(list(before, 'name.replace("/abc/g", "");')), [
+    ["changed", "call", before.slice(0, -1)],
+  ]);
+});
+
 test("a repeated or reordered check is matched by its position", () => {
   const before = `function f(a, b) {
   if (b === 0) return "";
@@ -256,6 +332,18 @@ test("the command reads a commit or the working tree and never overwrites a file
   assert.equal(again.status, 2);
   assert.match(again.error, /EEXIST/);
   assert.equal(run(repo, "--head", "missing").status, 2);
+});
+
+test("the printed command preserves literal route parameters", (t) => {
+  const route = "src/routes/$id.ts";
+  const { repo, write } = fixture(t, {
+    [route]: original,
+    "src/route.test.ts": 'import {invoice} from "./routes/$id";',
+  });
+  write(route, original.replace(">=", ">"));
+  const result = run(repo, "--faults", join(repo, "first.json"));
+  assert.equal(result.status, 0, result.error);
+  assert.ok(result.out.includes("--target 'src/routes/$id.ts'"), result.out);
 });
 
 test("the printed command uses each file's closest tests, even behind an index file", (t) => {
