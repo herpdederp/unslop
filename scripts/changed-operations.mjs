@@ -1,6 +1,6 @@
 // Lists the conditions and calls that a refactor changed, for Unslop-guided generation.
 // Reads code only. It never runs the project.
-import { writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import ts from "typescript";
 import { isSource, parseSource } from "../dist/src/analysis/syntax.js";
@@ -14,14 +14,15 @@ Lists each condition, call, loop and throw in the original code that a refactor 
 or moved, in the order to test them. One that now runs in another function or under other
 conditions has moved. That includes the first one after a new early return.
 Each comes with small changes in the format of behavior --faults.
-If every test that reaches an operation passes on its first change, nothing protects it.
+Treat surviving changes as inconclusive until all reachable tests have run successfully.
 A new test should pass on the original and fail on every change listed. Where a change makes the
 code throw, behavior needs an assertion that notices, such as expect(() => f(x)).not.toThrow().
 
 --base defaults to HEAD, and --head to the working tree. With several --head values the list
 covers all of them, without saying which version an operation came from.
 --faults saves the first change of each operation, up to 32, and prints the behavior command that
-tries them on the closest tests. It also adds every test file that reaches each operation to the JSON.`;
+tries them on the closest tests. The JSON includes reachable tests and batches for reruns. When a
+batch reaches only some targets, its changes go in FILE.rerun-N.json alongside the --faults file.`;
 
 const kinds = ["ordered comparison", "condition with several parts", "condition", "throw", "call"];
 const boundary = new Map([
@@ -49,6 +50,22 @@ function bare(n) {
   )
     n = n.expression;
   return n;
+}
+// Look through the same grouping and type annotations when inspecting how a value is used.
+function enclosing(n) {
+  let p = n.parent;
+  while (bare(p) !== p) p = p.parent;
+  return p;
+}
+function returnedLocal(declaration) {
+  if (!ts.isIdentifier(declaration.name)) return false;
+  const statement = declaration.parent.parent;
+  if (!ts.isVariableStatement(statement)) return false;
+  const statements = statement.parent.statements;
+  const next = statements?.[statements.indexOf(statement) + 1];
+  if (!next || !ts.isReturnStatement(next) || !next.expression) return false;
+  const value = bare(next.expression);
+  return ts.isIdentifier(value) && value.text === declaration.name.text;
 }
 const operator = (n) => (ts.isBinaryExpression(n) ? ts.tokenToString(n.operatorToken.kind) : undefined);
 const isLogical = (n) => ["&&", "||", "??"].includes(operator(n));
@@ -121,22 +138,49 @@ function exit(statement) {
   return ts.isBreakOrContinueStatement(last) ? ts.SyntaxKind[last.kind] : "...";
 }
 
-const isJump = (n) => ts.isReturnStatement(n) || ts.isThrowStatement(n) || ts.isBreakOrContinueStatement(n);
-// When a branch ends early, its condition also decides whether the rest of the function, loop or switch
-// runs, and whether a loop around it goes on.
+const endsPath = (n) => n && (ts.isReturnStatement(n) || ts.isThrowStatement(n));
+const isJump = (n) => endsPath(n) || ts.isBreakOrContinueStatement(n);
+// Only later statements along this path can be skipped. Walking out one block at a time
+// excludes sibling branches, exception handlers and finally blocks that still run.
 function restAfter(n) {
   const jump = [n.thenStatement, n.elseStatement].map(lastOf).find((end) => end && isJump(end));
   if (!jump) return;
-  let scope = n.parent,
-    loop;
-  for (; scope.parent && !ts.isFunctionLike(scope); scope = scope.parent) {
-    if (ts.isBreakStatement(jump) && ts.isSwitchStatement(scope)) break;
+  const ranges = [];
+  let loop;
+  for (
+    let child = n, scope = n.parent;
+    scope && !ts.isFunctionLike(scope);
+    child = scope, scope = scope.parent
+  ) {
+    if (scope.statements && child.end < scope.statements.end) {
+      ranges.push([child.end, scope.statements.end]);
+      // Include the value of an existing return, but nothing past it.
+      if (endsPath(scope.statements.at(-1))) break;
+    }
+    if (ts.isTryStatement(scope)) {
+      if (child === scope.tryBlock && scope.catchClause && ts.isThrowStatement(jump)) break;
+      if (endsPath(lastOf(scope.finallyBlock))) break;
+    }
+    if (ts.isCaseBlock(scope)) {
+      // A case can fall through to later statements, without evaluating their case expressions.
+      const { clauses } = scope;
+      for (let i = clauses.indexOf(child) + 1; i < clauses.length; i++) {
+        const last = clauses[i - 1].statements.at(-1);
+        if (last && isJump(last)) break;
+        const { pos, end } = clauses[i].statements;
+        if (pos < end) ranges.push([pos, end]);
+      }
+    }
+    if (jump.label && ts.isLabeledStatement(scope) && scope.label.text === jump.label.text) break;
+    if (!jump.label && ts.isBreakStatement(jump) && ts.isSwitchStatement(scope)) break;
     if (!ts.isIterationStatement(scope, false)) continue;
-    if (!ts.isContinueStatement(jump))
-      loop ??= ts.isForStatement(scope) ? scope.condition : scope.expression;
-    if (ts.isBreakOrContinueStatement(jump)) break;
+    if (!ts.isContinueStatement(jump)) {
+      const test = ts.isForStatement(scope) ? scope.condition : scope.expression;
+      loop ??= isLoop(scope) ? test : bare(test);
+    }
+    if (!jump.label && ts.isBreakOrContinueStatement(jump)) break;
   }
-  return { start: n.end, end: scope.end, loop: loop?.getStart() };
+  return { ranges, loop: loop?.getStart() };
 }
 
 // Equal text gets the same number, so comparing long pieces of code stays cheap.
@@ -342,13 +386,20 @@ export function operations(path, text) {
 
   function call(n) {
     let prefix = "";
-    for (let p = n.parent; ; p = p.parent) {
+    for (let p = enclosing(n); ; p = enclosing(p)) {
       if (ts.isAwaitExpression(p) || ts.isPrefixUnaryExpression(p) || ts.isTypeOfExpression(p))
         prefix += ts.SyntaxKind[p.kind] + (p.operator ?? "");
-      else if (p === bare(p) && !ts.isVoidExpression(p)) {
-        // A lost return, throw or for await changes what becomes of the result.
-        if (ts.isThrowStatement(p) || ts.isExpressionStatement(p) || p.awaitModifier)
-          prefix += ts.SyntaxKind[p.kind];
+      else if (ts.isVoidExpression(p)) {
+        // An expression statement already discards the value.
+        if (!ts.isExpressionStatement(enclosing(p))) prefix += "void";
+      } else {
+        if (
+          ts.isReturnStatement(p) ||
+          ts.isArrowFunction(p) ||
+          (ts.isVariableDeclaration(p) && returnedLocal(p))
+        )
+          prefix += "return";
+        else if (ts.isThrowStatement(p) || ts.isExpressionStatement(p)) prefix += ts.SyntaxKind[p.kind];
         break;
       }
     }
@@ -359,6 +410,11 @@ export function operations(path, text) {
 
   function add(node, rank, identity, changes, { code = source(node), rest } = {}) {
     const start = node.getStart(file);
+    // A call or logical expression already has its own operation. Keep the iteration
+    // semantics on that same operation, even when the iterable is parenthesized.
+    const parent = enclosing(node);
+    if ((ts.isForOfStatement(parent) || ts.isForInStatement(parent)) && bare(parent.expression) === node)
+      identity = [ts.SyntaxKind[parent.kind], !!parent.awaitModifier, ...identity];
     const seen = new Set();
     found.push({
       path,
@@ -389,8 +445,7 @@ export function operations(path, text) {
     } else if (ts.isForOfStatement(n) || ts.isForInStatement(n)) {
       // What a loop goes through decides how often it runs.
       const items = bare(n.expression);
-      if (!isCall(items) && !isCondition(items))
-        add(n.expression, 2, [ts.SyntaxKind[n.kind], !!n.awaitModifier, shape(items)], [edit(items, "[]")]);
+      if (!isCall(items) && !isCondition(items)) add(items, 2, [shape(items)], [edit(items, "[]")]);
     } else if (ts.isThrowStatement(n) && !isCall(bare(n.expression))) {
       // A guard covers the throw it ends with. Others, such as a rethrow, need a listing of their own.
       const p = ts.isBlock(n.parent) ? n.parent.parent : n.parent;
@@ -481,8 +536,11 @@ function affected(changes) {
   // or else whatever the loop around it goes through. An exit that replaces another is listed already.
   const next = (groups, gone) => (exit) => {
     const stayed = groups.get(home(exit)).filter((o) => !gone.has(o));
-    const { start, end, loop } = exit.rest;
-    return stayed.find((o) => o.start >= start && o.end <= end) ?? stayed.find((o) => o.start === loop);
+    const { ranges, loop } = exit.rest;
+    return (
+      stayed.find((o) => ranges.some(([start, end]) => o.start >= start && o.end <= end)) ??
+      stayed.find((o) => o.start === loop)
+    );
   };
   const replaced = [...left].filter((o) => o.rest).map(next(homes, left));
   const skipped = [...spare].filter((o) => o.rest).map(next(now, spare));
@@ -548,35 +606,12 @@ function testsReaching({ repo, base }, paths) {
   return { reaching: steps, unreadable: all.filter((test) => !tests.includes(test)) };
 }
 
-// Saves the first changes and returns the command that shows which ones the existing tests miss.
-function unprotected(original, list, { repo, faults }, save) {
-  const first = list.operations.flatMap((o) => o.changes.slice(0, 1));
-  const paths = [...new Set(first.map((c) => c.path))];
-  const { reaching, unreadable } = testsReaching(original, paths);
-  list.tests = Object.fromEntries([...reaching].map(([path, found]) => [path, found.map((t) => t.test)]));
-  const untested = paths.filter((path) => !reaching.get(path).length);
-  // One test file that behavior can't run spoils the whole result, and tests further away often need a
-  // setup of their own. Start with each file's closest tests, taking turns at the 12 that behavior accepts.
-  const turns = paths.flatMap((path) => {
-    const found = reaching.get(path);
-    return found.map((t, turn) => ({ test: t.test, turn, closest: t.depth === found[0].depth }));
-  });
-  turns.sort((a, b) => a.turn - b.turn);
-  const tests = [...new Set(turns.filter((t) => t.closest).map((t) => t.test))].slice(0, 12);
-  const further = [...new Set(turns.map((t) => t.test))].filter((test) => !tests.includes(test));
-  const usable = first.filter((c) => reaching.get(c.path).some((t) => tests.includes(t.test))).slice(0, 32);
-  const notes = [
-    untested.length && `behavior can't follow an import from any test to ${untested.join(", ")}.`,
-    unreadable.length && `behavior can't read what these tests need: ${unreadable.join(", ")}.`,
-  ].filter(Boolean);
-  const nothing = "It can't show what protects these operations, so nothing was saved.";
-  if (!usable.length) return [...notes, nothing].join("\n");
-  save(faults, usable);
+function behaviorCommand(repo, base, { files, targets, faults, limit }) {
   const args = [
-    ...["--repo", repo, "--base", list.base, "--head", list.base],
-    ...tests.flatMap((path) => ["--file", path]),
-    ...new Set(usable.map((c) => c.path)).values().flatMap((path) => ["--target", path]),
-    ...["--faults", faults, "--limit", String(usable.length), "--execute"],
+    ...["--repo", repo, "--base", base, "--head", base],
+    ...files.flatMap((path) => ["--file", path]),
+    ...targets.flatMap((path) => ["--target", path]),
+    ...["--faults", faults, "--limit", String(limit), "--execute"],
   ];
   // Dollar-prefixed route parameters are literal path components. Double
   // quotes would expand them in both PowerShell and POSIX shells.
@@ -587,19 +622,76 @@ function unprotected(original, list, { repo, faults }, save) {
       return "'" + arg.replaceAll("'", apostrophe) + "'";
     })
     .join(" ");
+  return "node dist/src/cli.js behavior " + quoted;
+}
+
+// Saves the first changes and returns the commands that show which ones the existing tests miss.
+function unprotected(original, list, { repo, faults, json, out }, save) {
+  const first = list.operations.flatMap((o) => o.changes.slice(0, 1));
+  const paths = [...new Set(first.map((c) => c.path))];
+  const { reaching, unreadable } = testsReaching(original, paths);
+  list.tests = Object.fromEntries([...reaching].map(([path, found]) => [path, found.map((t) => t.test)]));
+  const untested = paths.filter((path) => !reaching.get(path).length);
+  // One test file that behavior can't run spoils the whole result, and tests further away often need a
+  // setup of their own. Start with each file's closest tests, taking turns at the 12 that behavior accepts.
+  const turns = paths.flatMap((path) => {
+    const found = reaching.get(path);
+    return found.map((t, turn) => ({ path, test: t.test, turn, closest: t.depth === found[0].depth }));
+  });
+  turns.sort((a, b) => a.turn - b.turn);
+  const tests = [...new Set(turns.filter((t) => t.closest).map((t) => t.test))].slice(0, 12);
+  const byTest = Map.groupBy(turns, (t) => t.test);
+  const reachable = (files) => new Set(files.flatMap((file) => byTest.get(file).map((t) => t.path)));
+  const closest = reachable(tests);
+  const usable = first.filter((c) => closest.has(c.path)).slice(0, 32);
+  const notes = [
+    untested.length && `behavior can't follow an import from any test to ${untested.join(", ")}.`,
+    unreadable.length && `behavior can't read what these tests need: ${unreadable.join(", ")}.`,
+  ].filter(Boolean);
+  const nothing = "It can't show what protects these operations, so nothing was saved.";
+  if (!usable.length) return [...notes, nothing].join("\n");
+  // behavior validates every target and every saved change against the selected tests.
+  // Reuse a fault file only when the whole set of reachable targets is the same.
+  const saved = new Map();
+  function batch(files) {
+    const reached = reachable(files);
+    const changes = usable.filter((c) => reached.has(c.path));
+    const targets = [...new Set(changes.map((c) => c.path))];
+    const key = JSON.stringify(targets);
+    if (!saved.has(key)) {
+      const name = saved.size ? `${faults}.rerun-${saved.size}.json` : faults;
+      save(name, changes);
+      saved.set(key, name);
+    }
+    return { files, targets, faults: saved.get(key), limit: changes.length };
+  }
+  const initial = batch(tests);
+  const further = [...byTest.keys()].filter(
+    (test) => !tests.includes(test) && byTest.get(test).some((t) => initial.targets.includes(t.path)),
+  );
+  list.reruns = [];
+  for (let i = 0; i < further.length; i += 12) {
+    const plan = batch(further.slice(i, i + 12));
+    list.reruns.push({ ...plan, command: behaviorCommand(repo, list.base, plan) });
+  }
+  // When the full plan is available in JSON, keep the printed preview to one batch.
+  const preview = (json || out) && list.reruns.length > 1;
   const next =
     further.slice(0, 12).join(", ") + (further.length > 12 ? ` and ${further.length - 12} more` : "");
   return [
     "Run this on the original code to see which changes the existing tests miss.",
-    `It covers ${usable.length} of ${first.length} operations, with the closest ${tests.length} of ${tests.length + further.length} test files that reach them.`,
+    `It covers ${usable.length} of ${first.length} operations, with the closest ${tests.length} of ${byTest.size} test files that reach them.`,
     ...notes,
-    "\n  node dist/src/cli.js behavior " + quoted + "\n",
+    "\n  " + behaviorCommand(repo, list.base, initial) + "\n",
     "- If oldBase doesn't pass, a test file can't run in behavior's setup. Run each one alone with --limit 0,",
     "  without --target and --faults, and leave out those that fail.",
     "- A change that survived passes all of these tests." +
       (further.length
         ? ` Before calling its operation unprotected, rerun it with\n  the tests further away, up to 12 at a time: ${next}.`
         : ""),
+    ...(preview ? list.reruns.slice(0, 1) : list.reruns).map((plan) => "  " + plan.command),
+    ...(preview ? [`  The JSON includes all ${list.reruns.length} commands under reruns.`] : []),
+    "- Coverage is partial for any operation with skipped, unreadable or failed test files.",
     "- A change that is inconclusive while oldBase passes usually made the tests crash or hang. An ordinary",
     "  run would catch that too. behavior prints the reason.",
   ].join("\n");
@@ -626,10 +718,16 @@ function main() {
     base: projects[0].base.version,
     operations: listOperations(projects.map((p) => p.changes)),
   };
-  const save = (path, value) =>
-    writeFileSync(path, JSON.stringify(value, null, 2) + "\n", { flag: "wx", mode: 0o600 });
+  // Check the entire batch before creating the first file. Keep exclusive creation for races.
+  const outputs = new Map();
+  const save = (path, value) => {
+    if (outputs.has(path) || existsSync(path)) throw new LineError("EEXIST: output already exists " + path);
+    outputs.set(path, value);
+  };
   const command = v.faults && list.operations.length && unprotected(projects[0], list, v, save);
   if (v.out) save(v.out, list);
+  for (const [path, value] of outputs)
+    writeFileSync(path, JSON.stringify(value, null, 2) + "\n", { flag: "wx", mode: 0o600 });
   if (command && v.json) console.error(command);
   if (omitted.size) console.error("Not read: " + [...omitted].join(", "));
   if (v.json) return console.log(JSON.stringify(list, null, 2));

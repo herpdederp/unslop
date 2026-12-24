@@ -243,6 +243,37 @@ test("a new early exit lists the first operation it can skip", () => {
   }
 });
 
+test("an early exit skips only operations on the path that would have continued", () => {
+  for (const [body, jump, expected] of [
+    ["try { prepare(); HERE } finally { cleanup(); } commit();", "return", "commit()"],
+    ["try { prepare(); HERE } finally { cleanup(); }", "return", undefined],
+    ["if (ok) { try { prepare(); HERE } finally { cleanup(); } return 1; } commit();", "return", undefined],
+    ["if (ok) { prepare(); HERE return save(); } commit();", "return", "save()"],
+    ["try { prepare(); HERE } finally { cleanup(); return; } commit();", "return", undefined],
+    ["try { prepare(); HERE } catch (e) { record(e); } commit();", "return", "commit()"],
+    ["if (ok) { prepare(); HERE } else { record(); } commit();", "return", "commit()"],
+    ["try { HERE save(); } catch (e) { record(e); } commit();", "throw err", "save()"],
+    ["try { prepare(); HERE } catch (e) { record(e); } commit();", "throw err", undefined],
+    ["try { prepare(); } catch (e) { HERE } finally { cleanup(); } commit();", "throw e", "commit()"],
+    ["switch (k) { case 0: prepare(); HERE case 1: save(); break; }", "break", "save()"],
+    ["switch (k) { case 0: prepare(); HERE break; case 1: save(); }", "break", undefined],
+    ["outer: { if (ok) { prepare(); HERE } save(); } commit();", "break outer", "save()"],
+    ["outer: { if (ok) { prepare(); HERE } } commit();", "break outer", undefined],
+    [
+      "for (const x of xs) { try { prepare(); HERE } catch { warn(); } finally { tick(); } save(x); }",
+      "continue",
+      "save(x)",
+    ],
+  ] as const) {
+    const wrap = (edit: string) => `function run(stop) { ${body.replace("HERE", edit)} }`;
+    assert.deepEqual(
+      brief(list(wrap(""), wrap(`if (stop) ${jump};`))),
+      expected ? [["moved", "call", expected]] : [],
+      body,
+    );
+  }
+});
+
 test("a lost return, throw or rethrow counts as a change", () => {
   const wrap = (body: string) => `function f(a) { ${body} }`;
   for (const [before, after, code] of [
@@ -258,6 +289,23 @@ test("a lost return, throw or rethrow counts as a change", () => {
   }
 });
 
+test("discarding a call result changes the operation, but returning it through a local does not", () => {
+  const wrap = (body: string) => `async function f() { ${body} }`;
+  const before = wrap("return save();");
+  for (const body of [
+    "return void save();",
+    "const saved = save(); return false;",
+    "const saved = save();",
+  ])
+    assert.deepEqual(brief(list(before, wrap(body))), [["changed", "call", "save()"]], body);
+  assert.deepEqual(brief(list(wrap("throw fail();"), wrap("throw void fail();"))), [
+    ["changed", "call", "fail()"],
+  ]);
+  assert.deepEqual(list(before, wrap("const saved = (save() as number); return (saved);")), []);
+  assert.deepEqual(list("const f = () => save();", "const f = () => { return save(); };"), []);
+  assert.deepEqual(list(wrap("save();"), wrap("void (save());")), []);
+});
+
 test("what a loop goes through is listed, and so is a lost for await", () => {
   const [items, ...others] = list("for (const x of xs) tick();", "for (const x of ys) tick();");
   assert.deepEqual([items?.status, items?.code, edits(items), others], ["changed", "xs", ["xs => []"], []]);
@@ -266,6 +314,22 @@ test("what a loop goes through is listed, and so is a lost for await", () => {
     ["for await (const x of read()) tick();", "read()"],
   ] as const)
     assert.equal(list(before, before.replace(" await", ""))[0]?.code, code);
+});
+
+test("a fallback iterable keeps its loop kind and await modifier in one operation", () => {
+  const loop = (form: string) =>
+    `async function f(xs) { ${form} (const x of (xs ?? [])) result.push(typeof x); }`;
+  const rows = list(loop("for await"), loop("for"));
+  assert.deepEqual(brief(rows), [["changed", "condition with several parts", "xs ?? []"]]);
+  assert.deepEqual(edits(rows[0]), ["xs ?? [] => []", "xs ?? [] => xs"]);
+  assert.deepEqual(list(loop("for await"), loop("for await").replace("(xs ?? [])", "xs ?? []")), []);
+  for (const items of ["(xs ?? [])", "read()"]) {
+    const before = `for (const x of ${items}) {}`;
+    assert.deepEqual(
+      list(before, before.replace(" of ", " in ")).map((o) => o.code),
+      [items === "read()" ? items : "xs ?? []"],
+    );
+  }
 });
 
 test("code that doesn't parse can't hang the script", () => {
@@ -530,6 +594,59 @@ test("a direct importer cannot hide a boundary test behind a re-export", (t) => 
   });
 });
 
+test("an indirect rerun uses only the targets and saved changes its tests reach", (t) => {
+  const { repo, base, write } = fixture(t, {
+    [path]: original,
+    "src/b.ts": original,
+    "src/index.ts": 'export { invoice } from "./a";',
+    "src/a.test.ts": 'import { invoice } from "./a"; check(invoice(99), 99);',
+    "src/b.test.ts": 'import { invoice } from "./b"; check(invoice(99), 99);',
+    "src/barrel.test.ts": 'import { invoice } from "./index"; check(invoice(100), 90);',
+  });
+  for (const file of [path, "src/b.ts"]) write(file, original.replace(">=", ">"));
+  const faults = join(repo, "first.json");
+  const result = run(repo, "--faults", faults, "--json");
+  assert.equal(result.status, 0, result.error);
+  const saved: Change[] = JSON.parse(readFileSync(faults, "utf8"));
+  assert.deepEqual(
+    saved.map((c) => c.path),
+    [path, "src/b.ts"],
+  );
+  const { reruns } = JSON.parse(result.out);
+  assert.equal(reruns?.length, 1);
+  const [next] = reruns;
+  assert.deepEqual(next.files, ["src/barrel.test.ts"]);
+  assert.deepEqual(next.targets, [path]);
+  assert.equal(next.limit, 1);
+  const subset = JSON.parse(readFileSync(next.faults, "utf8"));
+  assert.deepEqual(subset, saved.slice(0, 1));
+  const commands = result.error.split("\n").filter((s) => s.includes("node dist/src/cli.js behavior"));
+  assert.equal(commands.length, 2);
+  const rerun = commands[1]?.trim();
+  assert(rerun);
+  assert.equal(rerun, next.command);
+  assert.match(rerun, /--file src\/barrel\.test\.ts --target src\/a\.ts --faults /);
+  assert(rerun.includes(next.faults));
+  assert.match(rerun, /--limit 1 --execute$/);
+  const plan = behavior(project(repo, base, base), {
+    file: next.files,
+    target: next.targets,
+    faults: subset,
+    limit: next.limit,
+  });
+  assert("faults" in plan && plan.faults.length === 1);
+  assert.equal(plan.faults[0]?.path, path);
+
+  // An existing rerun file must not leave a new first pass beside stale changes.
+  const fresh = join(repo, "again.json");
+  write("again.json.rerun-1.json", "keep");
+  const collision = run(repo, "--faults", fresh);
+  assert.equal(collision.status, 2);
+  assert.match(collision.error, /EEXIST/);
+  assert.equal(readFileSync(fresh + ".rerun-1.json", "utf8"), "keep");
+  assert(!existsSync(fresh));
+});
+
 test("the test cap leaves a named, inconclusive remainder", (t) => {
   const { repo, write, commit } = fixture(t, { [path]: original });
   for (let i = 0; i < 13; i++)
@@ -537,7 +654,12 @@ test("the test cap leaves a named, inconclusive remainder", (t) => {
   commit();
   write(path, extracted("subtotal > 100"));
   const { out } = run(repo, "--faults", join(repo, "first.json"));
-  assert.equal(out.match(/ --file /g)?.length, 12);
+  assert.equal(out.match(/ --file /g)?.length, 13);
+  const commands = out.split("\n").filter((s) => s.includes("node dist/src/cli.js behavior"));
+  assert.deepEqual(
+    commands.map((s) => s.match(/ --file /g)?.length),
+    [12, 1],
+  );
   assert.match(out, /the closest 12 of 13 test files/);
   assert.match(out, /Before calling its operation unprotected, rerun it .*: src\/t12\.test\.ts\./s);
   assert.match(out, /inconclusive while oldBase passes/);
@@ -553,8 +675,19 @@ test("files take turns at the 12 tests, and only the next 12 are named", (t) => 
   write("src/z.test.ts", 'import { invoice } from "./z";');
   commit();
   for (const file of [path, "src/z.ts"]) write(file, extracted("subtotal > 100"));
-  const { out } = run(repo, "--faults", join(repo, "first.json"));
+  const file = join(repo, "operations.json");
+  const { out } = run(repo, "--faults", join(repo, "first.json"), "--out", file);
   assert.match(out, / --file src\/z\.test\.ts /);
   assert.match(out, /the closest 12 of 27 test files/);
   assert(out.includes(names.slice(11, 23).join(", ") + " and 3 more"), out);
+  assert(!out.includes("src/t23.test.ts"));
+  assert.match(out, /JSON includes all 2 commands under reruns/);
+  const { reruns } = JSON.parse(readFileSync(file, "utf8"));
+  assert.equal(reruns.length, 2);
+  assert.deepEqual(reruns[0].files, names.slice(11, 23));
+  assert.deepEqual(reruns[1].files, names.slice(23));
+  assert.match(reruns[1].command, /--file src\/t23\.test\.ts .*--target src\/a\.ts --faults /);
+  assert.deepEqual(reruns[1].targets, [path]);
+  assert.equal(reruns[0].faults, reruns[1].faults);
+  assert.equal(reruns[1].limit, 1);
 });
