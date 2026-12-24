@@ -1,0 +1,307 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { test } from "node:test";
+import { pathToFileURL } from "node:url";
+import { behavior } from "../src/review/behavior.js";
+import { focusOf, planFaults } from "../src/review/faults.js";
+import { project } from "../src/review/project.js";
+import { fixture } from "./review-fixture.js";
+
+type Change = { path: string; from: string; to: string; line: number };
+type Version = { path: string; before: string | undefined; after: string | undefined }[];
+type Listed = {
+  id: number;
+  path: string;
+  line: number;
+  function: string;
+  kind: string;
+  code: string;
+  status?: string;
+  changes: Change[];
+};
+const script = resolve("scripts/changed-operations.mjs");
+const {
+  listOperations,
+  operations,
+}: {
+  listOperations(versions: Version[]): Listed[];
+  operations(path: string, text: string): Pick<Listed, "line" | "code" | "changes">[];
+} = await import(pathToFileURL(script).href);
+const path = "src/a.ts";
+const list = (before: string, ...after: string[]): Listed[] =>
+  listOperations(after.map((text) => [{ path, before, after: text }]));
+const brief = (rows: Listed[]) => rows.map((o) => [o.status, o.kind, o.code]);
+const edits = (o: Listed | undefined) => o?.changes.map((c) => c.from + " => " + c.to);
+
+const original = `export function invoice(subtotal: number) {
+  const discount = subtotal >= 100 ? subtotal * 0.1 : 0;
+  return subtotal - discount;
+}
+`;
+const extracted = (rule: string) => `export function invoice(subtotal: number) {
+  return subtotal - discountFor(subtotal);
+}
+const discountFor = (subtotal: number) => (${rule} ? subtotal * 0.1 : 0);
+`;
+
+test("an extracted rule is listed with a change for the limit and for each side of it", () => {
+  const [moved, ...others] = list(original, extracted("subtotal >= 100"));
+  assert.equal(others.length, 0);
+  assert.deepEqual(
+    [moved?.status, moved?.function, moved?.line, moved?.kind],
+    ["moved", "invoice", 2, "ordered comparison"],
+  );
+  assert.deepEqual(moved?.changes, [
+    { path, from: "subtotal >= 100", to: "subtotal > 100", line: 2 },
+    { path, from: "subtotal >= 100", to: "subtotal === 100", line: 2 },
+    { path, from: "subtotal >= 100", to: "true", line: 2 },
+  ]);
+  assert.deepEqual(brief(list(original, extracted("subtotal > 100"))), [
+    ["changed", "ordered comparison", "subtotal >= 100"],
+  ]);
+  assert.deepEqual(edits(list("export const big = (n) => n > 3;", "export const big = () => true;")[0]), [
+    "n > 3 => n >= 3",
+    "n > 3 => n !== 3",
+    "n > 3 => false",
+  ]);
+});
+
+test("several versions share one list that does not say where an operation came from", () => {
+  const rows = list(original, extracted("subtotal >= 100"), extracted("subtotal > 100"));
+  assert.deepEqual(brief(rows), [[undefined, "ordered comparison", "subtotal >= 100"]]);
+  const both = "export function f(a, b) { if (a) return 1; if (b === 2) return 3; return 4; }";
+  const twins = list(both, both.replace("if (a)", "if (!a)"), both.replace("b === 2", "b == 2"));
+  assert.deepEqual(
+    twins.map((o) => [o.id, o.code]),
+    [
+      [1, "a"],
+      [2, "b === 2"],
+    ],
+  );
+});
+
+test("formatting, comments, types and a function moved to another file change nothing", () => {
+  const before = `export function f(a: string, b?: number) {
+  // Skip blanks.
+  if ((a as string) === 'x' && (b! > 2)) { return g<string>(a, "y"); }
+  return h({ a, b: b }, function (this: Window, x) { return x.id; });
+}`;
+  const after = `export function f(a, b) {
+  if (a === "x" && b > 2)
+    return g(a, 'y');
+  return h({ a: a, b }, (x) => x.id);
+}`;
+  assert.deepEqual(list(before, after), []);
+  const move = [
+    { path, before, after: undefined },
+    { path: "src/b.ts", before: undefined, after: before },
+  ];
+  assert.deepEqual(listOperations([move]), []);
+});
+
+test("each part of a condition gets a change that drops it", () => {
+  const code = `export function cost(user, total) {
+  if (!user || (user.country !== "US" && total < 50)) return 9;
+  return 5;
+}`;
+  const [guard, ...others] = list(code, code.replace("return 9", "return 8"));
+  assert.equal(others.length, 0);
+  assert.equal(guard?.kind, "ordered comparison");
+  const whole = '!user || (user.country !== "US" && total < 50)';
+  assert.deepEqual(edits(guard), [
+    "total < 50 => total <= 50",
+    "total < 50 => total !== 50",
+    whole + ' => (user.country !== "US" && total < 50)',
+    'user.country !== "US" && total < 50 => total < 50',
+    'user.country !== "US" && total < 50 => user.country !== "US"',
+    whole + " => false",
+    whole + " => true",
+  ]);
+  const fallback = "export const name = (user) => user.name ?? {};";
+  assert.deepEqual(edits(list(fallback, "export const name = (user) => user.name;")[0]), [
+    "user.name ?? {} => ({})",
+    "user.name ?? {} => user.name",
+  ]);
+  const pick = `export function price(plan) {
+  switch (plan) {
+    case "free": return 0;
+    case "team": return 20;
+    default: return 5;
+  }
+}`;
+  const [choice] = list(pick, pick.replace("return 20", "return 25"));
+  assert.deepEqual([choice?.kind, choice?.code], ["condition with several parts", "switch (plan)"]);
+  assert.deepEqual(edits(choice), ['"free" => Symbol()', '"team" => Symbol()']);
+});
+
+test("a lost await, negation, async or branch counts as a change", () => {
+  for (const [before, after, code] of [
+    ["await save(a, b);", "save(a, b);", "save(a, b)"],
+    ["return !valid(a);", "return valid(a);", "!valid(a)"],
+    ["run(async () => go(a));", "run(() => go(a));", "run(async () => go(a))"],
+    ["return a?.trim();", "return a.trim();", "a?.trim()"],
+    ["if (a) return true; stop();", "if (a) return false; stop();", "a"],
+    ["return a ? 1 : 2;", "return a ? 2 : 1;", "a"],
+    ["send(b, a ? 1 : 2);", "send(b, !(a ? 1 : 2));", "send(b, a ? 1 : 2)"],
+  ] as const) {
+    const wrap = (body: string) => `async function f(a, b) { ${body} }`;
+    const [first] = list(wrap(before), wrap(after));
+    assert.deepEqual([first?.status, first?.code], ["changed", code], before);
+  }
+});
+
+test("a repeated or reordered check is matched by its position", () => {
+  const before = `function f(a, b) {
+  if (b === 0) return "";
+  const one = a.length > 2 ? "x" : "";
+  const two = a.length > 2 ? "x" : "";
+  if (!a) throw new TypeError("a");
+  if (!b) return one;
+  return two;
+}`;
+  for (const [name, line] of [
+    ["one", 3],
+    ["two", 4],
+  ] as const) {
+    const after = before
+      .replace("b === 0", "b == 0")
+      .replace(name + " = a.length > 2", name + " = a.length > 3")
+      .replace("!b", "b");
+    const lines = list(before, after).map((o) => o.line);
+    assert.deepEqual(lines.toSorted(), [2, line, 6]);
+  }
+  const guard = '  if (!a) throw new TypeError("a");\n';
+  const swapped = list(before, before.replace(guard, "").replace("  return two", guard + "  return two"));
+  assert(swapped.length > 0 && swapped.every((o) => o.status === "moved"));
+});
+
+test("changed operations come before moved ones, in a fixed order of kinds", () => {
+  const before = `function f(a, b) {
+  send(a, b);
+  if (a) stop(1);
+  if (a && b) stop(2);
+  if (a > 1) stop(3);
+}
+function g(c) { if (c < 4) stop(4); }`;
+  const after = `function f(a, b) {}
+function h(c) { if (c < 4) stop(4); }`;
+  const rows = list(before, after);
+  assert.deepEqual(
+    rows.filter((o) => o.kind !== "call").map((o) => [o.status, o.code]),
+    [
+      ["changed", "a > 1"],
+      ["changed", "a && b"],
+      ["changed", "a"],
+      ["moved", "c < 4"],
+    ],
+  );
+  assert.deepEqual(
+    rows.map((o) => o.id),
+    rows.map((_, i) => i + 1),
+  );
+});
+
+test("behavior accepts every change, and applying one puts its operation on the list", () => {
+  for (const file of ["src/review/faults.ts", "src/trim/selector.ts", "scripts/match-weakening.mjs"]) {
+    const text = readFileSync(resolve(file), "utf8");
+    const found = operations(file, text);
+    assert(found.length > 50);
+    for (const o of found.filter((_, i) => i % 7 === 0))
+      for (const change of o.changes) {
+        const [fault] = planFaults({ [file]: text }, [file], [], focusOf([]), [change], 1).faults;
+        assert(fault);
+        const after = text.slice(0, fault.offset) + fault.to + text.slice(fault.offset + fault.from.length);
+        const rows = listOperations([[{ path: file, before: text, after }]]);
+        assert(
+          rows.some((r) => r.status === "changed" && r.code === o.code),
+          file + ":" + o.line + " " + change.from,
+        );
+      }
+  }
+});
+
+const run = (repo: string, ...args: string[]) => {
+  const r = spawnSync(process.execPath, [script, "--repo", repo, ...args], { encoding: "utf8" });
+  return { status: r.status, out: r.stdout, error: r.stderr };
+};
+
+test("the command reads a commit or the working tree and never overwrites a file", (t) => {
+  const suite = 'import { invoice } from "./a";\n';
+  const { repo, base, write, commit } = fixture(t, {
+    [path]: original,
+    "src/a.test.ts": suite + "check(invoice(1), 2);\n",
+    "vite.config.ts": "defineConfig(1);\n",
+  });
+  assert.match(run(repo).out, /No condition or call in the original code changed/);
+  write(path, extracted("subtotal > 100"));
+  write("src/a.test.ts", suite);
+  write("vite.config.ts", "defineConfig(2);\n");
+  const local = JSON.parse(run(repo, "--json").out);
+  assert.equal(local.base, base);
+  assert.deepEqual(brief(local.operations), [["changed", "ordered comparison", "subtotal >= 100"]]);
+
+  const broken = commit("broken");
+  write(path, extracted("subtotal >= 100"));
+  const correct = commit("correct");
+  const out = join(repo, "operations.json"),
+    faults = join(repo, "first.json");
+  const args = ["--base", base, "--head", correct, "--head", broken, "--out", out, "--faults", faults];
+  assert.equal(run(repo, ...args).status, 0);
+  const { operations: rows } = JSON.parse(readFileSync(out, "utf8"));
+  assert.deepEqual(Object.keys(rows[0]), ["id", "path", "line", "function", "kind", "code", "changes"]);
+  assert.deepEqual(JSON.parse(readFileSync(faults, "utf8")), [rows[0].changes[0]]);
+  const again = run(repo, ...args);
+  assert.equal(again.status, 2);
+  assert.match(again.error, /EEXIST/);
+  assert.equal(run(repo, "--head", "missing").status, 2);
+});
+
+test("the printed command uses each file's closest tests, even behind an index file", (t) => {
+  const limit = (name: string) => `export const ${name} = (n: number) => n > 1;\n`;
+  const { repo, base, write } = fixture(t, {
+    "src/one.ts": limit("one"),
+    "src/two.ts": limit("two"),
+    "src/three.ts": limit("three"),
+    "src/index.ts": 'export * from "./one";\nexport * from "./two";\n',
+    "src/a-index.test.ts": 'import { two } from "./index";\n',
+    "src/b-far.test.ts": 'import "./helper";\n',
+    "src/helper.ts": 'import { two } from "./index";\nexport { two };\n',
+    "src/one.test.ts": 'import { one } from "./one";\n',
+    "src/other.test.ts": "export {};\n",
+    // behavior can't read this one. It must be named and must not hide the others.
+    "src/binary.test.ts": 'import { one } from "./one";\nimport data from "./data.json";\n',
+    "src/data.json": '"\0"',
+  });
+  for (const name of ["one", "two", "three"]) write(`src/${name}.ts`, limit(name).replace(">", "<"));
+  const faults = join(repo, "first.json");
+  const { out } = run(repo, "--faults", faults);
+  const files = ["src/one.test.ts", "src/a-index.test.ts"],
+    targets = ["src/one.ts", "src/two.ts"];
+  const chosen = [...files.map((f) => " --file " + f), ...targets.map((f) => " --target " + f)].join("");
+  assert(out.includes(` --base ${base} --head ${base}${chosen} --faults `), out);
+  assert.match(out, /covers 2 of 3 operations, with the closest 2 of 3 test files/);
+  assert.match(out, /can't follow an import from any test to src\/three\.ts/);
+  assert.match(out, /can't read what these tests need: src\/binary\.test\.ts/);
+  const saved: Change[] = JSON.parse(readFileSync(faults, "utf8"));
+  assert.deepEqual(
+    saved,
+    targets.map((path) => ({ path, from: "n > 1", to: "n >= 1", line: 1 })),
+  );
+  const plan = behavior(project(repo, base, base), {
+    file: files,
+    target: targets,
+    faults: saved,
+    limit: 2,
+  });
+  assert("faults" in plan && plan.faults.length === 2);
+
+  // Without a usable test, the list still appears and no file is written.
+  for (const name of ["one", "two"]) write(`src/${name}.ts`, limit(name));
+  const alone = run(repo, "--faults", join(repo, "none.json"));
+  assert.equal(alone.status, 0);
+  assert.match(alone.out, /1\. src\/three\.ts:1/);
+  assert.match(alone.out, /nothing was saved/);
+  assert(!existsSync(join(repo, "none.json")));
+});
