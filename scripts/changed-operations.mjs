@@ -16,7 +16,8 @@ conditions has moved. That includes the first one after a new early return.
 Each comes with small changes in the format of behavior --faults.
 An operation is unprotected if its first change survives every test that reaches it and can run.
 A new test should pass on the original and fail on every change listed. Where a change makes the
-code throw, behavior needs an assertion that notices, such as expect(() => f(x)).not.toThrow().
+code throw, behavior needs an assertion that notices, such as expect(() => f(x)).not.toThrow(),
+or await expect(f(x)).resolves.toBe(y) for async code.
 
 --base defaults to HEAD, and --head to the working tree. With several --head values the list
 covers all of them, without saying which version an operation came from.
