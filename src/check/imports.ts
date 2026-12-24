@@ -277,18 +277,58 @@ function readConfig(path: string, text: string): Config | undefined {
   return parsed.error || !parsed.config || typeof parsed.config !== "object" ? undefined : parsed.config;
 }
 
+// A referenced config can inherit its aliases, often from the file that lists
+// it. Follow extends to other configs in the snapshot. A package or a file
+// outside it stays unknown, and any extends still makes a missing import advisory.
+function inheritedOptions(tree: Tree, path: string, config: Config) {
+  // TypeScript resolves paths from baseUrl, or else from the file defining them.
+  let pathsDir: string | undefined;
+  function collect(from: string, { compilerOptions, extends: parents }: Config, seen: string[]) {
+    const dir = posix.dirname(from);
+    const options: Record<string, unknown> = {};
+    for (const parent of Array.isArray(parents) ? parents : [parents]) {
+      if (typeof parent !== "string" || !/^\.\.?\//.test(parent)) continue;
+      const target = posix.join(dir, parent.endsWith(".json") ? parent : parent + ".json");
+      if (seen.includes(target) || !Object.hasOwn(tree, target)) continue;
+      const base = readConfig(target, tree[target]!);
+      if (base) Object.assign(options, collect(target, base, [...seen, target]));
+    }
+    Object.assign(options, compilerOptions);
+    if (typeof compilerOptions?.baseUrl === "string")
+      options.baseUrl = posix.join(dir, compilerOptions.baseUrl);
+    if (compilerOptions?.paths) pathsDir = dir;
+    return options;
+  }
+  const options = collect(path, config, [path]);
+  const home = posix.dirname(path);
+  const relative = (target: string) => posix.relative(home, target) || ".";
+  if (typeof options.baseUrl === "string") options.baseUrl = relative(options.baseUrl);
+  else if (
+    pathsDir !== undefined &&
+    pathsDir !== home &&
+    options.paths &&
+    typeof options.paths === "object"
+  )
+    options.paths = Object.fromEntries(
+      Object.entries(options.paths).map(([key, values]: [string, unknown]) => [
+        key,
+        Array.isArray(values)
+          ? values.map((v: unknown) => (typeof v === "string" ? relative(posix.join(pathsDir!, v)) : v))
+          : values,
+      ]),
+    );
+  return options;
+}
+
 // A solution file can leave its aliases to sibling configs, such as
 // tsconfig.app.json. A reference to another directory covers other sources.
-function siblings(tree: Tree, path: string, config: Config) {
+function siblings(files: ReadonlySet<string>, path: string, config: Config) {
   const dir = posix.dirname(path);
   if (!Array.isArray(config.references)) return [];
   return config.references.flatMap((ref: unknown) => {
     if (!ref || typeof ref !== "object" || !("path" in ref) || typeof ref.path !== "string") return [];
     const target = posix.join(dir, ref.path);
-    return target !== path &&
-      posix.dirname(target) === dir &&
-      projectConfig(target) &&
-      Object.hasOwn(tree, target)
+    return target !== path && posix.dirname(target) === dir && projectConfig(target) && files.has(target)
       ? [target]
       : [];
   });
@@ -324,7 +364,13 @@ function includesFile(config: Config, relative: string) {
   return included && !matches(config.exclude);
 }
 
-function configs(tree: Tree, paths: Set<string>, index: ReturnType<typeof hookModuleIndex>) {
+function configs(
+  tree: Tree,
+  paths: Set<string>,
+  index: ReturnType<typeof hookModuleIndex>,
+  unreadable: string[],
+) {
+  const files = new Set([...Object.keys(tree), ...unreadable]);
   const invalid = new Map<string, string>();
   function settings(path: string, config: Config) {
     const dir = posix.dirname(path);
@@ -335,19 +381,22 @@ function configs(tree: Tree, paths: Set<string>, index: ReturnType<typeof hookMo
     return { dir, config, base, keys, resolve };
   }
   const aliases = new Map<string, ReturnType<typeof settings>[]>();
-  for (const [path, text] of Object.entries(tree)) {
+  // An unreadable config matters only if it governs sources by its name or
+  // through a reference. Any other, such as an unused base config, does not.
+  for (const path of files) {
     if (!aliasConfig(path)) continue;
     const dir = posix.dirname(path);
-    if (path.endsWith("jsconfig.json") && Object.hasOwn(tree, posix.join(dir, "tsconfig.json"))) continue;
-    const config = readConfig(path, text);
+    if (path.endsWith("jsconfig.json") && files.has(posix.join(dir, "tsconfig.json"))) continue;
+    const config = Object.hasOwn(tree, path) ? readConfig(path, tree[path]!) : undefined;
     if (!config) {
       invalid.set(dir, path);
       continue;
     }
     const parts = [settings(path, config)];
-    for (const target of siblings(tree, path, config)) {
-      const part = readConfig(target, tree[target]!);
-      if (part) parts.push(settings(path, part));
+    for (const target of siblings(files, path, config)) {
+      const part = Object.hasOwn(tree, target) ? readConfig(target, tree[target]!) : undefined;
+      if (part)
+        parts.push(settings(path, { ...part, compilerOptions: inheritedOptions(tree, target, part) }));
       else invalid.set(dir, target);
     }
     aliases.set(dir, parts);
@@ -380,11 +429,8 @@ export function inventory(
     paths = new Set(modules.keys());
   const index = hookModuleIndex(paths);
   const { packages: manifests, invalid: badManifests, entryPoints } = packages(tree),
-    { aliases, invalid: badConfigs, forSource } = configs(tree, paths, index);
-  for (const path of unreadable) {
-    if (packageFile(path)) badManifests.set(posix.dirname(path), path);
-    else if (projectConfig(path)) badConfigs.set(posix.dirname(path), path);
-  }
+    { aliases, invalid: badConfigs, forSource } = configs(tree, paths, index, unreadable);
+  for (const path of unreadable) if (packageFile(path)) badManifests.set(posix.dirname(path), path);
   // Settings that nothing in production depends on, such as a malformed
   // fixture, cannot affect a result. Without its own settings a production
   // source has no reliable owner, so the check cannot finish.

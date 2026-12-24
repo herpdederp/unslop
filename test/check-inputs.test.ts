@@ -275,3 +275,72 @@ test("settings that production sources depend on must be readable", (t) => {
     assert.equal(checkProject(project(f.repo, f.base, f.commit())).status, "incomplete");
   }
 });
+
+test("a referenced config keeps the path aliases it inherits", () => {
+  const unused = (tree: Tree) =>
+    compareSources({}, { "package.json": manifest(), ...tree })
+      .added.filter((i) => i.kind === "unused-file" || i.kind === "undeclared-import")
+      .map((i) => [i.kind, i.path]);
+  const sources = {
+    [main]: "import {b} from '@/feature'; export const a=b;",
+    "src/feature.ts": "export const b=2;",
+  };
+  const aliases = { paths: { "@/*": ["./src/*"] } };
+  const root = (options: object = {}, extra: object = {}) =>
+    JSON.stringify({ compilerOptions: options, references: [{ path: "./tsconfig.build.json" }], ...extra });
+  const build = (value: object) => JSON.stringify({ include: ["src"], ...value });
+  const variants: Tree[] = [
+    { "tsconfig.json": root(aliases), "tsconfig.build.json": build({ extends: "./tsconfig.json" }) },
+    { "tsconfig.json": root(aliases), "tsconfig.build.json": build({ extends: "./tsconfig" }) },
+    {
+      "tsconfig.json": root({ baseUrl: "src", paths: { "@/*": ["*"] } }),
+      "tsconfig.build.json": build({ extends: ["./tsconfig.json"] }),
+    },
+    {
+      "tsconfig.json": root(),
+      "tsconfig.build.json": build({ extends: "./config/tsconfig.base.json" }),
+      "config/tsconfig.base.json": JSON.stringify({
+        extends: "../tsconfig.build.json",
+        compilerOptions: { paths: { "@/*": ["../src/*"] } },
+      }),
+    },
+    {
+      "tsconfig.json": root(),
+      "tsconfig.build.json": build({ extends: "./config/tsconfig.base.json" }),
+      "config/tsconfig.base.json": JSON.stringify({
+        compilerOptions: { baseUrl: "../src", paths: { "@/*": ["*"] } },
+      }),
+    },
+  ];
+  for (const configs of variants)
+    assert.deepEqual(unused({ ...sources, ...configs }), [], JSON.stringify(configs));
+  // The config's own aliases replace inherited ones, as they do in TypeScript.
+  const replaced = {
+    "tsconfig.json": root(aliases),
+    "tsconfig.build.json": build({
+      extends: "./tsconfig.json",
+      compilerOptions: { paths: { "~/*": ["./src/*"] } },
+    }),
+  };
+  assert.ok(unused({ ...sources, ...replaced }).some(([, path]) => path === "src/feature.ts"));
+});
+
+test("an unreadable config stops the check only when it governs production sources", (t) => {
+  // Not UTF-8. A symbolic link is unreadable in the same way, but Windows restricts it.
+  const body = Buffer.from('{"compilerOptions":{}} // caf\xe9\n', "latin1");
+  for (const [config, path, status] of [
+    ["{}", "tsconfig.base.json", "pass"],
+    ['{"extends":"./tsconfig.base.json"}', "tsconfig.base.json", "pass"],
+    ["{}", "jsconfig.json", "pass"],
+    ['{"files":[],"references":[{"path":"./tsconfig.app.json"}]}', "tsconfig.app.json", "incomplete"],
+    [undefined, "tsconfig.json", "incomplete"],
+  ] as const) {
+    const f = fixture(t, { ...initial, ...(config && { "tsconfig.json": config }) });
+    writeFileSync(join(f.repo, path), body);
+    const base = f.commit();
+    f.write(main, "export const entry=2;");
+    const r = checkProject(project(f.repo, base, f.commit()));
+    assert.equal(r.status, status, path);
+    assert.ok(r.quality.scope.head.skipped.includes(path));
+  }
+});

@@ -121,10 +121,10 @@ export function checkProject(p: Project, options: Options = {}) {
       policy.failOn.includes(issue.kind) || (!issue.uncertain && policy.defaults.includes(issue.kind));
     return finding(issue, blocking, n);
   });
-  const declarations = options.declarations ?? [];
-  const ids = new Set(quality.map((f) => f.id));
   const { changes, broken } = readableChanges(p.changes);
   const omitted = [...p.omitted, ...broken];
+  const declarations = options.declarations ?? [];
+  const ids = new Set(quality.map((f) => f.id));
   const evidence = checkEvidence(
     changes,
     declarations.filter((d) => !ids.has(d.edit)),
