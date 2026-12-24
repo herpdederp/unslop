@@ -28,9 +28,11 @@ const receipts = z.strictObject({
   errors: z.int().nonnegative(),
   reason: z.enum(["passed", "failed", "interrupted"]),
   cases: z.array(z.tuple([hash, details])),
+  assertions: z.array(hash),
 });
 // The JSON reporter only exposes the stack, often with both objects elided.
-// A second Vitest reporter captures the bounded diff under the same stack ID.
+// A second Vitest reporter captures the bounded diff under the same stack ID,
+// and which of the failures Vitest itself calls an AssertionError.
 const reporter = String.raw`
 import {writeFileSync} from "node:fs"
 import {createHash} from "node:crypto"
@@ -38,15 +40,17 @@ import {stripVTControlCharacters} from "node:util"
 const short=(value,size)=>typeof value==="string"?stripVTControlCharacters(value).slice(0,size):undefined
 export default class {
   cases=[]
+  assertions=[]
   onTestCaseResult(test) {
     const e=test.result().errors?.[0]
     if(!e?.stack)return
     const key=createHash("sha256").update(e.stack).digest("hex")
     const diff=short(e.diff,100000)?.split("\n").filter(line=>/^[+-]/.test(line)).join("\n").slice(0,2000)
     this.cases.push([key,{expected:short(e.expected,800),actual:short(e.actual,800),diff}])
+    if(e.name==="AssertionError")this.assertions.push(key)
   }
   onTestRunEnd(_modules,errors,reason) {
-    writeFileSync(".unslop-witness.json",JSON.stringify({errors:errors.length,reason,cases:this.cases}),{flag:"wx"})
+    writeFileSync(".unslop-witness.json",JSON.stringify({errors:errors.length,reason,cases:this.cases,assertions:this.assertions}),{flag:"wx"})
   }
 }
 `;
@@ -119,19 +123,25 @@ const vitestReport = z.object({
   ),
 });
 
-function assertionAt(path: string, source: string, message: string, name: string) {
+function assertionAt(path: string, source: string, message: string, name: string, asserted: boolean) {
   // An AssertionError from beforeEach, a library, or a setup file is not a kill.
   const [headline, ...lines] = message.replaceAll("\\", "/").split(/\r?\n/);
+  const stack = lines.filter((line) => /^\s+at\s/.test(line));
+  // Behind .resolves and .rejects, Vitest swaps in the stack of a plain Error
+  // made at that property. A matcher that crashes there looks the same, so the
+  // name that Vitest reports has to confirm that a check failed.
+  const awaited =
+    asserted && /^\s+at \S*__VITEST_(?:RESOLVES|REJECTS)__ .*\/@vitest\/expect\//.test(stack[0] ?? "");
   // toMatchObject can emit a multi-line message and several framework
   // wrappers before the assertion. Never skip an application or hook frame.
   const key = snapshotMismatch(headline ?? "");
-  const frame = lines.find(
+  const frame = stack.find(
     (line) =>
-      /^\s+at\s/.test(line) &&
       !/\/node_modules\/(?:@vitest\/expect|chai)\//.test(line) &&
+      !(awaited && /^\s+at Reflect\.get \(<anonymous>\)$/.test(line)) &&
       !(key && /\/node_modules\/vitest\/dist\/chunks\/test\./.test(line)),
   );
-  if (!headline || (!headline.startsWith("AssertionError:") && !key) || !frame) return;
+  if (!headline || (!headline.startsWith("AssertionError:") && !awaited && !key) || !frame) return;
   const where = /:(\d+):(\d+)\)?$/.exec(frame);
   if (!where || !frame.slice(0, where.index).endsWith("/" + path)) return;
   const line = Number(where[1]),
@@ -174,6 +184,7 @@ export function interpret(
   if (receipt && (receipt.errors || receipt.reason !== (r.success ? "passed" : "failed")))
     return unknownRun("incomplete-or-unhandled-error");
   const byStack = new Map(receipt?.cases);
+  const asserted = new Set(receipt?.assertions);
   const seen = new Set<string>(),
     names: string[] = [],
     failures: Observation["failures"] = [];
@@ -202,9 +213,10 @@ export function interpret(
       failed = true;
       const messages = test.failureMessages ?? [];
       if (messages.length !== 1) return unknownRun("ambiguous-failure");
-      const detail = assertionAt(path, g.files[path]!, messages[0]!, name);
+      const id = sha256(messages[0]!);
+      const detail = assertionAt(path, g.files[path]!, messages[0]!, name, asserted.has(id));
       if (!detail) return unknownRun("runtime-or-setup-error");
-      failures.push({ ...detail, ...byStack.get(sha256(messages[0]!)) });
+      failures.push({ ...detail, ...byStack.get(id) });
     }
     if (suite.status !== (failed ? "failed" : "passed")) return unknownRun("inconsistent-suite-result");
   }
