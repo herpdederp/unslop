@@ -1020,6 +1020,20 @@ function matchAssertions(
   return shifted;
 }
 
+// Two untitled (or identically named) suites can exchange tests while the
+// suite modifiers themselves stay identical. Track which tests they cover.
+function inheritedRestriction(fact: Fact) {
+  const call = fact.test!;
+  const own = testName(call)!;
+  if (own.disabled || own.only) return call;
+  for (let n: ts.Node = call.parent; n; n = n.parent) {
+    if (!ts.isCallExpression(n)) continue;
+    const suite = testName(n);
+    if (suite?.group && (suite.hardDisabled || suite.only)) return n;
+  }
+  return;
+}
+
 function compare(
   path: string,
   a: Parts,
@@ -1033,6 +1047,7 @@ function compare(
   const normalized = new Set<string>();
   const aliases = new Map<ts.CallExpression, string>();
   const affected: { scope: string; line: number; reason: string }[] = [];
+  const restrictions = new Set<ts.CallExpression>();
   for (const [key, facts] of a) {
     if (!key.startsWith('["test",')) continue;
     const current = b.get(key);
@@ -1122,6 +1137,42 @@ function compare(
       edits.push(edit);
     };
     if (kind === "test") {
+      if (old.length && current.length) {
+        const prior = old.map(inheritedRestriction);
+        const next = current.map(inheritedRestriction);
+        const active = (rows: typeof prior) => rows.filter((r) => !r).length;
+        if (active(prior) > active(next)) {
+          for (const guard of next) {
+            if (!guard || !testName(guard)?.group || restrictions.has(guard)) continue;
+            const scope = testScope(guard);
+            const groupKey = JSON.stringify(["disabled-test", scope]);
+            const key = syntaxKey(guard.expression);
+            const matches = (parts: Parts) => parts.get(groupKey)?.filter((f) => f.key === key).length ?? 0;
+            // A newly introduced modifier already gets its own finding.
+            if (matches(b) > matches(a)) continue;
+            if (
+              prior.filter((r) => r && syntaxKey(r.expression) === key).length >=
+              next.filter((r) => r && syntaxKey(r.expression) === key).length
+            )
+              continue;
+            restrictions.add(guard);
+            emit(
+              "disabled-test",
+              undefined,
+              {
+                key,
+                value: guard.expression.getText(),
+                line: lineOf(guard),
+              },
+              {
+                confidence: "direct",
+                afterLine: lineOf(guard),
+                reason: "A previously active test moved into a skipped or focused suite.",
+              },
+            );
+          }
+        }
+      }
       for (const test of removed) {
         const ambiguous =
           old.length > 1 || output.includes("<dynamic>") || file.after.tests >= file.before.tests;

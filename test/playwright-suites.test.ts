@@ -37,6 +37,45 @@ test("an untitled Playwright suite has a stable scope", () => {
   assert.equal(report.counts.after.dynamicTitles, 0);
 });
 
+test("an unchanged suite modifier cannot conceal newly affected tests", () => {
+  for (const title of ["", '"same",']) {
+    const group = (body: string, modifier = "") =>
+      "test.describe" + modifier + "(" + title + "()=>{" + body + "});";
+    for (const modifier of [".skip", ".fixme", ".only"]) {
+      const old = group(row("a"), modifier);
+      const live = group(row("b") + row("c"));
+      const before = browser + old + live;
+      for (const after of [
+        group(row("a") + row("b") + row("c"), modifier),
+        group(row("a")) + group(row("b") + row("c"), modifier),
+        group(row("b"), modifier) + group(row("a") + row("c")),
+      ]) {
+        const changed = compare(before, browser + after);
+        assert.deepEqual(
+          changed.findings.filter((f) => f.severity === "blocking").map((f) => f.kind),
+          ["disabled-test"],
+          after,
+        );
+      }
+      assert.equal(compare(before, browser + live + old).blocking, 0);
+      assert.equal(compare(before, browser + group(row("a")) + live).blocking, 0);
+    }
+  }
+});
+
+test("renaming a live test in a serial or parallel suite preserves its assertions", () => {
+  for (const mode of ["serial", "parallel"]) {
+    const before = suite("test.describe." + mode);
+    const renamed = compare(before, before.replace('"adds"', '"adds one"'));
+    assert.deepEqual(
+      renamed.findings.map((f) => f.kind),
+      ["test-renamed"],
+    );
+    assert.equal(renamed.blocking, 0);
+    assert.equal(compare(before, before.replace(row("adds"), "")).blocking > 0, true);
+  }
+});
+
 test("ordinary suites and configuration keep their tests active", () => {
   const before = suite("test.describe");
   assert.deepEqual(testsIn(path, before).tests, [path + " > cart > adds", path + " > cart > removes"]);

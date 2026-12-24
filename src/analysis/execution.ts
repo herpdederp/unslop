@@ -177,10 +177,15 @@ export function initializerIssue(before: ts.Node, after: ts.Node) {
 }
 
 // An ordinary Playwright suite, without a modifier that changes what runs.
-const playwrightSuite = (builder: ts.Expression) =>
-  ts.isPropertyAccessExpression(builder) &&
-  builder.name.text === "describe" &&
-  ts.isIdentifier(builder.expression);
+function playwrightSuite(builder: ts.Expression) {
+  if (ts.isPropertyAccessExpression(builder) && /^(serial|parallel)$/.test(builder.name.text))
+    builder = builder.expression;
+  return (
+    ts.isPropertyAccessExpression(builder) &&
+    builder.name.text === "describe" &&
+    ts.isIdentifier(builder.expression)
+  );
+}
 
 function enclosing(call: ts.CallExpression, allowGuard = false) {
   const scopes: Scope[] = [];
