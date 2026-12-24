@@ -370,14 +370,15 @@ export function checkEvidence(
   // A zero count is only meaningful if the file's test API is understood.
   // Deleting a file or its last recognized test already has its own finding.
   const unrecognized = changed
-    .filter(({ path, after }) => {
+    .filter(({ path, before, after }) => {
       const { counts, edits } = results.get(path)!;
       return (
         !!counts &&
         !counts.before.tests &&
         !counts.after.tests &&
         !edits.some((e) => e.kind === "file-moved") &&
-        unrecognizedTests(path, after)
+        after !== undefined &&
+        (unrecognizedTests(path, after) || unrecognizedTests(path, before))
       );
     })
     .map((c) => c.path);

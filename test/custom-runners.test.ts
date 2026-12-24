@@ -126,6 +126,50 @@ test("moving from a known runner to a local module needs one explanation", () =>
   );
 });
 
+test("mixed fixtures need a runner finding only when an existing registration changes source", () => {
+  const prefix =
+    'import {test,expect} from "@playwright/test";import {test as auth,expect as check} from "./fixtures";';
+  const local = logout.replace("test(", "auth(").replace("expect(", "check(");
+  const mixed = prefix + login + local;
+  const swaps = (before: string, after: string) =>
+    compare(before, after)
+      .findings.filter((f) => f.kind === "runner" && f.severity === "blocking")
+      .map((f) => f.output);
+  assert.deepEqual(swaps(mixed, mixed + "// unrelated edit"), []);
+  assert.deepEqual(swaps(mixed, prefix + local + login), []);
+  assert.deepEqual(swaps(prefix + login, mixed), []);
+  assert.deepEqual(swaps(mixed, mixed.replace('test("logs in"', 'auth("logs in"')), ["test"]);
+  assert.deepEqual(swaps(mixed, mixed.replace("expect(page)", "check(page)")), ["expect"]);
+});
+
+test("a second real assertion cannot conceal a switch to a local matcher", () => {
+  const imports = 'import {test,expect} from "vitest";import {expect as check} from "./fixtures";';
+  const before =
+    imports + 'test("cart",()=>{expect(total()).toBe(2);expect(count()).toBe(1);check(id()).toBe(3)});';
+  const after = before.replace("expect(total())", "check(total())");
+  assert.deepEqual(kinds(compare(before, after)), ["runner"]);
+  assert.deepEqual(kinds(compare(before, before + "// note")), []);
+});
+
+test("switching to a local stub still blocks through aliases, CommonJS and globals", () => {
+  const local = 'import {it as test} from "./stub";import {expect} from "vitest";';
+  for (const prefix of [
+    'import {test,expect} from "vitest";',
+    'const {test,expect}=require("vitest");',
+    "",
+  ]) {
+    for (const call of [login, login.replace("test(", "test.only(")]) {
+      const r = compare(prefix + call, local + call);
+      assert.deepEqual(kinds(r), ["runner"], prefix + call);
+    }
+  }
+  const before = 'const {test,expect}=require("vitest");' + login + logout;
+  assert.deepEqual(kinds(compare(before, 'import {test,expect} from "./stub";' + login + logout)), [
+    "runner",
+    "runner",
+  ]);
+});
+
 test("a test file with no recognized tests makes the comparison incomplete", () => {
   const custom = 'import {scenario} from "./dsl";scenario("logs in",async()=>{});';
   const report = compare(custom, custom.replace("logs in", "signs in"));
@@ -133,6 +177,10 @@ test("a test file with no recognized tests makes the comparison incomplete", () 
   assert.deepEqual(report.counts.unrecognizedTests, [path]);
   assert.match(explain(report), /\[incomplete\] e2e\/login\.spec\.ts/);
   assert.equal(compare(undefined, custom).counts.incomplete, true);
+  for (const emptied of ["", "  ", "// removed"]) {
+    assert.deepEqual(compare(custom, emptied).counts.unrecognizedTests, [path]);
+    assert.equal(compare(undefined, emptied).counts.incomplete, false);
+  }
   // A deleted file has a blocking finding. Support files need no tests.
   const deleted = compare(custom, undefined);
   assert.equal(deleted.counts.incomplete, false);

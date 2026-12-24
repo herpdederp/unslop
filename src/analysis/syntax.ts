@@ -257,38 +257,60 @@ function inferredName(decl: Imported) {
   return "";
 }
 
-// Swapping a known runner for a local module can replace every check with a
-// stub. The import alone cannot show whether the new module still runs them.
+// An imported fixture can coexist with the runner it extends. Compare the
+// number of calls by scope and treat "it" and "test" as the same role.
 export function replacedRunners(before: ts.SourceFile, after: ts.SourceFile) {
+  if (!isTest(after.fileName)) return [];
+  type Local = { name: string; module: string; node: Imported; role: string; scope: string; count: number };
   function sources(file: ts.SourceFile) {
-    const known = new Map<string, string>(),
-      unknown = new Map<string, { module: string; node: ts.Node }>();
-    visit(file, (node) => {
-      if (!ts.isIdentifier(node) || importedFrom(node.parent)) return;
-      const decl = lexicalBinding(node);
-      if (!decl) {
-        if (
-          (registers.test(node.text) || node.text === "expect") &&
-          ts.isCallExpression(node.parent) &&
-          node.parent.expression === node
-        )
-          known.set(node.text, "the global runner");
+    const known = new Map<string, { from: string; count: number }>();
+    const local = new Map<string, Local>();
+    visit(file, (call) => {
+      if (!ts.isCallExpression(call)) return;
+      let root = call.expression;
+      while (ts.isPropertyAccessExpression(root) || ts.isCallExpression(root)) root = root.expression;
+      if (!ts.isIdentifier(root)) return;
+      const name = frameworkName(root);
+      const registration = registers.test(name) ? testName(call) : undefined;
+      if (!registration && !(name === "expect" && ts.isIdentifier(leftmostCall(call.expression)))) return;
+      const role = !registration ? "expect" : registration.group ? "suite" : "test";
+      const scope = JSON.stringify([role, testScope(call)]);
+      const decl = lexicalBinding(root);
+      const source = importedFrom(decl) ? importSource(decl) : undefined;
+      if (source && importedFrom(decl) && localModule.test(source.module)) {
+        const id = JSON.stringify([scope, source.module, name]);
+        local.set(id, {
+          name,
+          module: source.module,
+          node: decl,
+          role,
+          scope,
+          count: (local.get(id)?.count ?? 0) + 1,
+        });
         return;
       }
-      const source = importedFrom(decl) ? importSource(decl) : undefined;
-      if (!source || !(registers.test(source.name) || source.name === "expect")) return;
-      if (frameworkExport(source.module, source.exported))
-        known.set(source.name, JSON.stringify(source.module));
-      else if (frameworkName(node)) unknown.set(source.name, { module: source.module, node: decl });
+      // frameworkName also resolves known CommonJS imports and globals.
+      const module = source?.module ?? testFramework(call);
+      if (module && localModule.test(module)) return;
+      const from = module ? JSON.stringify(module) : decl ? "a known runner" : "the global runner";
+      for (const key of [scope, role]) known.set(key, { from, count: (known.get(key)?.count ?? 0) + 1 });
     });
-    return { known, unknown };
+    return { known, local };
   }
-  const { unknown } = sources(after);
-  if (!unknown.size) return [];
-  const { known } = sources(before);
-  return [...unknown].flatMap(([name, { module, node }]) => {
-    const from = known.get(name);
-    return from ? [{ name, from, module, node }] : [];
+  const next = sources(after);
+  if (!next.local.size) return [];
+  const prior = sources(before);
+  const reported = new Set<Imported>();
+  return [...next.local].flatMap(([id, { name, module, node, role, scope, count }]) => {
+    if ((prior.local.get(id)?.count ?? 0) >= count || reported.has(node)) return [];
+    const old = prior.known.get(scope);
+    const from =
+      old && old.count > (next.known.get(scope)?.count ?? 0)
+        ? old.from
+        : !next.known.has(role) && prior.known.get(role)?.from;
+    if (!from) return [];
+    reported.add(node);
+    return [{ name, from, module, node }];
   });
 }
 export function frameworkName(id: ts.Identifier): string {
