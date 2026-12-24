@@ -85,16 +85,99 @@ function referencesValue(id: ts.Identifier, binding: ts.Node) {
   return !ts.isPartOfTypeNode(id) && !ts.findAncestor(id, ts.isTypeQueryNode);
 }
 
-function unusedLocal(node: ts.SignatureDeclaration, owner: ts.CallExpression | ts.SourceFile) {
-  let def: ts.Node = ts.isFunctionDeclaration(node) ? node : node.parent;
+function outerExpression(node: ts.Node) {
+  let value = node;
   while (
-    ts.isParenthesizedExpression(def) ||
-    ts.isAsExpression(def) ||
-    ts.isSatisfiesExpression(def) ||
-    ts.isNonNullExpression(def) ||
-    ts.isTypeAssertionExpression(def)
+    ts.isParenthesizedExpression(value.parent) ||
+    ts.isAsExpression(value.parent) ||
+    ts.isSatisfiesExpression(value.parent) ||
+    ts.isNonNullExpression(value.parent) ||
+    ts.isTypeAssertionExpression(value.parent)
   )
-    def = def.parent;
+    value = value.parent;
+  return value;
+}
+
+// Inspecting a function or overwriting its binding cannot run the body.
+// Keep possible callback uses, including passing a function in an object.
+function observation(value: ts.Node) {
+  const p = value.parent;
+  if (ts.isPropertyAccessExpression(p) && p.expression === value)
+    return /^(name|length|prototype|toString)$/.test(p.name.text);
+  if (
+    ts.isElementAccessExpression(p) &&
+    p.expression === value &&
+    ts.isStringLiteralLike(p.argumentExpression)
+  )
+    return /^(name|length|prototype|toString)$/.test(p.argumentExpression.text);
+  if (ts.isBinaryExpression(p)) {
+    const op = p.operatorToken.kind;
+    return (
+      (p.left === value && op === ts.SyntaxKind.EqualsToken) ||
+      op === ts.SyntaxKind.EqualsEqualsToken ||
+      op === ts.SyntaxKind.EqualsEqualsEqualsToken ||
+      op === ts.SyntaxKind.ExclamationEqualsToken ||
+      op === ts.SyntaxKind.ExclamationEqualsEqualsToken
+    );
+  }
+  return (
+    ts.isExpressionStatement(p) ||
+    ts.isTypeOfExpression(p) ||
+    ts.isVoidExpression(p) ||
+    ts.isPrefixUnaryExpression(p) ||
+    ts.isIfStatement(p) ||
+    ts.isWhileStatement(p) ||
+    (ts.isConditionalExpression(p) && p.condition === value)
+  );
+}
+
+function definition(fn: ts.SignatureDeclaration) {
+  return ts.isFunctionDeclaration(fn) ? fn : outerExpression(fn).parent;
+}
+
+// Track uses from the file and exported functions through local callers.
+// Cycles with no outside caller stay unused. A simple alias only forwards
+// the function when the alias itself is used.
+function liveBindings(file: ts.SourceFile) {
+  const live = new Set<ts.Node>([file]);
+  const edges = new Map<ts.Node, Set<ts.Node>>();
+  visit(file, (id) => {
+    if (ts.isFunctionDeclaration(id) && exported(id)) live.add(id);
+    if (ts.isVariableStatement(id) && exported(id))
+      for (const d of id.declarationList.declarations) live.add(d);
+    if (!ts.isIdentifier(id)) return;
+    const binding = lexicalBinding(id);
+    if (
+      !binding ||
+      !(ts.isFunctionDeclaration(binding) || ts.isVariableDeclaration(binding)) ||
+      !referencesValue(id, binding)
+    )
+      return;
+    const value = outerExpression(id);
+    if (observation(value)) return;
+    const p = value.parent;
+    let caller: ts.Node = file;
+    if (ts.isVariableDeclaration(p) && ts.isIdentifier(p.name) && p.initializer === value) caller = p;
+    else {
+      for (let n: ts.Node | undefined = p; n; n = n.parent) {
+        if (!ts.isFunctionLike(n)) continue;
+        const def = definition(n);
+        if (ts.isFunctionDeclaration(def) || (ts.isVariableDeclaration(def) && ts.isIdentifier(def.name))) {
+          caller = def;
+          break;
+        }
+      }
+    }
+    const targets = edges.get(caller) ?? new Set<ts.Node>();
+    targets.add(binding);
+    edges.set(caller, targets);
+  });
+  for (const caller of live) for (const target of edges.get(caller) ?? []) live.add(target);
+  return live;
+}
+
+function unusedLocal(node: ts.SignatureDeclaration, owner: ts.CallExpression | ts.SourceFile) {
+  const def = definition(node);
   // A standalone function expression is discarded. An immediately invoked
   // one has a call as its parent and can register tests normally.
   if (ts.isSourceFile(owner) && ts.isExpressionStatement(def)) return true;
@@ -117,19 +200,8 @@ function unusedLocal(node: ts.SignatureDeclaration, owner: ts.CallExpression | t
   const file = node.getSourceFile();
   let references = used.get(file);
   if (!references) {
-    const bindings = new Set<ts.Node>();
-    visit(file, (id) => {
-      if (!ts.isIdentifier(id)) return;
-      const binding = lexicalBinding(id);
-      if (
-        binding &&
-        (ts.isFunctionDeclaration(binding) || ts.isVariableDeclaration(binding)) &&
-        !bindings.has(binding) &&
-        referencesValue(id, binding)
-      )
-        bindings.add(binding);
-    });
-    used.set(file, (references = bindings));
+    references = liveBindings(file);
+    used.set(file, references);
   }
   return !references.has(def);
 }

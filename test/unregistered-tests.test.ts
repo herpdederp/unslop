@@ -77,6 +77,60 @@ test("removing the only call blocks despite unrelated names and type references"
   }
 });
 
+test("reading a registration function without calling it does not run the test", () => {
+  const register = "function register(){" + row + "}";
+  for (const read of [
+    "register;",
+    "void register;",
+    "console.log(register.name);",
+    'log(register["length"]);',
+    "console.log(typeof register);",
+    "if(register) log('ok');",
+    "const start=register;",
+    "const start=register;log(start.name);",
+  ]) {
+    const body = register + read;
+    assert.equal(disabled(compare(body, head + body + "register();")).length, 1, read);
+    assert.deepEqual(disabled(compare(body + "register();")), [], read);
+  }
+  const assign = "let register=()=>{" + row + "};";
+  assert.equal(disabled(compare(assign + "register=()=>{};", head + assign + "register();")).length, 1);
+});
+
+test("registration through a local wrapper needs a reachable caller", () => {
+  const register = "function register(){" + row + "}";
+  for (const wrap of [
+    "function suite(){register()}",
+    "const suite=()=>{[1].forEach(register)};",
+    "const start=register; const suite=()=>start();",
+    "function helper(){register()}function suite(){helper()}",
+    "function helper(n=0){if(n>0)suite();register()}function suite(){helper()}",
+    "const suite=()=>{function inner(){register()}inner()};",
+  ]) {
+    const body = register + wrap;
+    assert.equal(disabled(compare(body, head + body + "suite();")).length, 1, wrap);
+    assert.deepEqual(disabled(compare(body, head + body + "//original")), []);
+    for (const use of [
+      "suite();",
+      "[1].forEach(suite);",
+      'describe("math",suite);',
+      "export {suite};",
+      "register();",
+    ]) {
+      assert.deepEqual(disabled(compare(body + use)), [], wrap + use);
+    }
+  }
+  for (const use of [
+    "register.call(null);",
+    "register.apply(null,[]);",
+    "const run=register;run();",
+    "export function run(){register()}",
+    "export const run=()=>register();",
+  ]) {
+    assert.deepEqual(disabled(compare(register + use)), [], use);
+  }
+});
+
 test("a registration needs an external use even through callbacks and recursion", () => {
   for (const body of [
     "const register=(()=>{" + row + "});",
