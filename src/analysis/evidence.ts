@@ -52,6 +52,7 @@ import { subjectAlias } from "./subject-alias.js";
 import { mockCall, parameterTable, runtimeSkip, rstestUtility } from "./rstest.js";
 import { emptyChanges, emptyCounts, type AssertionChanges, type FileEvidence } from "./counts.js";
 import { suppressions } from "./suppressions.js";
+import { lostChecks, type Loss } from "./test-activity.js";
 import { helperBody, helperOwners, rootCallback, timeoutKey } from "./test-helpers.js";
 import { argumentFixture, testDataWrite } from "./test-data.js";
 import {
@@ -634,7 +635,12 @@ function collect(
   for (const node of unverified) {
     if (verified.has(node)) continue;
     const scope = testScope(node);
-    push("test-without-assertion", scope, { key: scope, value: node.getText(file), line: lineOf(node) });
+    push("test-without-assertion", scope, {
+      key: scope,
+      value: node.getText(file),
+      line: lineOf(node),
+      test: node,
+    });
   }
   return parts;
 }
@@ -1163,6 +1169,35 @@ function compare(
       if (detail) reviews.set(edit, reviewed(detail, support?.callers.get(output)));
       edits.push(edit);
     };
+    const emitLoss = ({ node, helper, asserts, blocked }: Loss, unique: boolean) => {
+      const name = helper && helper + "()";
+      const confidence = unique && (asserts || !helper) ? "direct" : "contextual";
+      if (blocked) {
+        const line = lineOf(blocked.guard);
+        const code = name
+          ? "The call to " + name + " on line " + lineOf(blocked.node)
+          : "The rest of the test";
+        const now = { key: syntaxKey(blocked.node), value: blocked.node.getText(), line };
+        emit("assertion-unreachable", undefined, now, {
+          confidence,
+          subject: name,
+          reason: code + " cannot run because of control flow on line " + line + ".",
+        });
+        return;
+      }
+      const role = asserts
+        ? ", which makes its assertions."
+        : ". Its name suggests that it checks the result.";
+      const was = { key: syntaxKey(node), value: node.getText(), line: lineOf(node) };
+      emit("assertion-removed", was, undefined, {
+        confidence,
+        subject: name,
+        beforeLine: was.line,
+        reason: name
+          ? "The test no longer calls " + name + role
+          : "The test no longer runs any code, so it cannot fail.",
+      });
+    };
     if (kind === "test") {
       if (old.length && current.length) {
         const prior = old.map(inheritedRestriction);
@@ -1282,6 +1317,17 @@ function compare(
     } else {
       for (const [i, now] of added.entries()) emit(kind, removed[i], now, now.detail);
       if (kind === "runner") for (const was of removed.slice(added.length)) emit(kind, was);
+      if (kind !== "test-without-assertion") continue;
+      // The assertion in a shared helper is still there. Compare who calls it.
+      const calls = (facts: Fact[]) => facts.map((f) => f.test!);
+      const { losses, fewer } = lostChecks(calls(old), calls(current));
+      const unique = old.length === 1 && current.length === 1 && !output.includes("<dynamic>");
+      for (const loss of losses) emitLoss(loss, unique);
+      if (fewer) {
+        const reason = "The test makes fewer calls to the helpers that check its results.";
+        file.context.push(output + " — " + reason);
+        affected.push({ scope: output, line: current[0]!.line, reason });
+      }
     }
   }
   // One shared hook can affect hundreds of tests. Retain every scope in

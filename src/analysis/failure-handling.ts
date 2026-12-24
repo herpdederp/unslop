@@ -2,7 +2,7 @@ import ts from "typescript";
 import { contextOwner, frameworkName, has, lexicalBinding, visit } from "./syntax.js";
 import { literalTable, tableExpression } from "./test-tables.js";
 
-function logging(expression: ts.Expression) {
+export function logging(expression: ts.Expression) {
   if (!ts.isCallExpression(expression)) return false;
   const target = expression.expression;
   return (

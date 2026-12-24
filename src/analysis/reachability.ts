@@ -56,7 +56,7 @@ const used = new WeakMap<ts.SourceFile, Set<ts.Node>>();
 
 // Only a reference to the local value can register its tests. Property keys,
 // type queries and a function's own recursion cannot start a registration.
-function referencesValue(id: ts.Identifier, binding: ts.Node) {
+export function referencesValue(id: ts.Identifier, binding: ts.Node) {
   const p = id.parent;
   if (id.pos >= binding.pos && id.end <= binding.end) return false;
   if (ts.isExportSpecifier(p))
@@ -131,7 +131,7 @@ function observation(value: ts.Node) {
   );
 }
 
-function definition(fn: ts.SignatureDeclaration) {
+export function definition(fn: ts.SignatureDeclaration) {
   return ts.isFunctionDeclaration(fn) ? fn : outerExpression(fn).parent;
 }
 
@@ -237,46 +237,58 @@ export function bypass(check: Assertion, owner?: ts.CallExpression) {
   return guard;
 }
 
-// Stop at a function boundary. A declaration below a return can be hoisted
-// and invoked before it. Only a demonstrably unused local definition is dead.
+// The exit or constant guard that stops a parent from reaching this child.
+export function obstacle(child: ts.Node): ts.Node | undefined {
+  const p = child.parent;
+  if (ts.isBlock(p)) {
+    if (!firstExit.has(p)) firstExit.set(p, p.statements.find(exits) ?? null);
+    const end = firstExit.get(p);
+    if (end && end.end <= child.pos) return end;
+  } else if (ts.isIfStatement(p) || ts.isConditionalExpression(p)) {
+    const guard = ts.isIfStatement(p) ? p.expression : p.condition;
+    if (child === guard) return;
+    const value = constant(guard);
+    const yes = ts.isIfStatement(p) ? p.thenStatement : p.whenTrue;
+    if (value !== undefined && !!value !== (child === yes)) return guard;
+  } else if (ts.isBinaryExpression(p) && p.right === child) {
+    const value = constant(p.left);
+    if (value === undefined) return;
+    const op = p.operatorToken.kind;
+    if (
+      (op === ts.SyntaxKind.AmpersandAmpersandToken && !value) ||
+      (op === ts.SyntaxKind.BarBarToken && value) ||
+      (op === ts.SyntaxKind.QuestionQuestionToken && value !== null)
+    )
+      return p.left;
+  } else if ((ts.isWhileStatement(p) || ts.isForStatement(p)) && p.statement === child) {
+    const guard = ts.isWhileStatement(p) ? p.expression : p.condition;
+    const value = guard && constant(guard);
+    if (value !== undefined && !value) return guard;
+  } else if (
+    ts.isForOfStatement(p) &&
+    p.statement === child &&
+    !p.awaitModifier &&
+    literalTable(p.expression)?.elements.length === 0
+  )
+    return p.expression;
+  return;
+}
+
+// The callback in waitFor(() => expect(...)) is created where it stands, so a
+// return above it stops its assertions too. A declaration can be hoisted and
+// invoked before the return. Only a demonstrably unused local definition is dead.
 export function unreachable(call: ts.CallExpression, owner?: ts.CallExpression) {
-  for (let child: ts.Node = call; child.parent; child = child.parent) {
+  let nested = false;
+  for (let child: ts.Node = call; child.parent && child !== owner; child = child.parent) {
     const p = child.parent;
     if (ts.isFunctionLike(p)) {
-      if (owner && unusedLocal(p, owner)) return p;
-      return;
+      // An unused component in a type test can still hold checks for the compiler.
+      if (!nested && owner && unusedLocal(p, owner)) return p;
+      if (ts.isFunctionDeclaration(p) || !ts.findAncestor(p.parent, ts.isFunctionLike)) return;
+      nested = true;
     }
-    if (ts.isBlock(p)) {
-      if (!firstExit.has(p)) firstExit.set(p, p.statements.find(exits) ?? null);
-      const end = firstExit.get(p);
-      if (end && end.end <= child.pos) return end;
-    } else if (ts.isIfStatement(p) || ts.isConditionalExpression(p)) {
-      const guard = ts.isIfStatement(p) ? p.expression : p.condition;
-      if (child === guard) continue;
-      const value = constant(guard);
-      const yes = ts.isIfStatement(p) ? p.thenStatement : p.whenTrue;
-      if (value !== undefined && !!value !== (child === yes)) return guard;
-    } else if (ts.isBinaryExpression(p) && p.right === child) {
-      const value = constant(p.left);
-      if (value === undefined) continue;
-      const op = p.operatorToken.kind;
-      if (
-        (op === ts.SyntaxKind.AmpersandAmpersandToken && !value) ||
-        (op === ts.SyntaxKind.BarBarToken && value) ||
-        (op === ts.SyntaxKind.QuestionQuestionToken && value !== null)
-      )
-        return p.left;
-    } else if ((ts.isWhileStatement(p) || ts.isForStatement(p)) && p.statement === child) {
-      const guard = ts.isWhileStatement(p) ? p.expression : p.condition;
-      const value = guard && constant(guard);
-      if (value !== undefined && !value) return guard;
-    } else if (
-      ts.isForOfStatement(p) &&
-      p.statement === child &&
-      !p.awaitModifier &&
-      literalTable(p.expression)?.elements.length === 0
-    )
-      return p.expression;
+    const end = obstacle(child);
+    if (end) return end;
   }
   return;
 }

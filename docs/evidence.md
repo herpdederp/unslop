@@ -186,6 +186,8 @@ Equal test counts alone cannot establish a rename. Unrelated replacements, ambig
 
 An assertion can be attributed to a helper called directly by one test in the same file. This includes a helper assigned once in a visible `beforeAll` block. If the test also moves, every old assertion must be present in the uniquely matched helper. A shared helper, a shadowed name or an unawaited async call can leave a removal flag. Review parameter values, setup and execution paths even when all assertions match.
 
+A test without an assertion of its own can check its result through a helper that other tests share. When that test stops calling the helper, `assertion-removed` blocks and points at the original call, even though the helper keeps its assertion. The scanner reads functions in the same file. It recognizes an imported function or a method only by a name that starts with `expect`, `assert` or `should`, such as `expectPaid(order)` or `cart.expectTotal(90)`. Any other test without a check is reported once it no longer runs any code. A test that makes fewer of these helper calls than before gets an informational `test-setup-changed` finding. Weaker arguments, a call inside `try` with an empty `catch`, and an imported helper with a different name still need manual review.
+
 ### Property tests and CI settings
 
 For a recognized `fast-check` assertion, the scanner compares literal positive integer `numRuns` settings when the property and other settings stay the same. Going from 1,000 trials to 5 produces a blocking `property-runs-reduced` finding. Going from 1,000 to 2,000 counts as tightening and produces an informational `property-runs-changed` finding. Computed values, spreads, omitted settings and simultaneous changes to other options leave the direction uncertain. The scanner never assumes a default trial count.
@@ -234,7 +236,7 @@ External snapshots can name their owning test or report an unresolved owner. See
 
 ### Error handling and production returns
 
-`assertion-unreachable` flags an assertion after an unconditional exit, on a statically impossible path, or in a local function that is never referenced. The finding points to the control flow or declaration. The review identifies the assertion. An ordinary dynamic guard requires context. The inventory still counts the written assertion.
+`assertion-unreachable` flags an assertion after an unconditional exit, on a statically impossible path, or in a local function that is never referenced. It also covers an assertion inside a callback created after the exit, such as `waitFor(() => expect(total).toBe(5))` below a `return`, and a helper call that held the only checks of a test. The finding points to the control flow or declaration. The review identifies the assertion. An ordinary dynamic guard requires context. The inventory still counts the written assertion.
 
 The scanner follows a named promise handler when it can resolve a local function with a quiet exit. A surrounding catch can also suppress a failure inside a synchronous array callback. Deferred callbacks and unknown receivers do not establish that the outer handler caught the error.
 
