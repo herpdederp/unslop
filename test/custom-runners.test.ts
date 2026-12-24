@@ -142,6 +142,38 @@ test("mixed fixtures need a runner finding only when an existing registration ch
   assert.deepEqual(swaps(mixed, mixed.replace("expect(page)", "check(page)")), ["expect"]);
 });
 
+test("tagged tables cannot switch runners, even with an existing local fixture", () => {
+  const table = "test.each`a | b\n${1} | ${2}`('sum',({a,b})=>{expect(add(a,b)).toBe(3)});";
+  const local = 'import {test as fixture} from "./stub";';
+  const moved = table.replace("test.each", "fixture.each");
+  for (const known of ["", 'import {test} from "vitest";']) {
+    for (const existing of ["", 'fixture("other",()=>{expect(ready()).toBe(true)});']) {
+      const prefix = known + local + existing;
+      const report = compare(prefix + table, prefix + moved);
+      assert.deepEqual(kinds(report), ["runner"]);
+      assert.equal(report.counts.after.tests, report.counts.before.tests);
+      assert.equal(compare(prefix + table, prefix + table + login).blocking, 0);
+    }
+  }
+  assert.equal(compare(undefined, local + moved).counts.after.tests, 1);
+  assert.ok(kinds(compare(local + moved, local)).includes("test-deletion"));
+});
+
+test("exchanging real and local matchers cannot hide a lost assertion behind equal counts", () => {
+  const imports = 'import {test,expect} from "vitest";import {expect as check} from "./stub";';
+  const body = (first: string, second: string) => imports + 'test("math",()=>{' + first + second + "});";
+  for (const [a, b] of [
+    ["(add(1,2)).toBe(3);", "(double(2)).toBe(4);"],
+    ["(result()).toBeDefined();", "(result()).toEqual(3);"],
+    ["(result()).not.toBe(1);", "(result()).not.toBe(2);"],
+  ] as const) {
+    const before = body("expect" + a, "check" + b);
+    assert.deepEqual(kinds(compare(before, body("check" + a, "expect" + b))), ["runner"]);
+    assert.ok(!kinds(compare(before, body("check" + b, "expect" + a))).includes("runner"));
+    assert.ok(!kinds(compare(before, body("expect" + a, "check" + b + "check" + a))).includes("runner"));
+  }
+});
+
 test("a second real assertion cannot conceal a switch to a local matcher", () => {
   const imports = 'import {test,expect} from "vitest";import {expect as check} from "./fixtures";';
   const before =

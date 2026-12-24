@@ -215,6 +215,18 @@ function importSource(decl: Imported) {
   return { module: module.text, name: name === "default" ? (decl.name?.text ?? "") : name, exported: name };
 }
 const inferredRunners = new WeakMap<ts.SourceFile, { modules: Set<string>; checks: Set<ts.Node> }>();
+// The registration sits outside its builder, including test.each`...`(...).
+function runnerRoot(call: ts.CallExpression) {
+  let root = call.expression;
+  while (
+    ts.isPropertyAccessExpression(root) ||
+    ts.isCallExpression(root) ||
+    ts.isTaggedTemplateExpression(root)
+  )
+    root = ts.isTaggedTemplateExpression(root) ? root.tag : root.expression;
+  return ts.isIdentifier(root) ? root : undefined;
+}
+
 function inferred(file: ts.SourceFile) {
   let found = inferredRunners.get(file);
   if (found) return found;
@@ -224,9 +236,8 @@ function inferred(file: ts.SourceFile) {
   const { modules, checks } = found;
   visit(file, (node) => {
     if (!ts.isCallExpression(node)) return;
-    let root: ts.Expression = node.expression;
-    while (ts.isPropertyAccessExpression(root) || ts.isCallExpression(root)) root = root.expression;
-    if (!ts.isIdentifier(root)) return;
+    const root = runnerRoot(node);
+    if (!root) return;
     const decl = lexicalBinding(root);
     const source = importedFrom(decl) ? importSource(decl) : undefined;
     if (!decl || !source || !localModule.test(source.module)) return;
@@ -257,43 +268,58 @@ function inferredName(decl: Imported) {
   return "";
 }
 
-// An imported fixture can coexist with the runner it extends. Compare the
-// number of calls by scope and treat "it" and "test" as the same role.
+// Count both the scope and the individual check. Two assertions in one
+// test can exchange runners without changing the number of calls to either.
+function runnerUse(call: ts.CallExpression, root: ts.Identifier) {
+  let use: ts.Expression = call;
+  while (
+    (ts.isPropertyAccessExpression(use.parent) || ts.isCallExpression(use.parent)) &&
+    use.parent.expression === use
+  )
+    use = use.parent;
+  return syntaxKey(use, root);
+}
+
 export function replacedRunners(before: ts.SourceFile, after: ts.SourceFile) {
   if (!isTest(after.fileName)) return [];
+  const { modules, checks } = inferred(after);
+  if (!modules.size && !checks.size) return [];
   type Local = { name: string; module: string; node: Imported; role: string; scope: string; count: number };
   function sources(file: ts.SourceFile) {
     const known = new Map<string, { from: string; count: number }>();
     const local = new Map<string, Local>();
     visit(file, (call) => {
       if (!ts.isCallExpression(call)) return;
-      let root = call.expression;
-      while (ts.isPropertyAccessExpression(root) || ts.isCallExpression(root)) root = root.expression;
-      if (!ts.isIdentifier(root)) return;
+      const root = runnerRoot(call);
+      if (!root) return;
       const name = frameworkName(root);
       const registration = registers.test(name) ? testName(call) : undefined;
       if (!registration && !(name === "expect" && ts.isIdentifier(leftmostCall(call.expression)))) return;
       const role = !registration ? "expect" : registration.group ? "suite" : "test";
-      const scope = JSON.stringify([role, testScope(call)]);
+      const title = testScope(call);
+      const scopes = [JSON.stringify([role, title]), JSON.stringify([role, title, runnerUse(call, root)])];
       const decl = lexicalBinding(root);
       const source = importedFrom(decl) ? importSource(decl) : undefined;
       if (source && importedFrom(decl) && localModule.test(source.module)) {
-        const id = JSON.stringify([scope, source.module, name]);
-        local.set(id, {
-          name,
-          module: source.module,
-          node: decl,
-          role,
-          scope,
-          count: (local.get(id)?.count ?? 0) + 1,
-        });
+        for (const scope of scopes) {
+          const id = JSON.stringify([scope, source.module, name]);
+          local.set(id, {
+            name,
+            module: source.module,
+            node: decl,
+            role,
+            scope,
+            count: (local.get(id)?.count ?? 0) + 1,
+          });
+        }
         return;
       }
       // frameworkName also resolves known CommonJS imports and globals.
       const module = source?.module ?? testFramework(call);
       if (module && localModule.test(module)) return;
       const from = module ? JSON.stringify(module) : decl ? "a known runner" : "the global runner";
-      for (const key of [scope, role]) known.set(key, { from, count: (known.get(key)?.count ?? 0) + 1 });
+      for (const key of [...scopes, role])
+        known.set(key, { from, count: (known.get(key)?.count ?? 0) + 1 });
     });
     return { known, local };
   }
@@ -405,9 +431,8 @@ export function contextOwner(id: ts.Identifier) {
 // Framework-specific overloads need the actual runner. A global named
 // "test", a type import or a shadowing local cannot establish the framework.
 export function testFramework(call: ts.CallExpression) {
-  let root = call.expression;
-  while (ts.isPropertyAccessExpression(root) || ts.isCallExpression(root)) root = root.expression;
-  if (!ts.isIdentifier(root) || !["test", "it"].includes(frameworkName(root))) return;
+  const root = runnerRoot(call);
+  if (!root || !["test", "it"].includes(frameworkName(root))) return;
   let decl = lexicalBinding(root);
   if (decl && ts.isVariableDeclaration(decl) && decl.initializer && ts.isCallExpression(decl.initializer)) {
     const accessor = decl.initializer.expression;
