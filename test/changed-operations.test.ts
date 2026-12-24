@@ -316,6 +316,15 @@ test("what a loop goes through is listed, and so is a lost for await", () => {
     assert.equal(list(before, before.replace(" await", ""))[0]?.code, code);
 });
 
+test("moving a loop's list into a variable lists nothing", () => {
+  const wrap = (body: string) => `async function f(xs) { ${body} }`;
+  for (const items of ["read()", "xs ?? []", "ready && xs"]) {
+    const after = wrap(`const all = ${items}; for (const x of all) {}`);
+    assert.deepEqual(list(wrap(`for (const x of ${items}) {}`), after), []);
+    assert.equal(list(wrap(`for await (const x of ${items}) {}`), after).length, 1);
+  }
+});
+
 test("a fallback iterable keeps its loop kind and await modifier in one operation", () => {
   const loop = (form: string) =>
     `async function f(xs) { ${form} (const x of (xs ?? [])) result.push(typeof x); }`;

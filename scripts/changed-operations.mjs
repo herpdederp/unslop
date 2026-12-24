@@ -14,7 +14,7 @@ Lists each condition, call, loop and throw in the original code that a refactor 
 or moved, in the order to test them. One that now runs in another function or under other
 conditions has moved. That includes the first one after a new early return.
 Each comes with small changes in the format of behavior --faults.
-Treat surviving changes as inconclusive until all reachable tests have run successfully.
+An operation is unprotected if its first change survives every test that reaches it and can run.
 A new test should pass on the original and fail on every change listed. Where a change makes the
 code throw, behavior needs an assertion that notices, such as expect(() => f(x)).not.toThrow().
 
@@ -410,11 +410,12 @@ export function operations(path, text) {
 
   function add(node, rank, identity, changes, { code = source(node), rest } = {}) {
     const start = node.getStart(file);
-    // A call or logical expression already has its own operation. Keep the iteration
-    // semantics on that same operation, even when the iterable is parenthesized.
+    // A call or logical expression already has its own operation. Keep for await and for...in
+    // on that same operation, even when the iterable is parenthesized. A plain for...of
+    // doesn't count, because moving its list into a variable changes nothing.
     const parent = enclosing(node);
-    if ((ts.isForOfStatement(parent) || ts.isForInStatement(parent)) && bare(parent.expression) === node)
-      identity = [ts.SyntaxKind[parent.kind], !!parent.awaitModifier, ...identity];
+    if ((ts.isForInStatement(parent) || parent.awaitModifier) && bare(parent.expression) === node)
+      identity = [ts.SyntaxKind[parent.kind], ...identity];
     const seen = new Set();
     found.push({
       path,
@@ -691,7 +692,8 @@ function unprotected(original, list, { repo, faults, json, out }, save) {
         : ""),
     ...(preview ? list.reruns.slice(0, 1) : list.reruns).map((plan) => "  " + plan.command),
     ...(preview ? [`  The JSON includes all ${list.reruns.length} commands under reruns.`] : []),
-    "- Coverage is partial for any operation with skipped, unreadable or failed test files.",
+    "- Some tests never run in behavior's setup. A change that survives all the others still counts,",
+    "  but coverage is partial, so name the test files that were left out.",
     "- A change that is inconclusive while oldBase passes usually made the tests crash or hang. An ordinary",
     "  run would catch that too. behavior prints the reason.",
   ].join("\n");
