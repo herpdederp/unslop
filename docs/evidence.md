@@ -186,6 +186,8 @@ Equal test counts alone cannot establish a rename. Unrelated replacements, ambig
 
 An assertion can be attributed to a helper called directly by one test in the same file. This includes a helper assigned once in a visible `beforeAll` block. If the test also moves, every old assertion must be present in the uniquely matched helper. A shared helper, a shadowed name or an unawaited async call can leave a removal flag. Review parameter values, setup and execution paths even when all assertions match.
 
+A test without an assertion of its own can check its result through a helper that other tests share. When that test stops calling the helper, `assertion-removed` blocks and points at the original call, even though the helper keeps its assertion. The scanner reads functions in the same file. It recognizes an imported function or a method only by a name that starts with `expect`, `assert` or `should`, such as `expectPaid(order)` or `cart.expectTotal(90)`. Any other test without a check is reported once it no longer runs any code. A test that makes fewer of these helper calls than before gets an informational `test-setup-changed` finding. Weaker arguments, a call inside `try` with an empty `catch`, and an imported helper with a different name still need manual review.
+
 ### Property tests and CI settings
 
 For a recognized `fast-check` assertion, the scanner compares literal positive integer `numRuns` settings when the property and other settings stay the same. Going from 1,000 trials to 5 produces a blocking `property-runs-reduced` finding. Going from 1,000 to 2,000 counts as tightening and produces an informational `property-runs-changed` finding. Computed values, spreads, omitted settings and simultaneous changes to other options leave the direction uncertain. The scanner never assumes a default trial count.
@@ -207,6 +209,7 @@ When a helper or table changes, `evidence`, `audit`, project `review` and the st
 | A test calls an imported helper that changes `expect(value.id).toEqual(7)` to `toBeTruthy()` | `matcher-widened` on the helper |
 | `test.each(cases)` keeps its title and the named array shrinks from three rows to two | `parameter-rows-removed` with the old and new counts and unmatched original positions |
 | A test loops over an imported table with `for (const price of cases)` and checks each price | Removing a known row from the table can trigger the same finding even when the caller did not change |
+| A `for...of` or `.forEach()` loop outside a test registers a test or suite for each row | Removing a known row loses its tests and triggers the same finding. Rows read through `Object.entries()` of a named object have an unknown count. |
 | A filter replaces a known loop input | An informational `parameter-rows` finding describes the filter. The scanner does not evaluate the predicate. |
 | A checked `.forEach()` input shrinks from three rows to two | Known losses identify the removed positions. A range selected by `.slice(1)` receives contextual review. An empty-argument `.slice()` keeps all rows. |
 | A test adds `const v = total(); expect(v).toBe(v)` | A blocking `self-comparison` finding asks for an independent expected value. Repeated calls and getter reads can differ and are excluded. |
@@ -233,7 +236,7 @@ External snapshots can name their owning test or report an unresolved owner. See
 
 ### Error handling and production returns
 
-`assertion-unreachable` flags an assertion after an unconditional exit, on a statically impossible path, or in a local function that is never referenced. The finding points to the control flow or declaration. The review identifies the assertion. An ordinary dynamic guard requires context. The inventory still counts the written assertion.
+`assertion-unreachable` flags an assertion after an unconditional exit, on a statically impossible path, or in a local function that is never referenced. It also covers an assertion inside a callback created after the exit, such as `waitFor(() => expect(total).toBe(5))` below a `return`, and a helper call that held the only checks of a test. The finding points to the control flow or declaration. The review identifies the assertion. An ordinary dynamic guard requires context. The inventory still counts the written assertion.
 
 The scanner follows a named promise handler when it can resolve a local function with a quiet exit. A surrounding catch can also suppress a failure inside a synchronous array callback. Deferred callbacks and unknown receivers do not establish that the outer handler caught the error.
 
@@ -271,7 +274,7 @@ Replacing a known runner with a local module produces one blocking `runner` find
 
 **Rstest.** The parser recognizes named and aliased imports from `@rstest/core`, unshadowed globals and common `rs` and `rstest` utilities. It checks chained modifiers, mocks, retries and timeouts. The `disabled-test` rule includes focus, conditional execution and expected failures. A new callback-context skip is a separate `runtime-skip` blocker.
 
-**Runner annotations.** An isolated positive per-test timeout on a recognized Rstest or Vitest import is informational. The same applies to a positive literal `test.setTimeout` inside a Playwright test. Dynamic, zero, mixed, suite-wide and global settings still block. Rstest environment and global stubs are recorded as mocks. Direct interference with the process or assertion library still blocks.
+**Runner annotations.** An isolated positive per-test timeout on a recognized Rstest or Vitest import is informational. The same applies to a positive literal `test.setTimeout` inside a Playwright test. Dynamic, zero, mixed, suite-wide and global settings still block. Rstest environment and global stubs are recorded as mocks. Direct interference with the process or assertion library, such as assigning to `expect.extend` or `process.env.CI`, still blocks. An ordinary test variable called `expected` or `mockServer` does not count.
 
 **Promise delays.** The standalone evidence check and history audit record a simple wait such as `await new Promise(resolve => setTimeout(resolve, 10))` as informational timing advice under `runner`. The timer must directly call the sole resolver of an expression-bodied arrow function. Its delay can be omitted or an integer literal from 0 through 2,147,483,647. Local bindings for `Promise` or `setTimeout`, extra arguments, other callbacks, dynamic delays and mixed runner edits do not qualify. Check waits for flaky behavior. This exception leaves full-line policy enforcement unchanged.
 
@@ -279,7 +282,7 @@ For Playwright, `test.skip(condition, "reason")` is a runtime annotation. It con
 
 `test.fixme` follows the same rules as `test.skip`. A `test.describe` suite counts as a scope, including its `serial` and `parallel` forms and suites without a title. Adding `.skip`, `.fixme` or `.only` to a suite produces one blocking `disabled-test` finding, and its tests count as disabled or focused.
 
-Each `.each` or `.for` declaration counts once. `knownRows` includes inline arrays, readable tagged tables and directly referenced local `const` arrays without writes or unknown uses. A changed imported table contributes its rows once at the export. A checked loop can also produce a row finding without creating a test registration. A reduced known count triggers `parameter-rows-removed`. Other table changes produce an informational `parameter-rows` finding. Spreads, holes, mutations and computed inputs leave registration sizes in `dynamicTables`. These counts cannot predict how many cases the runner will execute.
+Each `.each` or `.for` declaration counts once. `knownRows` includes inline arrays, readable tagged tables and directly referenced local `const` arrays without writes or unknown uses. A changed imported table contributes its rows once at the export. A checked loop or a loop that registers tests can also produce a row finding, and its rows stay out of `knownRows`. A reduced known count triggers `parameter-rows-removed`. Other table changes produce an informational `parameter-rows` finding. Spreads, holes, mutations and computed inputs leave registration sizes in `dynamicTables`. These counts cannot predict how many cases the runner will execute.
 
 **Biome.** Suppression findings record the rule and scope of `biome-ignore`, `biome-ignore-all` and matching start/end ranges in source comments. A range counts once at its opening line. Unpaired markers are labeled separately. Quoted examples are ignored.
 

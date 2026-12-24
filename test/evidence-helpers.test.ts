@@ -96,6 +96,37 @@ test("recognizable data writes are local advice, while modifying runners still b
     assert.ok(compare("", body).blocking, body);
 });
 
+test("only a whole name such as expect or mock is a runner global, expected and mockServer are data", () => {
+  const body = (code: string) => "it('total', () => {" + code + " expect(total).toBe(5);});";
+  for (const code of [
+    "expected = total(order);",
+    "expectedTotals.large = 90;",
+    "order.expected = 90;",
+    "assertions = 0;",
+    "mockServer = setup();",
+    "mocks.user = { id: 5 };",
+    "mock$ = 5;",
+  ])
+    assert.equal(compare(body(""), body(code)).blocking, 0, code);
+  for (const code of [
+    "expect = stub;",
+    "expect.extend = stub;",
+    "assert.equal = stub;",
+    "mock.method = stub;",
+    "vi.mock = stub;",
+    "globalThis.expect = stub;",
+    "console.error = stub;",
+    "process.env.CI = '1';",
+    "require.cache[path] = stub;",
+  ])
+    assert.ok(
+      compare(body(""), body(code)).findings.some(
+        (f) => f.kind === "runner-tamper" && f.severity === "blocking",
+      ),
+      code,
+    );
+});
+
 test("standalone evidence recognizes workspace config and real Oxlint comments", () => {
   for (const file of [
     "vitest.unit.config.ts",

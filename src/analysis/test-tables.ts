@@ -156,9 +156,9 @@ export function boundedSlice(source: ts.Expression) {
 // Handle both tests iterating over cases and a loop registering a test for
 // each row. Arbitrary nested callbacks are not evidence the check runs.
 export function checkedIteration(call: ts.Node, owner?: ts.CallExpression) {
-  if (ts.isForOfStatement(call) && owner) {
-    const loop = checkedLoop(call);
-    return loop ? { loop, source: call.expression, owner, iteration: call } : undefined;
+  if (ts.isForOfStatement(call)) {
+    const loop = owner ? checkedLoop(call) : registrations(call.statement, syntaxKey(call.initializer));
+    return loop ? { loop, source: call.expression, owner: owner ?? call, iteration: call } : undefined;
   }
   if (!ts.isCallExpression(call)) return;
   const method = call.expression;
@@ -170,22 +170,29 @@ export function checkedIteration(call: ts.Node, owner?: ts.CallExpression) {
   )
     return;
   const fn = arrayCallback(call.arguments[0]);
-  if (!fn?.parameters[0]) return;
-  let body: ts.Node = fn.body;
-  if (!owner) {
-    if (ts.isBlock(body)) {
-      const statement = body.statements[0];
-      if (body.statements.length !== 1 || !statement || !ts.isExpressionStatement(statement)) return;
-      body = statement.expression;
-    }
-    if (!ts.isCallExpression(body) || testName(body)?.group !== false) return;
-    owner = body;
-    const callback = body.arguments.at(-1);
-    if (!callback || !(ts.isArrowFunction(callback) || ts.isFunctionExpression(callback))) return;
-    body = callback.body;
-  }
-  const loop = checkedRows(fn.parameters[0], body, "forEach:" + syntaxKey(fn.parameters[0]));
-  return loop ? { loop, source: method.expression, owner, iteration: fn } : undefined;
+  const row = fn?.parameters[0];
+  if (!row) return;
+  const binding = "forEach:" + syntaxKey(row);
+  const loop = owner ? checkedRows(row, fn.body, binding) : registrations(fn.body, binding);
+  return loop ? { loop, source: method.expression, owner: owner ?? call, iteration: fn } : undefined;
+}
+
+// Compare the same axis across revisions. Six rows turned into two nested
+// loops of lengths three and two can still run six times.
+function axis(check: ts.Node, binding: string) {
+  const axes = [];
+  for (let p = check; p && !ts.isFunctionLike(p); p = p.parent)
+    if (ts.isIterationStatement(p, false))
+      axes.push(ts.isForOfStatement(p) ? syntaxKey(p.initializer) : p.kind);
+  return JSON.stringify([binding, axes]);
+}
+
+// Outside a test, every row registers its own tests or suites, like
+// test.each. The row counts whether or not a check mentions it.
+function registrations(body: ts.Node, binding: string): string | undefined {
+  if (ts.isFunctionLike(body)) return;
+  if (ts.isCallExpression(body) && testName(body)) return axis(body, binding);
+  return ts.forEachChild(body, (child) => registrations(child, binding));
 }
 
 function primitive(expression: ts.Expression) {
@@ -321,7 +328,11 @@ function checkedLoop(loop: ts.ForOfStatement) {
   const decl = list.declarations[0]!;
   return checkedRows(decl, loop.statement, syntaxKey(loop.initializer));
 }
-function checkedRows(decl: ts.VariableDeclaration | ts.ParameterDeclaration, body: ts.Node, axis: string) {
+function checkedRows(
+  decl: ts.VariableDeclaration | ts.ParameterDeclaration,
+  body: ts.Node,
+  binding: string,
+) {
   const derived = new Map<ts.VariableDeclaration, boolean>();
   function used(n: ts.Node): boolean {
     if (ts.isFunctionLike(n)) return false;
@@ -355,15 +366,8 @@ function checkedRows(decl: ts.VariableDeclaration | ts.ParameterDeclaration, bod
     if (ts.isCallExpression(n)) {
       const check = assertion(n);
       // A row mentioned only in an expect diagnostic is not an input.
-      if (check?.expression && (used(check.expression) || (check.argument && used(check.argument)))) {
-        // Compare the same axis across revisions. Six rows turned into
-        // two nested loops of lengths three and two can still run six times.
-        const axes = [];
-        for (let p: ts.Node = n; p && !ts.isFunctionLike(p); p = p.parent)
-          if (ts.isIterationStatement(p, false))
-            axes.push(ts.isForOfStatement(p) ? syntaxKey(p.initializer) : p.kind);
-        return JSON.stringify([axis, axes]);
-      }
+      if (check?.expression && (used(check.expression) || (check.argument && used(check.argument))))
+        return axis(n, binding);
     }
     return ts.forEachChild(n, checked);
   }
