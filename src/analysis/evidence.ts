@@ -613,7 +613,8 @@ function collect(
       ts.isBinaryExpression(node) &&
       node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
       inTest &&
-      /(?:^|\W)(?:expect|assert|process\.|console\.|globalThis\.|require\.cache|mock)/.test(
+      // Match whole names. A variable called expected or mockServer is only test data.
+      /(?:^|\W)(?:(?:expect|assert|mock)(?![\w$])|process\.|console\.|globalThis\.|require\.cache)/.test(
         node.left.getText(file),
       )
     )
