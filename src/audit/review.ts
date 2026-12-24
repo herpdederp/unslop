@@ -1,7 +1,12 @@
 import ts from "typescript";
 import { covers, digest, gitSha, LineError, requireThat } from "../core.js";
 import { balance, emptyChanges, packageArea } from "../analysis/counts.js";
-import { ambiguousImportWarning, partialImportWarning, protectGlobs } from "../evidence/check.js";
+import {
+  ambiguousImportWarning,
+  partialImportWarning,
+  protectGlobs,
+  unrecognizedTestsWarning,
+} from "../evidence/check.js";
 import type { Change } from "../analysis/evidence.js";
 import { parseSource, productionSource, testName, testScope, visit } from "../analysis/syntax.js";
 import { weakeningKinds } from "./calibration.js";
@@ -108,19 +113,22 @@ export function reviewScope(
         const skipped = c.skipped.filter((f) => !excluded(f.path));
         // An unreadable unchanged caller can limit evidence for a changed
         // helper even when the helper has no countable tests of its own.
-        const { partialImportTargets, ambiguousImportTargets, ...original } = c.counts;
+        const { partialImportTargets, ambiguousImportTargets, unrecognizedTests, ...original } = c.counts;
         const ambiguous = ambiguousImportTargets?.filter((path) => !excluded(path));
         const targets = partialImportTargets?.filter((path) => !excluded(path));
+        const unrecognized = unrecognizedTests?.filter((path) => !excluded(path));
         const assertions = emptyChanges();
         for (const file of files)
           for (const metric of Object.keys(assertions) as (keyof typeof assertions)[])
             assertions[metric] += file.assertions[metric];
         const counts = {
           ...original,
-          ...balance(files, skipped.length > 0 || !!targets?.length),
+          ...balance(files, skipped.length > 0 || !!targets?.length || !!unrecognized?.length),
           ...(targets?.length && { partialImportTargets: targets }),
           ...(ambiguous?.length && { ambiguousImportTargets: ambiguous }),
+          ...(unrecognized?.length && { unrecognizedTests: unrecognized }),
           context: original.context.filter((note) => {
+            if (note === unrecognizedTestsWarning) return !!unrecognized?.length;
             if (note === ambiguousImportWarning) return !!ambiguous?.length;
             if (note === partialImportWarning) return targets?.some((path) => !ambiguous?.includes(path));
             return true;

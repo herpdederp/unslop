@@ -257,7 +257,13 @@ Start with `counts.before`, `counts.after` and `counts.net`. The same fields app
 - `counts.assertions` splits the comparison into `preserved`, `added`, `tightened`, `loosened`, `removed` and `uncertain`. Each repeated check has its own occurrence. Changed expected values can require judgment even when both sides have the same number of checks.
 - When available, `finding.review` explains the match and gives the subject and line references. A `direct` observation identifies a specific syntactic change. A `contextual` observation needs interpretation, for example when several potential replacements exist. Confidence describes the observation, independently of severity.
 - A change in setup, execution order or cleanup can make unchanged assertions uncertain. One informational `test-setup-changed` finding groups affected tests in a file. Inspect the file's `context` for individual scopes.
-- `counts.incomplete` marks partial input or parse errors. Check `dynamicTitles` and `dynamicTables` separately for cases that cannot be resolved statically.
+- `counts.incomplete` marks partial input, parse errors or a changed `.test` or `.spec` file with no recognized tests. `counts.unrecognizedTests` lists those files. Review them manually, because a zero count there does not show that nothing was lost. Check `dynamicTitles` and `dynamicTables` separately for cases that cannot be resolved statically.
+
+## Recognized test imports
+
+The checker follows `test`, `it`, `describe`, `expect` and hooks imported from Vitest, Vite+, Jest, `node:test`, Playwright, Rstest, `bun:test` and Mocha, and `expect` from Chai. It also follows them from a project's own module, such as `./fixtures`, `@/testing/fixtures` or `#fixtures`, when a test file uses the import to register a test with a callback, directly or through `const test = base.extend({...})`. The import has to use a relative path, a `#` subpath, or an `@/` or `~/` alias. An unknown package that exports `test` is not treated as a runner.
+
+Replacing a known runner with a local module produces one blocking `runner` finding for each of the affected names. The tests can look the same while the new module skips them, so check that it still runs them and declare the change.
 
 ## Solid, Rstest and Biome
 

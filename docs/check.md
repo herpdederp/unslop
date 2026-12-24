@@ -43,6 +43,7 @@ The existing `evidence` checks retain their normal severity, including weakened 
 | `implementation-stub` | Block | An entire function throws a not-implemented error. |
 | `omitted-code` | Block | A comment explicitly substitutes for omitted code. Strings and JSX text are excluded. |
 | `requirement-failed` | Block with `--gaps` | An independent example passed on the base and failed on the candidate. |
+| `unrecognized-tests` | Block | Unslop [recognizes no tests](evidence.md#recognized-test-imports) in a changed `.test` or `.spec` file, so it cannot tell whether any were lost. Review the file and declare the finding. A later edit to the file needs a new declaration. |
 | `unused-file`, `unused-export`, `unused-dependency` | Review | Check script entry points, plugins, dynamic loading and external consumers. |
 | `duplicate-function` | Review | A new copy of a production body with three or more statements. Parameter and local names can differ. Inspect both locations. |
 | `todo-stub` | Review | A TODO or FIXME in a function with an empty body or placeholder return, or an explicit implementation TODO just above it. |

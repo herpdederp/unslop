@@ -60,6 +60,7 @@ import {
   lexicalBinding,
   parseSource,
   playwrightSkip,
+  replacedRunners,
   snapshotFile,
   syntaxKey,
   testFramework,
@@ -2028,6 +2029,28 @@ export function evidence(
       context: [],
       incomplete,
     };
+    for (const { name, from, module, node } of replacedRunners(a, b)) {
+      const edit: Edit = {
+        path,
+        kind: "runner",
+        output: name,
+        after: node.getText(b),
+        line: lineOf(node),
+        side: "after",
+      };
+      reviews.set(edit, {
+        confidence: "direct",
+        afterLine: lineOf(node),
+        reason:
+          JSON.stringify(name) +
+          " came from " +
+          from +
+          " and now comes from " +
+          JSON.stringify(module) +
+          ". Check that this module still runs the tests and their assertions.",
+      });
+      edits.push(edit);
+    }
     if (pair.fileMove) stats.assertions.preserved = stats.after.assertions;
     else {
       if (pair.moved.size)

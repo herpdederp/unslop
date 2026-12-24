@@ -1,5 +1,6 @@
 import { covers, digest, requireThat, type Tree } from "../core.js";
 import { validateDeclarations, type Declared } from "../analysis/evidence.js";
+import { testFile } from "../analysis/syntax.js";
 import { checkEvidence, protectedEntry, protectGlobs } from "../evidence/check.js";
 import { effectiveProfile } from "../evidence/profile.js";
 import { snapshot, type Project } from "../review/project.js";
@@ -14,6 +15,7 @@ export const defaultBlockers: Rule[] = [
   "implementation-stub",
   "omitted-code",
   "requirement-failed",
+  "unrecognized-tests",
 ];
 type Options = {
   profile?: ReturnType<typeof effectiveProfile>;
@@ -124,7 +126,29 @@ export function checkProject(p: Project, options: Options = {}) {
   const { changes, broken } = readableChanges(p.changes);
   const omitted = [...p.omitted, ...broken];
   const declarations = options.declarations ?? [];
-  const ids = new Set(quality.map((f) => f.id));
+  // Only the evidence pass can tell which test files it did not understand, but
+  // it rejects unknown declarations. Prepare a finding for each candidate first.
+  // The ID covers both versions, so a declaration cannot excuse a later edit.
+  const unread = new Map(
+    p.changes
+      .filter((c) => c.after !== undefined && testFile(c.path))
+      .map(({ path, before, after }) => [
+        path,
+        finding(
+          {
+            kind: "unrecognized-tests",
+            path,
+            output: "<file>",
+            anchor: digest([before ?? null, after]),
+            reason: "Unslop recognized no tests in this file, so it cannot tell whether any were lost.",
+            engines: ["source"],
+          },
+          policy.failOn.includes("unrecognized-tests") || policy.defaults.includes("unrecognized-tests"),
+          0,
+        ),
+      ]),
+  );
+  const ids = new Set([...quality, ...unread.values()].map((f) => f.id));
   const evidence = checkEvidence(
     changes,
     declarations.filter((d) => !ids.has(d.edit)),
@@ -140,6 +164,14 @@ export function checkProject(p: Project, options: Options = {}) {
   for (const f of evidence.findings) {
     if (policy.failOn.includes(f.kind)) f.severity = "blocking";
   }
+  const unrecognized = (evidence.counts.unrecognizedTests ?? []).map((path) => unread.get(path)!);
+  quality.push(...unrecognized);
+  if (unrecognized.length)
+    comparison.counts.set("unrecognized-tests", {
+      introduced: unrecognized.length,
+      inherited: 0,
+      resolved: 0,
+    });
   const findings = [...evidence.findings, ...quality];
   validateDeclarations(
     findings.map((f) => f.id),
