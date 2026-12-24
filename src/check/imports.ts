@@ -1,6 +1,7 @@
 import { isBuiltin } from "node:module";
 import { posix } from "node:path";
 import ts from "typescript";
+import { minimatch } from "minimatch";
 import { z } from "zod";
 import { covers, parseManifest, type Tree } from "../core.js";
 import { hookModuleIndex } from "../analysis/hook-setup.js";
@@ -15,40 +16,42 @@ type Link = {
   line: number;
   runtime: boolean;
   guarded: boolean;
-  // No binding is used as a value, so TypeScript drops the import on emit.
-  erased: boolean;
+  // Only named TypeScript bindings can qualify for the @types exception.
+  elidable: boolean;
 };
-// Treat every unrecognized position as a value. Only a use inside a type can
-// be erased. The base class in an extends clause is a value.
-function valueUse(id: ts.Identifier) {
-  const p = id.parent;
-  if (
-    ((ts.isPropertyAccessExpression(p) || ts.isPropertyAssignment(p) || ts.isPropertySignature(p)) &&
-      p.name === id) ||
-    (ts.isQualifiedName(p) && p.right === id)
-  )
-    return false;
-  for (let n: ts.Node = p; !ts.isSourceFile(n); n = n.parent) {
-    if (!ts.isExpressionWithTypeArguments(n)) {
-      if (ts.isTypeNode(n)) return false;
-      continue;
-    }
-    const clause = n.parent;
-    return (
-      !ts.isHeritageClause(clause) ||
-      (clause.token === ts.SyntaxKind.ExtendsKeyword && ts.isClassLike(clause.parent))
-    );
-  }
-  return true;
-}
-function usedImports(file: ts.SourceFile) {
-  const used = new Set<ts.Node>();
-  visit(file, (n) => {
-    if (!ts.isIdentifier(n) || ts.findAncestor(n, ts.isImportDeclaration)) return;
-    const decl = lexicalBinding(n);
-    if (decl && !used.has(decl) && valueUse(n)) used.add(decl);
+
+// JSX factories and decorator metadata can read an import without a value
+// reference in the source. Check the isolated emit only for candidate files.
+// Do not load the project's compiler, plugins, declarations or filesystem.
+function emittedImports(path: string, source: string, opts: Config["compilerOptions"]) {
+  const jsx =
+    opts?.jsx === "react-jsx" || opts?.jsx === "react-jsxdev"
+      ? ts.JsxEmit.ReactJSX
+      : opts?.jsx === "preserve" || opts?.jsx === "react-native"
+        ? ts.JsxEmit.Preserve
+        : ts.JsxEmit.React;
+  const { outputText } = ts.transpileModule(source, {
+    fileName: path,
+    compilerOptions: {
+      target: ts.ScriptTarget.ESNext,
+      module: ts.ModuleKind.ESNext,
+      jsx,
+      jsxImportSource: typeof opts?.jsxImportSource === "string" ? opts.jsxImportSource : undefined,
+      jsxFactory: typeof opts?.jsxFactory === "string" ? opts.jsxFactory : undefined,
+      jsxFragmentFactory:
+        typeof opts?.jsxFragmentFactory === "string" ? opts.jsxFragmentFactory : undefined,
+      experimentalDecorators: opts?.experimentalDecorators === true,
+      emitDecoratorMetadata: opts?.emitDecoratorMetadata === true,
+    },
   });
-  return used;
+  const emitted = ts.createSourceFile("output.jsx", outputText, ts.ScriptTarget.Latest);
+  const packages = new Set<string>();
+  for (const node of emitted.statements) {
+    if (!ts.isImportDeclaration(node) || !ts.isStringLiteral(node.moduleSpecifier)) continue;
+    const name = packageName(node.moduleSpecifier.text);
+    if (name) packages.add(name);
+  }
+  return packages;
 }
 function guardedLoad(spec: ts.Node) {
   const call = spec.parent;
@@ -71,17 +74,7 @@ export function links(file: ts.SourceFile) {
   const imports: Link[] = [];
   const ambient: string[] = [];
   let dynamic = false;
-  let used: Set<ts.Node> | undefined;
-  function erased(clause: ts.ImportClause | undefined) {
-    if (!clause || !/\.[cm]?tsx?$/i.test(file.fileName)) return false;
-    const group = clause.namedBindings;
-    const bindings: ts.Node[] = clause.name ? [clause] : [];
-    if (group) bindings.push(...(ts.isNamespaceImport(group) ? [group] : group.elements));
-    if (!bindings.length) return false;
-    const values = (used ??= usedImports(file));
-    return !bindings.some((b) => values.has(b));
-  }
-  function add(spec: ts.Expression | undefined, names: string[], runtime: boolean, unused = false) {
+  function add(spec: ts.Expression | undefined, names: string[], runtime: boolean, elidable = false) {
     if (!spec || !ts.isStringLiteralLike(spec)) {
       dynamic = true;
       return;
@@ -91,7 +84,7 @@ export function links(file: ts.SourceFile) {
       names,
       runtime,
       guarded: guardedLoad(spec),
-      erased: unused,
+      elidable,
       line: file.getLineAndCharacterOfPosition(spec.getStart(file)).line + 1,
     });
   }
@@ -110,7 +103,12 @@ export function links(file: ts.SourceFile) {
         runtime ||= !bindings.elements.length || bindings.elements.some((e) => !e.isTypeOnly);
         for (const e of bindings.elements) names.push((e.propertyName ?? e.name).text);
       }
-      add(n.moduleSpecifier, names, runtime && !c?.isTypeOnly, erased(c));
+      add(
+        n.moduleSpecifier,
+        names,
+        runtime && !c?.isTypeOnly,
+        !!names.length && /\.[cm]?tsx?$/i.test(file.fileName),
+      );
     } else if (ts.isExportDeclaration(n) && n.moduleSpecifier) {
       const named =
         n.exportClause && ts.isNamedExports(n.exportClause) ? n.exportClause.elements : undefined;
@@ -249,7 +247,14 @@ function matchesModule(pattern: string, spec: string) {
     : spec.startsWith(left) && spec.endsWith(right) && spec.length >= left.length + right.length;
 }
 
-type Config = { compilerOptions?: Record<string, unknown>; extends?: unknown; references?: unknown };
+type Config = {
+  compilerOptions?: Record<string, unknown>;
+  extends?: unknown;
+  references?: unknown;
+  files?: unknown;
+  include?: unknown;
+  exclude?: unknown;
+};
 function readConfig(path: string, text: string): Config | undefined {
   const parsed = ts.parseConfigFileTextToJson(path, text);
   return parsed.error || !parsed.config || typeof parsed.config !== "object" ? undefined : parsed.config;
@@ -272,13 +277,47 @@ function siblings(tree: Tree, path: string, config: Config) {
   });
 }
 
-function configs(tree: Tree) {
-  const aliases = new Map<
-    string,
-    { bases: string[]; keys: string[]; inherited: boolean; verbatim: boolean }
-  >();
+// References select separate projects. Do not give application sources the
+// build scripts' aliases, baseUrl or emit settings. An explicit file wins
+// over exclude, which filters only include patterns.
+function includesFile(config: Config, relative: string) {
+  if (
+    Array.isArray(config.files) &&
+    config.files.some((f) => typeof f === "string" && posix.normalize(f) === relative)
+  )
+    return true;
+  function matches(patterns: unknown) {
+    return (
+      Array.isArray(patterns) &&
+      patterns.some((pattern) => {
+        if (typeof pattern !== "string" || !pattern) return false;
+        const normalized = posix.normalize(pattern.replaceAll("\\", "/"));
+        const glob = /[.*?]/.test(posix.basename(normalized)) ? normalized : posix.join(normalized, "**/*");
+        return minimatch(relative, glob, {
+          nobrace: true,
+          noext: true,
+          nonegate: true,
+          nocomment: true,
+          platform: "linux",
+        });
+      })
+    );
+  }
+  const included = config.include === undefined ? !Array.isArray(config.files) : matches(config.include);
+  return included && !matches(config.exclude);
+}
+
+function configs(tree: Tree, paths: Set<string>, index: ReturnType<typeof hookModuleIndex>) {
   const invalid = new Map<string, string>();
-  const files: { path: string; before: string }[] = [];
+  function settings(path: string, config: Config) {
+    const dir = posix.dirname(path);
+    const opts = config.compilerOptions;
+    const base = typeof opts?.baseUrl === "string" ? posix.join(dir, opts.baseUrl) : undefined;
+    const keys = opts?.paths && typeof opts.paths === "object" ? Object.keys(opts.paths) : [];
+    const resolve = moduleResolver(paths, [{ path, before: JSON.stringify(config) }], "before", index);
+    return { dir, config, base, keys, resolve };
+  }
+  const aliases = new Map<string, ReturnType<typeof settings>[]>();
   for (const [path, text] of Object.entries(tree)) {
     if (!aliasConfig(path)) continue;
     const dir = posix.dirname(path);
@@ -288,36 +327,22 @@ function configs(tree: Tree) {
       invalid.set(dir, path);
       continue;
     }
-    const parts = [config];
+    const parts = [settings(path, config)];
     for (const target of siblings(tree, path, config)) {
       const part = readConfig(target, tree[target]!);
-      if (part) parts.push(part);
+      if (part) parts.push(settings(path, part));
       else invalid.set(dir, target);
     }
-    const bases: string[] = [],
-      paths: Record<string, unknown[]> = {};
-    for (const { compilerOptions: opts } of parts) {
-      const base = typeof opts?.baseUrl === "string" ? opts.baseUrl : undefined;
-      if (base !== undefined) bases.push(posix.join(dir, base));
-      if (!opts?.paths || typeof opts.paths !== "object") continue;
-      for (const [key, values] of Object.entries(opts.paths))
-        (paths[key] ??= []).push(
-          ...(Array.isArray(values) ? values : []).map((v) =>
-            typeof v === "string" && base !== undefined && !posix.isAbsolute(v) ? posix.join(base, v) : v,
-          ),
-        );
-    }
-    aliases.set(dir, {
-      bases,
-      keys: Object.keys(paths),
-      inherited: parts.some((part) => !!part.extends),
-      verbatim: parts.some((part) => part.compilerOptions?.verbatimModuleSyntax === true),
-    });
-    files.push({ path, before: JSON.stringify({ compilerOptions: { paths } }) });
+    aliases.set(dir, parts);
   }
-  return { aliases, invalid, files };
+  const fallback = settings("tsconfig.json", {});
+  function forSource(path: string) {
+    const [root, ...others] = nearest(aliases, path) ?? [fallback];
+    const selected = others.filter((p) => includesFile(p.config, posix.relative(p.dir, path)));
+    return selected.length ? selected : [root!];
+  }
+  return { aliases, invalid, forSource };
 }
-
 type Module = ReturnType<typeof links> & { exports: { name: string; line: number }[] };
 function reference(files: Map<string, Site[]>, path: string, from: Site) {
   const sites = files.get(path) ?? [];
@@ -338,8 +363,7 @@ export function inventory(
     paths = new Set(modules.keys());
   const index = hookModuleIndex(paths);
   const { packages: manifests, invalid: badManifests, entryPoints } = packages(tree),
-    { aliases, invalid: badConfigs, files } = configs(tree);
-  const resolve = moduleResolver(paths, files, "before", index);
+    { aliases, invalid: badConfigs, forSource } = configs(tree, paths, index);
   for (const path of unreadable) {
     if (packageFile(path)) badManifests.set(posix.dirname(path), path);
     else if (projectConfig(path)) badConfigs.set(posix.dirname(path), path);
@@ -364,7 +388,8 @@ export function inventory(
   let dynamic = 0;
   for (const [path, file] of modules) {
     const pkg = nearest(manifests, path),
-      config = nearest(aliases, path);
+      configs = forSource(path);
+    let emitted: Set<string>[] | undefined;
     const owners = productionSource(path)
       ? [invalidOwner(manifests, badManifests, path), invalidOwner(aliases, badConfigs, path)]
       : [];
@@ -382,10 +407,15 @@ export function inventory(
     if (file.dynamic) dynamic++;
     const outgoing = new Set<string>();
     edges.set(path, outgoing);
-    for (const { spec, names, line, runtime, guarded, erased } of file.imports) {
-      const targets = resolve(path, spec);
-      if (!targets.length && config && !spec.startsWith("."))
-        for (const base of config.bases) targets.push(...index(posix.join(base, spec)));
+    for (const { spec, names, line, runtime, guarded, elidable } of file.imports) {
+      const targets = [
+        ...new Set(
+          configs.flatMap(({ resolve, base }) => {
+            const found = resolve(path, spec);
+            return !found.length && base && !spec.startsWith(".") ? index(posix.join(base, spec)) : found;
+          }),
+        ),
+      ];
       if (targets.length) {
         for (const target of targets) {
           if (path === target) continue;
@@ -397,19 +427,25 @@ export function inventory(
       }
       const dep = packageName(spec);
       if (!dep || !pkg || dep === pkg.name) continue;
-      const alias = config?.keys.some((key) => matchesModule(key, spec));
+      const alias = configs.some((c) => c.keys.some((key) => matchesModule(key, spec)));
       if (alias) continue;
       reference(packagesUsed, pkg.path + "#" + dep, { path, line });
       if (pkg.declared.has(dep) || !runtime || !productionSource(path)) continue;
       // The types package supplies everything this import needs. A value from
       // the same package still requires the package itself.
       const types = "@types/" + dep.replace(/^@([^/]+)\//, "$1__");
-      if (erased && !config?.verbatim && pkg.declared.has(types)) continue;
+      if (
+        elidable &&
+        pkg.declared.has(types) &&
+        configs.every(({ config }) => !config.extends && !config.compilerOptions?.verbatimModuleSyntax)
+      ) {
+        emitted ??= configs.map(({ config }) => emittedImports(path, tree[path]!, config.compilerOptions));
+        if (emitted.every((imports) => !imports.has(dep))) continue;
+      }
       const uncertain =
         guarded ||
         workspace.has(dep) ||
-        !!config?.inherited ||
-        !!config?.bases.length ||
+        configs.some((c) => !!c.config.extends || !!c.base) ||
         ambient.has(spec) ||
         wildcards.some((key) => matchesModule(key, spec));
       const key = path + "#" + dep;

@@ -53,6 +53,92 @@ test("an import used only for types needs its types package, a value still needs
   assert.deepEqual(undeclared({ ...initial, [main]: source }), missing("aws-lambda"));
 });
 
+test("JSX factories and decorator metadata still require a runtime package", () => {
+  const typed = manifest({ devDependencies: { "@types/react": "18", "@types/ui": "1" } });
+  const check = (source: string, compilerOptions: object) =>
+    undeclared({
+      "package.json": typed,
+      "tsconfig.json": JSON.stringify({ compilerOptions }),
+      "src/index.tsx": source,
+    });
+  const view = "import React from 'react'; export const view = () => <span/>;";
+  assert.deepEqual(check(view, { jsx: "react" }), missing("react"));
+  // The automatic transform erases the type binding. Only its generated
+  // jsx-runtime import determines whether React is required in these cases.
+  const automatic = "import { ReactNode } from 'react'; export const view = (): ReactNode => <span/>;";
+  assert.deepEqual(check(automatic, { jsx: "react-jsx" }), missing("react"));
+  assert.deepEqual(check(automatic, { jsx: "react-jsx", jsxImportSource: "other" }), []);
+  assert.deepEqual(
+    check("import { T } from 'ui';export let value:T;try{ await import('ui'); }catch {}", {}),
+    [["ui", true, "package.json"]],
+  );
+  assert.deepEqual(
+    check("import { h } from 'ui'; export const view = () => <span/>;", { jsx: "react", jsxFactory: "h" }),
+    missing("ui"),
+  );
+  const dependency = "import { Service } from 'ui'; @inject class App { constructor(service:Service){} }";
+  assert.deepEqual(
+    check(dependency, { experimentalDecorators: true, emitDecoratorMetadata: true }),
+    missing("ui"),
+  );
+  assert.deepEqual(check(dependency, { experimentalDecorators: true }), []);
+  assert.deepEqual(check("import { Service } from 'ui'; export type { Service };", {}), []);
+});
+
+test("only referenced projects that own a source can resolve its imports", () => {
+  const root = '{"files":[],"references":[{"path":"./tsconfig.app.json"},{"path":"./tsconfig.node.json"}]}';
+  const tree: Tree = {
+    ...initial,
+    "tsconfig.json": root,
+    "tsconfig.app.json": '{"include":["src"]}',
+    "scripts/tool.ts": "export const value = 1;",
+    [main]: "import 'missing';",
+  };
+  const compilerOptions = {
+    baseUrl: ".",
+    paths: { missing: ["scripts/tool.ts"] },
+    verbatimModuleSyntax: true,
+  };
+  for (const selectors of [
+    { include: ["./scripts"] },
+    { files: ["scripts/tool.ts"] },
+    { include: ["**/*.ts"], exclude: ["src"] },
+    { exclude: ["src/**/*.ts"] },
+    { include: [] },
+  ]) {
+    tree["tsconfig.node.json"] = JSON.stringify({ ...selectors, compilerOptions });
+    assert.deepEqual(undeclared(tree), missing("missing"));
+    assert.deepEqual(
+      undeclared({
+        ...tree,
+        "package.json": manifest({ devDependencies: { "@types/x": "1" } }),
+        [main]: "import {T} from 'x'; export let value:T;",
+      }),
+      [],
+    );
+  }
+  tree["tsconfig.node.json"] = JSON.stringify({
+    files: ["./src/index.ts"],
+    exclude: ["src"],
+    compilerOptions,
+  });
+  assert.deepEqual(undeclared(tree), []);
+  tree["tsconfig.node.json"] = JSON.stringify({ include: ["scripts/**/*"], compilerOptions });
+  assert.deepEqual(undeclared({ ...tree, [main]: "import 'absent';" }), missing("absent"));
+});
+
+test("a path alias that shares an Object property name can resolve normally", () => {
+  assert.deepEqual(
+    undeclared({
+      ...initial,
+      "tsconfig.json": '{"compilerOptions":{"paths":{"constructor":["./src/ctor.ts"]}}}',
+      "src/ctor.ts": "export const value=1;",
+      [main]: "import 'constructor'; import 'missing';",
+    }),
+    missing("missing"),
+  );
+});
+
 test("the editor module is available only to a package that targets the editor", () => {
   const source = "import * as vscode from 'vscode'; export const w = vscode.window;";
   const extension = manifest({ engines: { vscode: "^1.90.0" } });
