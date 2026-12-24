@@ -127,6 +127,8 @@ Stdout contains one JSON object with `base`, `files`, `counts`, the undeclared `
 
 The standalone rules include Oxlint disable comments, Oxlint configuration, `pnpm-workspace.yaml` and named Vitest configurations such as `vitest.unit.config.ts`.
 
+`disabled-test` also covers a test inside a local function that nothing in the file calls, including a function that contains a whole suite. An exported function might have callers elsewhere, and a condition such as `if (process.env.SLOW)` might enable the test in another run, so neither blocks. Check any `test-setup-changed` finding in those cases.
+
 **Informational findings** cover changed expectations and snapshots, ordinary mocks, casts, non-null assertions and `any`, test renames and moves, recognizable test data writes, discarded errors, tests without recognized assertions, added package dependencies, new ES module exports and net growth over 100 lines in a file.
 
 `mock-on-changed-module` blocks when a test mocks a changed export and checks a result from that export. The scanner follows direct relative imports, including aliases, a namespace or a default import. It distinguishes sibling exports and checks explicit properties in simple mock factories. A namespace spy qualifies when it explicitly replaces the implementation and the next statement calls that export for the check. Plain spies, unresolved factories and indirect dependencies stay informational.

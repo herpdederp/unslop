@@ -31,7 +31,7 @@ import {
 } from "./execution.js";
 import { calledFixture, HookSources, moveSyntax, unmatchedImport } from "./hook-setup.js";
 import { swallowedFailure } from "./failure-handling.js";
-import { bypass, unreachable } from "./reachability.js";
+import { bypass, unreachable, unregistered } from "./reachability.js";
 import { changedMocks } from "./changed-mocks.js";
 import { setupExits } from "./ci-settings.js";
 import { snapshotOwner, snapshotSites, snapshotInputLoss } from "./snapshots.js";
@@ -435,6 +435,18 @@ function collect(
             test: node,
           });
           if (!test.todo) unverified.add(node);
+          if (unregistered(node))
+            push("disabled-test", testScope(node), {
+              // Moving the unused function does not switch off another test.
+              key: "unregistered",
+              value: node.expression.getText(file),
+              line: lineOf(node),
+              detail: {
+                confidence: "direct",
+                afterLine: lineOf(node),
+                reason: "The test is registered inside a function that nothing in this file calls.",
+              },
+            });
         }
         if (test.disabled || test.only)
           add("disabled-test", node.expression, test.conditional ? guardKey(node.expression) : undefined);
