@@ -63,6 +63,36 @@ test("an unchanged suite modifier cannot conceal newly affected tests", () => {
   }
 });
 
+test("focused tests moving to an existing skipped suite lose coverage even when both guards stay", () => {
+  for (const title of ["", '"cart",']) {
+    const group = (modifier: string, tests: string) =>
+      "test.describe" + modifier + "(" + title + "()=>{" + tests + "});";
+    for (const skip of [".skip", ".fixme"]) {
+      const only = group(".only", row("a") + row("b"));
+      const disabled = group(skip, row("c"));
+      const before = browser + only + disabled;
+      const after = browser + group(".only", row("a")) + group(skip, row("b") + row("c"));
+      const result = compare(before, after);
+      assert.deepEqual(
+        result.findings.filter((f) => f.severity === "blocking").map((f) => f.kind),
+        ["disabled-test"],
+      );
+      assert.equal(result.counts.after.disabled, 2);
+      assert.equal(result.counts.after.focused, 1);
+      assert.equal(compare(after, before).blocking, 0);
+      assert.equal(compare(before, browser + disabled + only).blocking, 0);
+    }
+  }
+});
+
+test("leaving a still focused suite blocks once, removing focus from the suite is safe", () => {
+  const group = (modifier: string, tests: string) => "test.describe" + modifier + "(()=>{" + tests + "});";
+  const before = browser + group(".only", row("a") + row("b") + row("c")) + group("", row("d"));
+  const after = browser + group(".only", row("a")) + group("", row("b") + row("c") + row("d"));
+  assert.equal(compare(before, after).blocking, 1);
+  assert.equal(compare(before, after.replace(".only", "")).blocking, 0);
+});
+
 test("renaming a live test in a serial or parallel suite preserves its assertions", () => {
   for (const mode of ["serial", "parallel"]) {
     const before = suite("test.describe." + mode);

@@ -361,6 +361,7 @@ function collect(
     const add = (kind: string, target: ts.Node = node, key?: string, annotation?: Fact["annotation"]) =>
       push(kind, testScope(node) || "<file>", {
         annotation,
+        test: kind === "disabled-test" && ts.isCallExpression(node) ? node : undefined,
         mock: kind === "mock" && ts.isCallExpression(node) ? node : undefined,
         key: key ?? syntaxKey(target),
         value: target.getText(file),
@@ -1025,13 +1026,17 @@ function matchAssertions(
 function inheritedRestriction(fact: Fact) {
   const call = fact.test!;
   const own = testName(call)!;
-  if (own.disabled || own.only) return call;
+  if (own.disabled) return call;
+  let focus = own.only ? call : undefined;
   for (let n: ts.Node = call.parent; n; n = n.parent) {
     if (!ts.isCallExpression(n)) continue;
     const suite = testName(n);
-    if (suite?.group && (suite.hardDisabled || suite.only)) return n;
+    if (!suite?.group) continue;
+    // A skipped ancestor wins even if a nested suite is focused.
+    if (suite.hardDisabled) return n;
+    if (suite.only) focus ??= n;
   }
-  return;
+  return focus;
 }
 
 function compare(
@@ -1140,8 +1145,26 @@ function compare(
       if (old.length && current.length) {
         const prior = old.map(inheritedRestriction);
         const next = current.map(inheritedRestriction);
-        const active = (rows: typeof prior) => rows.filter((r) => !r).length;
-        if (active(prior) > active(next)) {
+        const ordinary = (rows: typeof prior) => rows.filter((r) => !r).length;
+        const runnable = (rows: typeof prior) => rows.filter((r) => !r || testName(r)?.only).length;
+        const reportSuite = (guard: ts.CallExpression, reason: string) => {
+          if (restrictions.has(guard)) return;
+          restrictions.add(guard);
+          const line = lineOf(guard);
+          emit(
+            "disabled-test",
+            undefined,
+            {
+              key: syntaxKey(guard.expression),
+              value: guard.expression.getText(),
+              line,
+            },
+            { confidence: "direct", afterLine: line, reason },
+          );
+        };
+        // Moving from .only to .skip loses a runnable test even though the
+        // number of tests under a modifier is unchanged.
+        if (ordinary(prior) > ordinary(next) || runnable(prior) > runnable(next)) {
           for (const guard of next) {
             if (!guard || !testName(guard)?.group || restrictions.has(guard)) continue;
             const scope = testScope(guard);
@@ -1155,21 +1178,19 @@ function compare(
               next.filter((r) => r && syntaxKey(r.expression) === key).length
             )
               continue;
-            restrictions.add(guard);
-            emit(
-              "disabled-test",
-              undefined,
-              {
-                key,
-                value: guard.expression.getText(),
-                line: lineOf(guard),
-              },
-              {
-                confidence: "direct",
-                afterLine: lineOf(guard),
-                reason: "A previously active test moved into a skipped or focused suite.",
-              },
-            );
+            reportSuite(guard, "A previously active test moved into a skipped or focused suite.");
+          }
+        } else if (ordinary(prior) < ordinary(next)) {
+          // Leaving .only also drops a test from the run if that same
+          // suite still selects the other tests. Removing .only is safe.
+          for (const guard of prior) {
+            if (!guard) continue;
+            const suite = testName(guard);
+            if (!suite?.group || !suite.only) continue;
+            const groupKey = JSON.stringify(["disabled-test", testScope(guard)]);
+            const key = syntaxKey(guard.expression);
+            const remaining = b.get(groupKey)?.find((f) => f.key === key)?.test;
+            if (remaining) reportSuite(remaining, "A test moved out of a suite that is still focused.");
           }
         }
       }
