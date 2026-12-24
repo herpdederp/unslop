@@ -176,6 +176,17 @@ export function initializerIssue(before: ts.Node, after: ts.Node) {
   return compared.get(b);
 }
 
+// An ordinary Playwright suite, without a modifier that changes what runs.
+function playwrightSuite(builder: ts.Expression) {
+  if (ts.isPropertyAccessExpression(builder) && /^(serial|parallel)$/.test(builder.name.text))
+    builder = builder.expression;
+  return (
+    ts.isPropertyAccessExpression(builder) &&
+    builder.name.text === "describe" &&
+    ts.isIdentifier(builder.expression)
+  );
+}
+
 function enclosing(call: ts.CallExpression, allowGuard = false) {
   const scopes: Scope[] = [];
   let enabled = true;
@@ -199,7 +210,8 @@ function enclosing(call: ts.CallExpression, allowGuard = false) {
       return;
     current = fn.parent;
     const suite = testName(current);
-    if (!suite?.group || !current.arguments.slice(1).includes(fn)) return;
+    const untitled = suite?.title === "<untitled suite>" && current.arguments[0] === fn;
+    if (!suite?.group || !(untitled || current.arguments.slice(1).includes(fn))) return;
     // A suite guard is a separate blocker. Keep the origin of an exact move
     // into it so the audit can identify the guard as affecting existing tests.
     const builder = current.expression;
@@ -212,7 +224,7 @@ function enclosing(call: ts.CallExpression, allowGuard = false) {
     if (
       suite.only ||
       suite.title === "<dynamic>" ||
-      (!guard && (suite.disabled || !ts.isIdentifier(builder)))
+      (!guard && (suite.disabled || !(ts.isIdentifier(builder) || playwrightSuite(builder))))
     )
       enabled = false;
   }

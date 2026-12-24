@@ -46,7 +46,7 @@ function guard(call: ts.CallExpression) {
     platform = false;
   while (!ts.isIdentifier(expression)) {
     if (ts.isPropertyAccessExpression(expression)) {
-      if (/^(skip|only|todo|fails)$/.test(expression.name.text)) return "unconditional";
+      if (/^(skip|only|todo|fails|fixme)$/.test(expression.name.text)) return "unconditional";
       expression = expression.expression;
     } else if (ts.isTaggedTemplateExpression(expression)) expression = expression.tag;
     else if (ts.isCallExpression(expression)) {
@@ -90,7 +90,7 @@ function tests(path: string, text: string | undefined) {
 function opaqueSuite(call: ts.CallExpression) {
   if (!testName(call)?.group) return false;
   let nestedTest = false;
-  for (const arg of call.arguments.slice(1)) {
+  for (const arg of call.arguments) {
     if (!ts.isArrowFunction(arg) && !ts.isFunctionExpression(arg)) continue;
     visit(arg.body, (node) => {
       if (ts.isCallExpression(node) && testName(node)?.group === false) nestedTest = true;

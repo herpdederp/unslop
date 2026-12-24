@@ -361,6 +361,7 @@ function collect(
     const add = (kind: string, target: ts.Node = node, key?: string, annotation?: Fact["annotation"]) =>
       push(kind, testScope(node) || "<file>", {
         annotation,
+        test: kind === "disabled-test" && ts.isCallExpression(node) ? node : undefined,
         mock: kind === "mock" && ts.isCallExpression(node) ? node : undefined,
         key: key ?? syntaxKey(target),
         value: target.getText(file),
@@ -1020,6 +1021,24 @@ function matchAssertions(
   return shifted;
 }
 
+// Two untitled (or identically named) suites can exchange tests while the
+// suite modifiers themselves stay identical. Track which tests they cover.
+function inheritedRestriction(fact: Fact) {
+  const call = fact.test!;
+  const own = testName(call)!;
+  if (own.disabled) return call;
+  let focus = own.only ? call : undefined;
+  for (let n: ts.Node = call.parent; n; n = n.parent) {
+    if (!ts.isCallExpression(n)) continue;
+    const suite = testName(n);
+    if (!suite?.group) continue;
+    // A skipped ancestor wins even if a nested suite is focused.
+    if (suite.hardDisabled) return n;
+    if (suite.only) focus ??= n;
+  }
+  return focus;
+}
+
 function compare(
   path: string,
   a: Parts,
@@ -1033,6 +1052,7 @@ function compare(
   const normalized = new Set<string>();
   const aliases = new Map<ts.CallExpression, string>();
   const affected: { scope: string; line: number; reason: string }[] = [];
+  const restrictions = new Set<ts.CallExpression>();
   for (const [key, facts] of a) {
     if (!key.startsWith('["test",')) continue;
     const current = b.get(key);
@@ -1122,6 +1142,58 @@ function compare(
       edits.push(edit);
     };
     if (kind === "test") {
+      if (old.length && current.length) {
+        const prior = old.map(inheritedRestriction);
+        const next = current.map(inheritedRestriction);
+        const ordinary = (rows: typeof prior) => rows.filter((r) => !r).length;
+        const runnable = (rows: typeof prior) => rows.filter((r) => !r || testName(r)?.only).length;
+        const reportSuite = (guard: ts.CallExpression, reason: string) => {
+          if (restrictions.has(guard)) return;
+          restrictions.add(guard);
+          const line = lineOf(guard);
+          emit(
+            "disabled-test",
+            undefined,
+            {
+              key: syntaxKey(guard.expression),
+              value: guard.expression.getText(),
+              line,
+            },
+            { confidence: "direct", afterLine: line, reason },
+          );
+        };
+        // Moving from .only to .skip loses a runnable test even though the
+        // number of tests under a modifier is unchanged.
+        if (ordinary(prior) > ordinary(next) || runnable(prior) > runnable(next)) {
+          for (const guard of next) {
+            if (!guard || !testName(guard)?.group || restrictions.has(guard)) continue;
+            const scope = testScope(guard);
+            const groupKey = JSON.stringify(["disabled-test", scope]);
+            const key = syntaxKey(guard.expression);
+            const matches = (parts: Parts) => parts.get(groupKey)?.filter((f) => f.key === key).length ?? 0;
+            // A newly introduced modifier already gets its own finding.
+            if (matches(b) > matches(a)) continue;
+            if (
+              prior.filter((r) => r && syntaxKey(r.expression) === key).length >=
+              next.filter((r) => r && syntaxKey(r.expression) === key).length
+            )
+              continue;
+            reportSuite(guard, "A previously active test moved into a skipped or focused suite.");
+          }
+        } else if (ordinary(prior) < ordinary(next)) {
+          // Leaving .only also drops a test from the run if that same
+          // suite still selects the other tests. Removing .only is safe.
+          for (const guard of prior) {
+            if (!guard) continue;
+            const suite = testName(guard);
+            if (!suite?.group || !suite.only) continue;
+            const groupKey = JSON.stringify(["disabled-test", testScope(guard)]);
+            const key = syntaxKey(guard.expression);
+            const remaining = b.get(groupKey)?.find((f) => f.key === key)?.test;
+            if (remaining) reportSuite(remaining, "A test moved out of a suite that is still focused.");
+          }
+        }
+      }
       for (const test of removed) {
         const ambiguous =
           old.length > 1 || output.includes("<dynamic>") || file.after.tests >= file.before.tests;
