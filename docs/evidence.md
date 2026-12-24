@@ -207,6 +207,7 @@ When a helper or table changes, `evidence`, `audit`, project `review` and the st
 | A test calls an imported helper that changes `expect(value.id).toEqual(7)` to `toBeTruthy()` | `matcher-widened` on the helper |
 | `test.each(cases)` keeps its title and the named array shrinks from three rows to two | `parameter-rows-removed` with the old and new counts and unmatched original positions |
 | A test loops over an imported table with `for (const price of cases)` and checks each price | Removing a known row from the table can trigger the same finding even when the caller did not change |
+| A `for...of` or `.forEach()` loop outside a test registers a test or suite for each row | Removing a known row loses its tests and triggers the same finding. Rows read through `Object.entries()` of a named object have an unknown count. |
 | A filter replaces a known loop input | An informational `parameter-rows` finding describes the filter. The scanner does not evaluate the predicate. |
 | A checked `.forEach()` input shrinks from three rows to two | Known losses identify the removed positions. A range selected by `.slice(1)` receives contextual review. An empty-argument `.slice()` keeps all rows. |
 | A test adds `const v = total(); expect(v).toBe(v)` | A blocking `self-comparison` finding asks for an independent expected value. Repeated calls and getter reads can differ and are excluded. |
@@ -279,7 +280,7 @@ For Playwright, `test.skip(condition, "reason")` is a runtime annotation. It con
 
 `test.fixme` follows the same rules as `test.skip`. A `test.describe` suite counts as a scope, including its `serial` and `parallel` forms and suites without a title. Adding `.skip`, `.fixme` or `.only` to a suite produces one blocking `disabled-test` finding, and its tests count as disabled or focused.
 
-Each `.each` or `.for` declaration counts once. `knownRows` includes inline arrays, readable tagged tables and directly referenced local `const` arrays without writes or unknown uses. A changed imported table contributes its rows once at the export. A checked loop can also produce a row finding without creating a test registration. A reduced known count triggers `parameter-rows-removed`. Other table changes produce an informational `parameter-rows` finding. Spreads, holes, mutations and computed inputs leave registration sizes in `dynamicTables`. These counts cannot predict how many cases the runner will execute.
+Each `.each` or `.for` declaration counts once. `knownRows` includes inline arrays, readable tagged tables and directly referenced local `const` arrays without writes or unknown uses. A changed imported table contributes its rows once at the export. A checked loop or a loop that registers tests can also produce a row finding, and its rows stay out of `knownRows`. A reduced known count triggers `parameter-rows-removed`. Other table changes produce an informational `parameter-rows` finding. Spreads, holes, mutations and computed inputs leave registration sizes in `dynamicTables`. These counts cannot predict how many cases the runner will execute.
 
 **Biome.** Suppression findings record the rule and scope of `biome-ignore`, `biome-ignore-all` and matching start/end ranges in source comments. A range counts once at its opening line. Unpaired markers are labeled separately. Quoted examples are ignored.
 

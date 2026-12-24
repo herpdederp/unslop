@@ -386,17 +386,25 @@ function collect(
       const filtered = filteredTable(source);
       const sliced = boundedSlice(source);
       const { loop } = each;
+      // A loop that registers tests belongs to the suite around it.
+      const scope = testScope(each.owner) || "<file>";
       const excluded = exclusions(source, each.iteration);
       if (excluded)
-        push("loop-rows", testScope(each.owner), {
+        push("loop-rows", scope, {
           key: JSON.stringify([loop, excluded.key]),
           value: excluded.count === undefined ? "dynamic" : String(excluded.count),
           line: lineOf(excluded.list),
           exclusions: true,
           loop,
         });
-      else if (rows || filtered || sliced || (ts.isCallExpression(node) && ts.isIdentifier(source)))
-        push("loop-rows", testScope(each.owner), {
+      else if (
+        !owner ||
+        rows ||
+        filtered ||
+        sliced ||
+        (ts.isCallExpression(node) && ts.isIdentifier(source))
+      )
+        push("loop-rows", scope, {
           key: JSON.stringify([loop, syntaxKey(rows ?? source)]),
           value: rows ? String(rows.elements.length) : "dynamic",
           line: lineOf(rows ?? source),

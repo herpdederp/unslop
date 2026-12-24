@@ -409,3 +409,46 @@ test("forEach resolves named input copies, filters and ordinary callbacks withou
   const escaped = from.replace("expect(cap", "arguments[2].pop();expect(cap");
   assert.equal(named(escaped, escaped.replace("1,2,3", "1,2")).blocking, 0);
 });
+
+test("a loop that registers tests loses the tests for a removed row", () => {
+  const check = "test('price '+n,()=>expect(price(n)).toBe(n));";
+  for (const source of [
+    "for (const n of [1,2,3]) " + check,
+    "const cases=[1,2,3]; for (const n of cases) {" + check + "}",
+    "describe('prices',()=>{for (const n of [1,2,3]) " + check + "});",
+    "for (const n of [1,2,3]) describe('price '+n,()=>{" + check + "});",
+    "for (const tax of taxes) for (const n of [1,2,3]) " + check,
+    "for (const n of [1,2,3]) {const paid=price(n); test('price '+n,()=>verify(paid));}",
+    "[1,2,3].forEach(n=>{" + check + "test('free '+n,()=>expect(price(0,n)).toBe(0));});",
+    "[1,2,3].forEach(n=>describe('price '+n,()=>{" + check + "}));",
+  ]) {
+    const report = named(source, source.replace("2,", ""));
+    assert.equal(report.blocking, 1, source);
+    assert.equal(report.findings[0]?.kind, "parameter-rows-removed");
+    assert.match(report.findings[0].review!.reason, /3 to 2.*row 2/);
+    assert.equal(named(source, source.replace("[1,2,3]", "[]")).blocking, 1, source);
+    for (const rows of ["[3,1,2]", "[1,2,3,4]", "[1,2,4]", "[1,2,3].filter(n=>n>1)", "load()"])
+      assert.equal(named(source, source.replace("[1,2,3]", rows)).blocking, 0, source + rows);
+  }
+  const inline = "for (const n of [1,2,3]) " + check;
+  assert.deepEqual(named(inline, "const cases=[1,2,3]; for (const n of cases) " + check).findings, []);
+  // Neither loop registers a test for each row.
+  for (const source of [
+    "for (const n of [1,2]) seed(n);",
+    "for (const n of [1,2]) later(()=>{" + check + "});",
+  ])
+    assert.deepEqual(named(source, source.replace("1,", "")).findings, [], source);
+});
+
+test("imported rows used by a registration loop are checked at their definition", () => {
+  const importer =
+    "import {cases} from './data'; for (const n of cases) test('price '+n,()=>expect(price(n)).toBe(n));";
+  const report = checkEvidence([
+    { path, before: importer, after: importer },
+    { path: "src/data.ts", before: "export const cases=[1,2,3]", after: "export const cases=[1,3]" },
+  ]);
+  assert.equal(report.blocking, 1);
+  assert.equal(report.findings[0]?.kind, "parameter-rows-removed");
+  assert.equal(report.findings[0].path, "src/data.ts");
+  assert.match(report.findings[0].review!.reason, /Used by "src\/cart\.test\.ts > <dynamic>"/);
+});
