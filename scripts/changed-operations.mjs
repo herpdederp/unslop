@@ -12,14 +12,15 @@ const usage = `node scripts/changed-operations.mjs --repo DIR [--base REV] [--he
 
 Lists each condition and call in the original code that a refactor changed, removed or moved,
 in the order to test them. Each comes with small changes in the format of behavior --faults.
-If the existing tests all pass on the first change, nothing protects that operation.
+A surviving change tells you which behavior the selected tests missed. Check any omitted
+tests before deciding that an operation needs a new test. Unknown results are inconclusive.
 A new test should pass on the original and fail on every change listed. Where a change makes the
 code throw, behavior needs an assertion that notices, such as expect(() => f(x)).not.toThrow().
 
 --base defaults to HEAD, and --head to the working tree. With several --head values the list
 covers all of them, without saying which version an operation came from.
---faults saves the first change of each operation that a test reaches, up to the 32 that behavior
-accepts, and prints the command that runs the closest tests on them.`;
+--faults saves up to 32 first changes and prints a behavior command for up to 12 reachable
+test files, starting with the closest test for each target. It names any tests left out.`;
 
 const kinds = ["ordered comparison", "condition with several parts", "condition", "call"];
 const boundary = new Map([
@@ -35,7 +36,8 @@ const opposite = new Map([
   ["!=", "=="],
 ]);
 
-// Parentheses and type-only syntax don't affect what runs.
+// Ignore redundant grouping. The parser marks which accesses and calls still
+// short-circuit, so we keep those marks when building the operation's shape.
 function bare(n) {
   while (
     ts.isParenthesizedExpression(n) ||
@@ -102,7 +104,7 @@ function shape(node, inCondition = false) {
     if (!ts.isTypeNode(child) || ts.isExpressionWithTypeArguments(child))
       parts.push(shape(child, inCondition));
   });
-  return ts.SyntaxKind[n.kind] + "(" + parts.join() + ")";
+  return (ts.isOptionalChain(n) ? "chain:" : "") + ts.SyntaxKind[n.kind] + "(" + parts.join() + ")";
 }
 // A guard also depends on where it leads. Longer branches have operations of their own.
 function exit(statement) {
@@ -146,11 +148,39 @@ function contextOf(node, known) {
   }
 }
 
+// The same calls in the same order can run on different paths. Match them
+// within a branch first, then allow the move pass to pair them across branches.
+const unguarded = { branch: -1, path: -1 };
+function controlOf(node, known) {
+  if (known.has(node)) return known.get(node);
+  const p = node.parent;
+  if (!p || ts.isFunctionLike(p)) return unguarded;
+  const outer = controlOf(p, known);
+  let arm;
+  if (ts.isIfStatement(p) && node !== p.expression)
+    arm = [node === p.thenStatement ? "then" : "else", shape(p.expression, true)];
+  else if (ts.isConditionalExpression(p) && node !== p.condition)
+    arm = [node === p.whenTrue ? "whenTrue" : "whenFalse", shape(p.condition, true)];
+  else if (ts.isCaseBlock(p))
+    arm = ["case:" + shape(node.expression, true), shape(p.parent.expression, true)];
+  else if ((isLoop(p) || ts.isForOfStatement(p) || ts.isForInStatement(p)) && node === p.statement)
+    arm = [ts.SyntaxKind[p.kind], shape(ts.isForStatement(p) ? p.condition : p.expression, true)];
+  const control = arm
+    ? {
+        branch: numbered(JSON.stringify([outer.branch, arm[0]])),
+        path: numbered(JSON.stringify([outer.path, ...arm])),
+      }
+    : outer;
+  known.set(node, control);
+  return control;
+}
+
 export function operations(path, text) {
   const file = parseSource(path, text);
   const found = [];
   const listed = new Set();
   const contexts = new Map();
+  const controls = new Map();
   const lineOf = (offset) => file.getLineAndCharacterOfPosition(offset).line + 1;
   const source = (n) => n.getText(file);
 
@@ -271,7 +301,7 @@ export function operations(path, text) {
       else if (p === bare(p)) break;
     }
     const parts = [n.expression, ...(n.arguments ?? [])].map((part) => shape(part));
-    const optional = n.questionDotToken ? "?." : "";
+    const optional = n.questionDotToken ? "?." : ts.isOptionalChain(n) ? "chain" : "";
     add(n, 3, [prefix, ts.SyntaxKind[n.kind], optional, ...parts], [callEdit(n)]);
   }
 
@@ -285,6 +315,7 @@ export function operations(path, text) {
       line: lineOf(start),
       owner: ownerOf(node),
       context: contextOf(node, contexts),
+      control: controlOf(node, controls),
       rank,
       code: code.replace(/\s+/g, " "),
       shape: numbered(identity.join("|")),
@@ -301,7 +332,7 @@ export function operations(path, text) {
     else if (ts.isConditionalExpression(n)) condition(n.condition, "ternary", n);
     else if (isLoop(n)) {
       const test = ts.isForStatement(n) ? n.condition : n.expression;
-      if (test && isCondition(bare(test))) condition(test, "loop", n);
+      if (test) condition(test, "loop", n);
     } else if (ts.isSwitchStatement(n)) choice(n);
     else if (isCondition(n) && !listed.has(n)) condition(n, "value", n);
     else if (isCall(n) && !listed.has(n)) call(n);
@@ -313,7 +344,14 @@ export function operations(path, text) {
 // Pairs operations in order (a longest common subsequence). When the same check appears more than once,
 // it prefers the copy whose surrounding code is also the same.
 function align(before, after) {
-  const weight = (a, b) => (a.shape === b.shape ? 1024 + Number(a.context === b.context) : 0);
+  if (!before.length || !after.length) return [];
+  // Use the exact guard to distinguish neighboring branches. When a guard
+  // itself was rewritten, keep matching its unchanged body by branch alone.
+  const paths = (ops) => new Set(ops.map((o) => o.control.path));
+  const shared = paths(before).intersection(paths(after));
+  const position = ({ control }) => (shared.has(control.path) ? control.path : control.branch);
+  const weight = (a, b) =>
+    a.shape === b.shape && position(a) === position(b) ? 1024 + Number(a.context === b.context) : 0;
   const pairs = [];
   let start = 0,
     m = before.length,
@@ -322,15 +360,17 @@ function align(before, after) {
     pairs.push([before[start], after[start++]]);
   while (m > start && n > start && weight(before[m - 1], after[n - 1]) > 1024)
     pairs.push([before[--m], after[--n]]);
-  // Leave a vast rewrite to the later passes instead of filling memory.
-  if ((m - start) * (n - start) > 1e7) return pairs;
-  const width = n + 1;
-  const best = new Uint32Array((m + 1) * width);
-  const at = (i, j) => best[i * width + j];
+  // Allocate only the unmatched rectangle, including its sentinel row and column.
+  const width = n - start + 1;
+  const cells = (m - start + 1) * width;
+  if (m === start || n === start || cells > 1e7) return pairs;
+  const best = new Uint32Array(cells);
+  const index = (i, j) => (i - start) * width + (j - start);
+  const at = (i, j) => best[index(i, j)];
   for (let i = m - 1; i >= start; i--)
     for (let j = n - 1; j >= start; j--) {
       const w = weight(before[i], after[j]);
-      best[i * width + j] = Math.max(at(i + 1, j), at(i, j + 1), w && at(i + 1, j + 1) + w);
+      best[index(i, j)] = Math.max(at(i + 1, j), at(i, j + 1), w && at(i + 1, j + 1) + w);
     }
   for (let i = start, j = start; i < m && j < n;) {
     const w = weight(before[i], after[j]);
@@ -424,26 +464,25 @@ function testsReaching({ repo, base }, paths) {
 }
 
 // Saves the first changes and returns the command that shows which ones the existing tests miss.
-function unprotected(original, list, { repo, faults }, save) {
+function unprotected(original, list, { repo, faults, json }, save) {
   const first = list.operations.flatMap((o) => o.changes.slice(0, 1));
   const paths = [...new Set(first.map((c) => c.path))];
   const { reaching, unreadable } = testsReaching(original, paths);
   const untested = paths.filter((path) => !reaching.get(path).length);
-  // Tests further away often need a setup that behavior doesn't have, and one that fails spoils the run.
-  // Every file gets a turn at the 12 test files that behavior accepts.
-  const turns = paths.flatMap((path) => {
-    const found = reaching.get(path);
-    return found.filter((t) => t.depth === found[0].depth).map(({ test }, turn) => ({ test, turn }));
-  });
-  const tests = new Set(turns.sort((a, b) => a.turn - b.turn).map((t) => t.test))
-    .values()
-    .take(12)
-    .toArray();
+  // Give each target a turn. A test behind a re-export can catch a change
+  // that a direct importer misses, so keep going until the runner's cap.
+  const turns = paths.flatMap((path) => reaching.get(path).map(({ test }, turn) => ({ test, turn })));
+  const all = [...new Set(turns.sort((a, b) => a.turn - b.turn).map((t) => t.test))];
+  const tests = all.slice(0, 12);
+  const omitted = all.slice(tests.length);
   const usable = first.filter((c) => reaching.get(c.path).some((t) => tests.includes(t.test))).slice(0, 32);
   const notes = [
     untested.length && `behavior can't follow an import from any test to ${untested.join(", ")}.`,
     unreadable.length && `behavior can't read what these tests need: ${unreadable.join(", ")}.`,
+    omitted.length &&
+      `Partial coverage. Check survivors against the omitted tests in batches: ${omitted.join(", ")}.`,
   ].filter(Boolean);
+  if (json && notes.length) console.error(notes.join("\n"));
   const nothing = "It can't show what protects these operations, so nothing was saved.";
   if (!usable.length) return [...notes, nothing].join("\n");
   save(faults, usable);
@@ -454,12 +493,11 @@ function unprotected(original, list, { repo, faults }, save) {
     ...["--faults", faults, "--limit", String(usable.length), "--execute"],
   ];
   const quoted = args.map((arg) => (/^[\w./:\\@-]+$/.test(arg) ? arg : `"${arg}"`)).join(" ");
-  const all = new Set(paths.flatMap((path) => reaching.get(path).map((t) => t.test))).size;
   return [
-    "To find what the tests don't protect, run this on the original code and look for changes that survived.",
-    `It covers ${usable.length} of ${first.length} operations, with the closest ${tests.length} of ${all} test files that reach them.`,
+    "Run this on the original code. A surviving change applies only to the selected tests.",
+    `It covers ${usable.length} of ${first.length} operations, with ${tests.length} of ${all.length} reachable test files.`,
     ...notes,
-    "If a result is unknown, one of these test files needs a setup that behavior doesn't have. Leave it out.",
+    "An unknown result is inconclusive. Check for setup failures, crashes and unstable tests.",
     "\n  node dist/src/cli.js behavior " + quoted,
   ].join("\n");
 }

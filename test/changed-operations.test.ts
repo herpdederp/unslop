@@ -152,6 +152,75 @@ test("a lost await, negation, async or branch counts as a change", () => {
   }
 });
 
+test("calls that cross a control-flow boundary are moves even in the same call order", () => {
+  for (const [before, after] of [
+    ["if (ok) { log(); send(); }", "if (ok) { log(); } send();"],
+    ["if (ok) { log(); send(); } else { skip(); }", "if (ok) { log(); } else { send(); skip(); }"],
+    ["if (a) { log(); send(); } if (b) skip();", "if (a) log(); if (b) { send(); skip(); }"],
+    ["while (ok) { log(); send(); }", "while (ok) log(); send();"],
+    [
+      "switch (k) { case 1: send(); break; case 2: break; }",
+      "switch (k) { case 1: break; case 2: send(); break; }",
+    ],
+    [
+      "switch (k) { case 1: log(); send(); break; default: skip(); }",
+      "switch (k) { case 1: log(); break; default: send(); skip(); }",
+    ],
+  ] as const) {
+    const wrap = (body: string) => `function f() { ${body} }`;
+    assert.deepEqual(brief(list(wrap(before), wrap(after))), [["moved", "call", "send()"]], before);
+  }
+  assert.deepEqual(list("if (ok) send();", "if ((ok as boolean)) { send(); }"), []);
+  const guard = "if (ok) { log(); send(); }";
+  assert.deepEqual(brief(list(guard, guard.replace("ok", "ready"))), [["changed", "condition", "ok"]]);
+});
+
+test("loop conditions include properties, identifiers and calls without forcing the loop to run", () => {
+  for (const before of [
+    "while (state.ready) tick();",
+    "do { tick(); } while (state.ready);",
+    "for (; state.ready; ) tick();",
+  ]) {
+    const rows = list(before, before.replace("state.ready", "state.pending"));
+    assert.deepEqual(brief(rows), [["changed", "condition", "state.ready"]]);
+    assert.deepEqual(edits(rows[0]), ["state.ready => false"]);
+  }
+  assert.equal(list("while (ok) tick();", "while (!ok) tick();")[0]?.code, "ok");
+  assert.deepEqual(
+    operations(path, "while (ready()) tick();").map((o) => o.code),
+    ["ready()", "tick()"],
+  );
+  assert.deepEqual(
+    operations(path, "for (;;) tick();").map((o) => o.code),
+    ["tick()"],
+  );
+});
+
+test("grouping that ends optional chaining changes the operation", () => {
+  for (const [before, after] of [
+    ["user?.profile.name()", "(user?.profile).name()"],
+    ["user?.profile.name()", "(user?.profile.name)()"],
+    ["show(user?.profile[key])", "show((user?.profile)[key])"],
+    ["user?.get()()", "(user?.get())()"],
+  ] as const) {
+    assert.deepEqual(brief(list(before, after)), [["changed", "call", before]]);
+  }
+  assert.deepEqual(list("user?.profile.name()", "((user?.profile.name()))"), []);
+  assert.deepEqual(list("user?.profile?.name()", "(user?.profile)?.name()"), []);
+});
+
+test("the alignment table only covers the unmatched middle", (t) => {
+  const prefix = Array.from({ length: 250 }, (_, i) => `record(${i});`).join("\n");
+  const wrap = (middle: string) => `function f() { ${prefix}\n${middle}\nfinish(); }`;
+  const tables = t.mock.method(globalThis, "Uint32Array");
+  assert.deepEqual(brief(list(wrap("pay(1);"), wrap("pay(2);"))), [["changed", "call", "pay(1)"]]);
+  assert.deepEqual(brief(list(wrap("pay(1);"), wrap(""))), [["changed", "call", "pay(1)"]]);
+  assert.deepEqual(
+    tables.mock.calls.map((c) => c.arguments),
+    [[4]],
+  );
+});
+
 test("a repeated or reordered check is matched by its position", () => {
   const before = `function f(a, b) {
   if (b === 0) return "";
@@ -277,11 +346,11 @@ test("the printed command uses each file's closest tests, even behind an index f
   for (const name of ["one", "two", "three"]) write(`src/${name}.ts`, limit(name).replace(">", "<"));
   const faults = join(repo, "first.json");
   const { out } = run(repo, "--faults", faults);
-  const files = ["src/one.test.ts", "src/a-index.test.ts"],
+  const files = ["src/one.test.ts", "src/a-index.test.ts", "src/b-far.test.ts"],
     targets = ["src/one.ts", "src/two.ts"];
   const chosen = [...files.map((f) => " --file " + f), ...targets.map((f) => " --target " + f)].join("");
   assert(out.includes(` --base ${base} --head ${base}${chosen} --faults `), out);
-  assert.match(out, /covers 2 of 3 operations, with the closest 2 of 3 test files/);
+  assert.match(out, /covers 2 of 3 operations, with 3 of 3 reachable test files/);
   assert.match(out, /can't follow an import from any test to src\/three\.ts/);
   assert.match(out, /can't read what these tests need: src\/binary\.test\.ts/);
   const saved: Change[] = JSON.parse(readFileSync(faults, "utf8"));
@@ -304,4 +373,32 @@ test("the printed command uses each file's closest tests, even behind an index f
   assert.match(alone.out, /1\. src\/three\.ts:1/);
   assert.match(alone.out, /nothing was saved/);
   assert(!existsSync(join(repo, "none.json")));
+});
+
+test("a direct importer cannot hide a boundary test behind a re-export", (t) => {
+  const { repo, write } = fixture(t, {
+    [path]: original,
+    "src/index.ts": 'export { invoice } from "./a";',
+    "src/one.test.ts": 'import { invoice } from "./a"; check(invoice(99), 99);',
+    "src/two.test.ts": 'import { invoice } from "./index"; check(invoice(100), 90);',
+  });
+  write(path, extracted("subtotal > 100"));
+  const { out } = run(repo, "--faults", join(repo, "first.json"));
+  assert.match(out, /--file src\/one\.test\.ts --file src\/two\.test\.ts --target src\/a\.ts/);
+});
+
+test("the test cap leaves a named, inconclusive remainder", (t) => {
+  const { repo, write, commit } = fixture(t, { [path]: original });
+  for (let i = 0; i < 13; i++)
+    write(`src/t${String(i).padStart(2, "0")}.test.ts`, 'import { invoice } from "./a";');
+  commit();
+  write(path, extracted("subtotal > 100"));
+  const { out } = run(repo, "--faults", join(repo, "first.json"));
+  assert.equal(out.match(/ --file /g)?.length, 12);
+  assert.match(out, /12 of 13 reachable test files/);
+  assert.match(out, /[Pp]artial coverage.*src\/t12\.test\.ts/);
+  assert.match(out, /unknown.*inconclusive/i);
+  const json = run(repo, "--faults", join(repo, "second.json"), "--json");
+  assert.equal(JSON.parse(json.out).operations.length, 1);
+  assert.match(json.error, /Partial coverage.*src\/t12\.test\.ts/);
 });
