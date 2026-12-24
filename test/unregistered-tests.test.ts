@@ -51,3 +51,37 @@ test("an existing uncalled registration is not reported again", () => {
   assert.equal(compare("const n=1;\nfunction later(){" + row + "}", before).blocking, 0);
   assert.equal(compare(row, before).blocking, 0);
 });
+
+test("removing the only call blocks despite unrelated names and type references", () => {
+  for (const other of [
+    "const settings={register:true};",
+    "other.register();",
+    "const {register:flag}=settings;",
+    "class Other { register(){} }",
+    "type F=typeof register;",
+    "export type {register};",
+    "export {other as register} from './support';",
+  ]) {
+    const body = "function register(){" + row + "}" + other;
+    assert.equal(disabled(compare(body, head + body + "register();")).length, 1, other);
+  }
+});
+
+test("a registration needs an external use even through callbacks and recursion", () => {
+  for (const body of [
+    "const register=(()=>{" + row + "});",
+    "let register=()=>{" + row + "};",
+    "function register(){[1,2].forEach(()=>{" + row + "});}",
+    "function register(){function sub(){" + row + "}sub();}",
+    "function register(n=0){if(n>0)register(n-1);" + row + "}",
+  ]) {
+    assert.equal(disabled(compare(body)).length, 1, body);
+    for (const use of [
+      "register();",
+      "export {register as init};",
+      "use({register});",
+      "use({init:register});",
+    ])
+      assert.deepEqual(disabled(compare(body + use)), [], body + use);
+  }
+});

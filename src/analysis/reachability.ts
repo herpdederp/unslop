@@ -1,5 +1,5 @@
 import ts from "typescript";
-import { exported, lexicalBinding, syntaxKey, testName, visit } from "./syntax.js";
+import { exported, lexicalBinding, syntaxKey, visit } from "./syntax.js";
 import type { Assertion } from "./assertions.js";
 import { literalTable, tableExpression } from "./test-tables.js";
 
@@ -53,20 +53,62 @@ function exits(statement: ts.Statement): boolean {
 
 const firstExit = new WeakMap<ts.Block, ts.Statement | null>();
 const used = new WeakMap<ts.SourceFile, Set<ts.Node>>();
+
+// Only a reference to the local value can register its tests. Property keys,
+// type queries and a function's own recursion cannot start a registration.
+function referencesValue(id: ts.Identifier, binding: ts.Node) {
+  const p = id.parent;
+  if (id.pos >= binding.pos && id.end <= binding.end) return false;
+  if (ts.isExportSpecifier(p))
+    return (
+      !ts.isTypeOnlyExportDeclaration(p) &&
+      !p.parent.parent.moduleSpecifier &&
+      (p.propertyName ?? p.name) === id
+    );
+  if (
+    ((ts.isPropertyAccessExpression(p) ||
+      ts.isPropertyAssignment(p) ||
+      ts.isMethodDeclaration(p) ||
+      ts.isPropertyDeclaration(p) ||
+      ts.isPropertySignature(p) ||
+      ts.isMethodSignature(p) ||
+      ts.isGetAccessor(p) ||
+      ts.isSetAccessor(p) ||
+      ts.isJsxAttribute(p)) &&
+      p.name === id) ||
+    (ts.isBindingElement(p) && p.propertyName === id) ||
+    ts.isImportSpecifier(p) ||
+    ts.isLabeledStatement(p) ||
+    ts.isBreakOrContinueStatement(p)
+  )
+    return false;
+  return !ts.isPartOfTypeNode(id) && !ts.findAncestor(id, ts.isTypeQueryNode);
+}
+
 function unusedLocal(node: ts.SignatureDeclaration, owner: ts.CallExpression | ts.SourceFile) {
-  const def = ts.isFunctionDeclaration(node) ? node : node.parent;
+  let def: ts.Node = ts.isFunctionDeclaration(node) ? node : node.parent;
+  while (
+    ts.isParenthesizedExpression(def) ||
+    ts.isAsExpression(def) ||
+    ts.isSatisfiesExpression(def) ||
+    ts.isNonNullExpression(def) ||
+    ts.isTypeAssertionExpression(def)
+  )
+    def = def.parent;
   if (
     !(
       ts.isFunctionDeclaration(def) ||
       (ts.isVariableDeclaration(def) &&
         ts.isVariableDeclarationList(def.parent) &&
-        def.parent.flags & ts.NodeFlags.Const &&
-        def.initializer === node)
+        (def.parent.flags & ts.NodeFlags.Const || ts.isSourceFile(owner)) &&
+        def.initializer &&
+        tableExpression(def.initializer) === node)
     ) ||
     !def.name ||
     !ts.isIdentifier(def.name) ||
     def.pos < owner.pos ||
-    def.end > owner.end
+    def.end > owner.end ||
+    exported(ts.isVariableDeclaration(def) ? def.parent.parent : def)
   )
     return false;
   const file = node.getSourceFile();
@@ -76,7 +118,13 @@ function unusedLocal(node: ts.SignatureDeclaration, owner: ts.CallExpression | t
     visit(file, (id) => {
       if (!ts.isIdentifier(id)) return;
       const binding = lexicalBinding(id);
-      if (binding && id.parent !== binding) bindings.add(binding);
+      if (
+        binding &&
+        (ts.isFunctionDeclaration(binding) || ts.isVariableDeclaration(binding)) &&
+        !bindings.has(binding) &&
+        referencesValue(id, binding)
+      )
+        bindings.add(binding);
     });
     used.set(file, (references = bindings));
   }
@@ -158,18 +206,9 @@ export function unreachable(call: ts.CallExpression, owner?: ts.CallExpression) 
   return;
 }
 
-// A test registered inside a function runs only if something calls it. Follow
-// suite callbacks outwards and stop at any function that is used or exported,
-// because a caller in another file could still register the test.
+// Even a called inner helper or a forEach callback cannot run if its
+// enclosing local registration function is never used.
 export function unregistered(test: ts.CallExpression): ts.Node | undefined {
-  for (let call = test; ;) {
-    const fn = ts.findAncestor(call.parent, ts.isFunctionLike);
-    if (!fn) return;
-    const definition = ts.isFunctionDeclaration(fn) ? fn : fn.parent.parent?.parent;
-    if (definition && exported(definition)) return;
-    if (unusedLocal(fn, test.getSourceFile())) return fn;
-    const suite = fn.parent;
-    if (!ts.isCallExpression(suite) || !testName(suite)?.group) return;
-    call = suite;
-  }
+  const file = test.getSourceFile();
+  return ts.findAncestor(test.parent, (n) => ts.isFunctionLike(n) && unusedLocal(n, file));
 }
