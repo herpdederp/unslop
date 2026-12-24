@@ -1,13 +1,12 @@
-import type { Tree } from "../core.js";
-import { aliasConfig } from "../analysis/support-modules.js";
+import { unique, type Tree } from "../core.js";
 import { exportNames, isSource, parseSource, productionSource } from "../analysis/syntax.js";
 import { comparison, type Issue } from "./findings.js";
-import { inventory, links, packageFile } from "./imports.js";
+import { inventory, links, packageFile, projectConfig } from "./imports.js";
 import { duplicates, sourceChecks, type Copy } from "./source.js";
 import { lint } from "./lint.js";
 
 export const projectFile = (p: string) =>
-  (isSource(p) || packageFile(p) || aliasConfig(p)) &&
+  (isSource(p) || packageFile(p) || projectConfig(p)) &&
   !/(?:^|\/)(?:node_modules|coverage|\.next|\.yarn|\.pnpm|dist|build|vendor)\//.test(p);
 
 function analyze(path: string, text: string, typed: boolean, changed: boolean) {
@@ -35,6 +34,7 @@ function collect(
   other: Tree,
   entries: string[],
   typed: boolean,
+  unreadable: string[],
   reuse?: Map<string, Features>,
 ) {
   const features = new Map<string, Features>(),
@@ -56,8 +56,15 @@ function collect(
     copies.push(...data.copies);
     diagnostics.push(...data.diagnostics);
   }
-  const graph = inventory(tree, modules, entries);
-  return { features, graph, issues: issues.concat(graph.issues), diagnostics, copies, skipped };
+  const graph = inventory(tree, modules, entries, unreadable);
+  return {
+    features,
+    graph,
+    issues: issues.concat(graph.issues),
+    diagnostics,
+    copies,
+    skipped: [...skipped, ...unreadable, ...graph.invalid],
+  };
 }
 
 function relocations(before: Tree, after: Tree) {
@@ -74,14 +81,22 @@ function relocations(before: Tree, after: Tree) {
   return moves;
 }
 
-export function compareSources(before: Tree, after: Tree, entries: string[] = [], typed = false) {
-  const base = collect(before, after, entries, typed);
-  const head = collect(after, before, entries, typed, base.features);
+type Unreadable = { base: string[]; head: string[] };
+export function compareSources(
+  before: Tree,
+  after: Tree,
+  entries: string[] = [],
+  typed = false,
+  unreadable: Unreadable = { base: [], head: [] },
+) {
+  const base = collect(before, after, entries, typed, unreadable.base);
+  const head = collect(after, before, entries, typed, unreadable.head, base.features);
   const moves = relocations(before, after);
   const result = comparison(moves);
   const warnings: string[] = [];
   const skipped = [...new Set([...base.skipped, ...head.skipped])].sort();
-  if (skipped.length) warnings.push("Some sources did not parse. Project-wide findings are incomplete.");
+  if (skipped.length)
+    warnings.push("Some files could not be read or parsed. Project-wide findings can miss their effects.");
   if (base.graph.dynamic || head.graph.dynamic)
     warnings.push("Computed imports can hide consumers. Check unused items against runtime entry points.");
   // A first consumer can reveal other exports of a previously unused file.
@@ -123,7 +138,15 @@ export function compareSources(before: Tree, after: Tree, entries: string[] = []
     sources: s.features.size,
     entries: s.graph.entries,
     dynamic: s.graph.dynamic,
-    skipped: s.skipped,
+    skipped: unique(s.skipped).sort(),
   });
-  return { ...result, warnings, skipped, scope: { base: scope(base), head: scope(head) } };
+  // A failure limited to the base cannot hide a problem in the candidate. Its
+  // older problems count as new because there is nothing to compare them with.
+  return {
+    ...result,
+    warnings,
+    unresolved: head.skipped,
+    ungoverned: head.graph.ungoverned,
+    scope: { base: scope(base), head: scope(head) },
+  };
 }
