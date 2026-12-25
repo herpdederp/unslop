@@ -5,8 +5,8 @@ import { imported, isSource, parseSource, resolveFrom } from "../analysis/syntax
 import type { Inventory, Policy } from "../policy.js";
 import type { Guest } from "../worker/docker.js";
 
-const names = z.array(z.object({ name: z.string() })).default([]);
-const knipReport = z.object({
+const names = z.array(z.object({ name: z.string(), line: z.int().nonnegative().optional() })).default([]);
+export const knipReport = z.object({
   issues: z.array(
     z.object({
       file: z.string(),
@@ -16,6 +16,7 @@ const knipReport = z.object({
       optionalPeerDependencies: names,
       exports: names,
       types: names,
+      unlisted: names,
       unresolved: names,
     }),
   ),
@@ -26,6 +27,7 @@ export type Graph = {
   files: string[];
   dependencies: string[];
   exports: string[];
+  unlisted: string[];
   unresolved: string[];
 };
 export function graph(tree: Tree, report: unknown, production = false): Graph {
@@ -42,6 +44,7 @@ export function graph(tree: Tree, report: unknown, production = false): Graph {
       ),
     ),
     exports: unique(issues.flatMap((i) => [...i.exports, ...i.types].map((e) => i.file + "#" + e.name))),
+    unlisted: unique(issues.flatMap((i) => i.unlisted.map((u) => i.file + "#" + u.name))),
     unresolved: unique(issues.flatMap((i) => i.unresolved.map((u) => i.file + "#" + u.name))),
   };
 }

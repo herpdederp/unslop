@@ -1,0 +1,270 @@
+{
+  "date": "2026-12-21",
+  "commit": "54fe31a4bef7a9c84baa0a46e92cdfe21910b33f",
+  "git": "git version 2.55.0.windows.3",
+  "repository": "kody-hq/kody",
+  "node": "v24.19.0",
+  "platform": "win32",
+  "arch": "x64",
+  "period": 1500,
+  "advance": 50,
+  "pins": {
+    "initial": {
+      "head": "2f8bf392735a34c7c8e99870178836a38367370d",
+      "after": "bb8feb69acdf05a31602e2b4f155d96c7bafcff5",
+      "previousAfter": "3985bf9fcfbd97c2b55bc08eb2fa23b48c83e740"
+    },
+    "shifted": {
+      "head": "a7c5df19f7dfee8c18dd47b7ad2e6d954fc8f2e2",
+      "after": "9d19d0065323219d69931471ee6e33ad8d28c72b",
+      "previousAfter": "f2f6679f41e4bb487e26ad5379580b17c9eecae0"
+    }
+  },
+  "runs": {
+    "initial": {
+      "ruleset": "9a1ae38b879c38c368a13bc77b7a2f00358615ea953630edb7f8d5ee1d9c2a97",
+      "profileDigest": "04fb75c25e9f45cba52bf363ac9cd814a3b3987cb067f3a1da2a5400875f2ba9",
+      "auditMs": 4104678.077,
+      "reviewMs": 6761157.271400001,
+      "serializeMs": 783.663999998942,
+      "totalMs": 10866619.0124,
+      "auditPeakKiB": 2663768,
+      "reviewPeakKiB": 2663768,
+      "peakKiB": 2663768,
+      "mature": 469,
+      "measuredSizes": 469,
+      "pending": 980,
+      "fullBytes": 42206747,
+      "compactBytes": 389574,
+      "fullDigest": "756dea0a2987586a2225a0f42d1b91847c1b9e27df7afb694010c1a0e569c37f",
+      "compactDigest": "a68268fed31664fbec646c1bdcd71a10b6ccde39b5a1d70a9e3cb33af12a305c"
+    },
+    "cold": {
+      "ruleset": "9a1ae38b879c38c368a13bc77b7a2f00358615ea953630edb7f8d5ee1d9c2a97",
+      "profileDigest": "04fb75c25e9f45cba52bf363ac9cd814a3b3987cb067f3a1da2a5400875f2ba9",
+      "auditMs": 4028788.5845,
+      "reviewMs": 3573884.8558000005,
+      "serializeMs": 734.9133000001311,
+      "totalMs": 7603408.3536,
+      "auditPeakKiB": 2750376,
+      "reviewPeakKiB": 2750376,
+      "peakKiB": 2750376,
+      "mature": 469,
+      "measuredSizes": 469,
+      "pending": 980,
+      "fullBytes": 42206747,
+      "compactBytes": 389574,
+      "fullDigest": "756dea0a2987586a2225a0f42d1b91847c1b9e27df7afb694010c1a0e569c37f",
+      "compactDigest": "a68268fed31664fbec646c1bdcd71a10b6ccde39b5a1d70a9e3cb33af12a305c",
+      "cache": {
+        "hits": 0,
+        "misses": 3000,
+        "rechecks": 0
+      },
+      "validation": {
+        "batches": 0,
+        "objects": 0,
+        "manifestHits": 0,
+        "memoHits": 0,
+        "lookups": 0
+      }
+    },
+    "warm": {
+      "ruleset": "9a1ae38b879c38c368a13bc77b7a2f00358615ea953630edb7f8d5ee1d9c2a97",
+      "profileDigest": "04fb75c25e9f45cba52bf363ac9cd814a3b3987cb067f3a1da2a5400875f2ba9",
+      "auditMs": 107922.9276,
+      "reviewMs": 40175.6568,
+      "serializeMs": 254.03609999999753,
+      "totalMs": 148352.6205,
+      "auditPeakKiB": 821152,
+      "reviewPeakKiB": 1153740,
+      "peakKiB": 1309644,
+      "mature": 469,
+      "measuredSizes": 469,
+      "pending": 980,
+      "fullBytes": 42206747,
+      "compactBytes": 389574,
+      "fullDigest": "756dea0a2987586a2225a0f42d1b91847c1b9e27df7afb694010c1a0e569c37f",
+      "compactDigest": "a68268fed31664fbec646c1bdcd71a10b6ccde39b5a1d70a9e3cb33af12a305c",
+      "cache": {
+        "hits": 3000,
+        "misses": 0,
+        "rechecks": 80287
+      },
+      "validation": {
+        "batches": 25,
+        "objects": 53159,
+        "manifestHits": 628,
+        "memoHits": 1759,
+        "lookups": 0
+      }
+    },
+    "incremental": {
+      "ruleset": "9a1ae38b879c38c368a13bc77b7a2f00358615ea953630edb7f8d5ee1d9c2a97",
+      "profileDigest": "04fb75c25e9f45cba52bf363ac9cd814a3b3987cb067f3a1da2a5400875f2ba9",
+      "auditMs": 329237.18269999995,
+      "reviewMs": 284812.20610000007,
+      "serializeMs": 238.20159999991301,
+      "totalMs": 614287.5904,
+      "auditPeakKiB": 1841776,
+      "reviewPeakKiB": 2250300,
+      "peakKiB": 2353452,
+      "mature": 433,
+      "measuredSizes": 433,
+      "pending": 1016,
+      "fullBytes": 41701036,
+      "compactBytes": 389270,
+      "fullDigest": "d6dba5d8945f9814a68d0e1dc5786549c3d5ec3fc40ff33827f3870d404afb0f",
+      "compactDigest": "218c5011dc1f4a92bd03a0581b681660fa32bc3afaa7cdba1ee242a7e50db3f0",
+      "cache": {
+        "hits": 2950,
+        "misses": 50,
+        "rechecks": 75921
+      },
+      "validation": {
+        "batches": 25,
+        "objects": 52716,
+        "manifestHits": 606,
+        "memoHits": 1619,
+        "lookups": 0
+      }
+    },
+    "shifted": {
+      "ruleset": "9a1ae38b879c38c368a13bc77b7a2f00358615ea953630edb7f8d5ee1d9c2a97",
+      "profileDigest": "04fb75c25e9f45cba52bf363ac9cd814a3b3987cb067f3a1da2a5400875f2ba9",
+      "auditMs": 2908025.9618,
+      "reviewMs": 2111338.8753,
+      "serializeMs": 230.81749999988824,
+      "totalMs": 5019595.6546,
+      "auditPeakKiB": 3015288,
+      "reviewPeakKiB": 3242828,
+      "peakKiB": 3378260,
+      "mature": 433,
+      "measuredSizes": 433,
+      "pending": 1016,
+      "fullBytes": 41701036,
+      "compactBytes": 389270,
+      "fullDigest": "d6dba5d8945f9814a68d0e1dc5786549c3d5ec3fc40ff33827f3870d404afb0f",
+      "compactDigest": "218c5011dc1f4a92bd03a0581b681660fa32bc3afaa7cdba1ee242a7e50db3f0"
+    }
+  },
+  "cacheAfterAdvance": {
+    "files": 3523,
+    "bytes": 360578814,
+    "landings": {
+      "files": 3050,
+      "bytes": 258182731
+    },
+    "manifests": {
+      "files": 473,
+      "bytes": 102396083
+    }
+  },
+  "warmComparison": {
+    "head": "2f8bf392735a34c7c8e99870178836a38367370d",
+    "order": [
+      "optimizedFirst",
+      "perRequest",
+      "optimizedLast"
+    ],
+    "optimizedFirst": {
+      "started": "2026-12-22T06:29:32.972Z",
+      "freeStart": 28577333248,
+      "freeEnd": 28615663616,
+      "ruleset": "9a1ae38b879c38c368a13bc77b7a2f00358615ea953630edb7f8d5ee1d9c2a97",
+      "profileDigest": "04fb75c25e9f45cba52bf363ac9cd814a3b3987cb067f3a1da2a5400875f2ba9",
+      "auditMs": 49568.8957,
+      "reviewMs": 22960.323099999994,
+      "serializeMs": 181.17320000000473,
+      "totalMs": 72710.39199999999,
+      "auditPeakKiB": 834812,
+      "reviewPeakKiB": 1354456,
+      "peakKiB": 1509248,
+      "mature": 469,
+      "measuredSizes": 469,
+      "pending": 980,
+      "fullBytes": 42206747,
+      "compactBytes": 389574,
+      "fullDigest": "756dea0a2987586a2225a0f42d1b91847c1b9e27df7afb694010c1a0e569c37f",
+      "compactDigest": "a68268fed31664fbec646c1bdcd71a10b6ccde39b5a1d70a9e3cb33af12a305c",
+      "cache": {
+        "hits": 3000,
+        "misses": 0,
+        "rechecks": 80287
+      },
+      "validation": {
+        "batches": 25,
+        "objects": 53231,
+        "manifestHits": 628,
+        "memoHits": 1759,
+        "lookups": 0
+      }
+    },
+    "perRequest": {
+      "started": "2026-12-22T06:30:46.667Z",
+      "freeStart": 28616863744,
+      "freeEnd": 14764285952,
+      "ruleset": "9a1ae38b879c38c368a13bc77b7a2f00358615ea953630edb7f8d5ee1d9c2a97",
+      "profileDigest": "04fb75c25e9f45cba52bf363ac9cd814a3b3987cb067f3a1da2a5400875f2ba9",
+      "auditMs": 337252.78819999995,
+      "reviewMs": 410744.05900000007,
+      "serializeMs": 184.1032000000123,
+      "totalMs": 748180.9504000001,
+      "auditPeakKiB": 1187740,
+      "reviewPeakKiB": 1892608,
+      "peakKiB": 2053008,
+      "mature": 469,
+      "measuredSizes": 469,
+      "pending": 980,
+      "fullBytes": 42206747,
+      "compactBytes": 389574,
+      "fullDigest": "756dea0a2987586a2225a0f42d1b91847c1b9e27df7afb694010c1a0e569c37f",
+      "compactDigest": "a68268fed31664fbec646c1bdcd71a10b6ccde39b5a1d70a9e3cb33af12a305c",
+      "cache": {
+        "hits": 3000,
+        "misses": 0,
+        "rechecks": 80287
+      },
+      "validation": {
+        "batches": 0,
+        "objects": 0,
+        "manifestHits": 0,
+        "memoHits": 0,
+        "lookups": 0
+      }
+    },
+    "optimizedLast": {
+      "started": "2026-12-22T06:43:15.844Z",
+      "freeStart": 14764187648,
+      "freeEnd": 14738731008,
+      "ruleset": "9a1ae38b879c38c368a13bc77b7a2f00358615ea953630edb7f8d5ee1d9c2a97",
+      "profileDigest": "04fb75c25e9f45cba52bf363ac9cd814a3b3987cb067f3a1da2a5400875f2ba9",
+      "auditMs": 41041.453199999996,
+      "reviewMs": 18668.082800000004,
+      "serializeMs": 180.90359999999782,
+      "totalMs": 59890.4396,
+      "auditPeakKiB": 776200,
+      "reviewPeakKiB": 1331776,
+      "peakKiB": 1489072,
+      "mature": 469,
+      "measuredSizes": 469,
+      "pending": 980,
+      "fullBytes": 42206747,
+      "compactBytes": 389574,
+      "fullDigest": "756dea0a2987586a2225a0f42d1b91847c1b9e27df7afb694010c1a0e569c37f",
+      "compactDigest": "a68268fed31664fbec646c1bdcd71a10b6ccde39b5a1d70a9e3cb33af12a305c",
+      "cache": {
+        "hits": 3000,
+        "misses": 0,
+        "rechecks": 80287
+      },
+      "validation": {
+        "batches": 25,
+        "objects": 53231,
+        "manifestHits": 628,
+        "memoHits": 1759,
+        "lookups": 0
+      }
+    }
+  }
+}

@@ -21,7 +21,7 @@ import {
   type Review,
 } from "../analysis/evidence.js";
 import { packageDependencies } from "../analysis/surface.js";
-import { exportNames, isSource, isTest, parseSource } from "../analysis/syntax.js";
+import { exportNames, isSource, isTest, parseSource, unrecognizedTests } from "../analysis/syntax.js";
 
 // Match the repository-relative, forward-slash paths supplied by Git. Refuse a
 // pattern that cannot match one, or that still carries the quotes or spaces a
@@ -83,7 +83,7 @@ const blocking = {
   "runtime-skip": "Check why the test context now skips the rest of the test at runtime.",
   "parameter-rows-removed": "Check that the missing parameter cases are still covered.",
   "test-deletion": "Restore the test or show where the same behavior is still covered.",
-  "disabled-test": "Remove the skip, focus, or conditional modifier and run the full affected suite.",
+  "disabled-test": "Remove whatever skips, focuses or disables the test and run the full affected suite.",
   "assertion-removed": "Restore the lost assertion or replace it with an equivalent check.",
   "assertion-swallowed": "Let the assertion fail the test. Rethrow the error or move cleanup into finally.",
   "assertion-unreachable": "Restore a live execution path to the check and confirm it runs.",
@@ -208,6 +208,9 @@ export const ambiguousImportWarning =
   "Some test imports have ambiguous or cyclic bindings. Inspect the affected helpers and inputs.";
 export const partialImportWarning =
   "Some test sources were unavailable. Check imported helpers and parameter tables manually.";
+
+export const unrecognizedTestsWarning =
+  "Unslop recognized no tests in some changed test files. Review those files manually.";
 
 // Local declarations acknowledge a finding for human review. They have no
 // authority in the line's protected-route and independent-approval decisions.
@@ -364,20 +367,37 @@ export function checkEvidence(
   for (const finding of findings)
     if (finding.kind === "test-deletion")
       deletions.set(finding.path, (deletions.get(finding.path) ?? 0) + 1);
+  // A zero count is only meaningful if the file's test API is understood.
+  // Deleting a file or its last recognized test already has its own finding.
+  const unrecognized = changed
+    .filter(({ path, before, after }) => {
+      const { counts, edits } = results.get(path)!;
+      return (
+        !!counts &&
+        !counts.before.tests &&
+        !counts.after.tests &&
+        !edits.some((e) => e.kind === "file-moved") &&
+        after !== undefined &&
+        (unrecognizedTests(path, after) || unrecognizedTests(path, before))
+      );
+    })
+    .map((c) => c.path);
   const counts = evidenceCounts(
     changed.flatMap(({ path }) => results.get(path)!.counts ?? []),
-    partial || !!context?.skipped || partialImportTargets.size > 0,
+    partial || !!context?.skipped || partialImportTargets.size > 0 || unrecognized.length > 0,
     deletions,
     context?.subject,
   );
   if (ambiguousImports.size) counts.context.push(ambiguousImportWarning);
   if ([...partialImportTargets].some((p) => !ambiguousImports.has(p)))
     counts.context.push(partialImportWarning);
+  if (unrecognized.length) counts.context.push(unrecognizedTestsWarning);
   return {
     files: changed.map((c) => c.path),
     counts: {
       ...counts,
       ...(partialImportTargets.size > 0 && { partialImportTargets: [...partialImportTargets] }),
+      ...(unrecognized.length > 0 && { unrecognizedTests: unrecognized }),
       ...(ambiguousImports.size > 0 && { ambiguousImportTargets: [...ambiguousImports] }),
     },
     blocking: findings.filter((f) => f.severity === "blocking" && !f.declared).length,
@@ -387,6 +407,10 @@ export function checkEvidence(
 }
 export type Report = ReturnType<typeof checkEvidence>;
 export function explain(report: Report) {
+  const unrecognized = (report.counts.unrecognizedTests ?? []).map(
+    (path) =>
+      "[incomplete] " + path + " — Unslop recognized no tests in this file. Review its changes manually.",
+  );
   return report.findings
     .map((f) => {
       const location = f.path + (f.line ? ":" + f.line + (f.side === "before" ? " (base)" : "") : "");
@@ -396,5 +420,6 @@ export function explain(report: Report) {
       const review = f.review ? " " + f.review.reason : "";
       return "[" + state + "] " + location + " " + f.kind + detail + why + " — " + f.instruction + review;
     })
+    .concat(unrecognized)
     .join("\n");
 }

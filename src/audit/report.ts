@@ -185,6 +185,7 @@ function endpoints(
     if (!gaps)
       for (const commit of commits) {
         for (const path of commit.counts.partialImportTargets ?? []) partialTargets.add(path);
+        for (const path of commit.counts.unrecognizedTests ?? []) partialTargets.add(path);
         for (const file of commit.counts.files) {
           const prior = cached.get(file.path);
           cached.set(file.path, {
@@ -290,7 +291,7 @@ export function audit(
   const analyzed = [];
   const calibration = ruleCollector();
   const followed = (path: string) => protectedEntry(path, protect, true, unprotect);
-  const tests = gitTests(repo);
+  const tests = options.cache?.tests(repo, namespace, rows) ?? gitTests(repo);
   const claims = new Map(factories?.attribution.testClaims);
   const feed = factories?.outcomes?.github;
   const results: ClaimResult[] = [];

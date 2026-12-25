@@ -361,6 +361,99 @@ test("abbreviated object messages include the actual differing values in the sho
   assert.doesNotMatch(summary, /- Expected/);
 });
 
+test("duplicate titles require distinct, stable source locations within each file", () => {
+  const root = resolve(".work");
+  const declaration = 'it("entry", () => expect(1).toBe(1))';
+  const files = { [spec]: [declaration, declaration, declaration].join("\n") };
+  const g = { files, tests: [spec], links: {}, dynamic: [], unresolved: [] };
+  function simulate(...lines: (number | null)[]) {
+    const assertionResults = lines.map((line) => ({
+      fullName: "entry",
+      status: "passed",
+      location: line && { line, column: 1 },
+    }));
+    return interpret(
+      g,
+      root,
+      {
+        success: true,
+        numTotalTests: lines.length,
+        numPassedTests: lines.length,
+        numFailedTests: 0,
+        testResults: [{ name: join(root, spec), status: "passed", assertionResults }],
+      },
+      0,
+    );
+  }
+  const both = simulate(1, 2);
+  assert.equal(both.status, "passed");
+  assert.equal(both.count, 2);
+  assert.equal(both.tests, simulate(2, 1).tests);
+  assert.notEqual(both.tests, simulate(1, 3).tests);
+  assert.equal(simulate(1).tests, simulate(null).tests);
+  for (const r of [simulate(1, 1), simulate(null, 2), simulate(3, 4)]) assert.equal(r.status, "unknown");
+});
+
+test("Vitest distinguishes separate test declarations but not repeated rows with identical titles", () => {
+  mkdirSync(".work", { recursive: true });
+  const run = vitestRunner(runtime("."), 30000, resolve(".work"));
+  const testFile = (source: string) =>
+    run({ files: { [spec]: source }, tests: [spec], links: {}, dynamic: [], unresolved: [] });
+  const pair = 'it("check",()=>expect(1).toBe(1))\nit("check",()=>expect(2).toBe(2))';
+  const green = testFile(pair);
+  const red = testFile(pair.replace("toBe(2)", "toBe(3)"));
+  assert.equal(green.status, "passed", green.reason);
+  assert.equal(red.status, "assertion", red.reason);
+  assert.equal(red.tests, green.tests);
+  assert.match(red.failures[0]!.name, /check \(2:\d+\)$/);
+  assert.equal(testFile('it.each([1,2])("check",x=>expect(x).toBe(x))').status, "unknown");
+});
+
+test("failed .resolves and .rejects checks count, but a matcher that crashes behind them doesn't", () => {
+  mkdirSync(".work", { recursive: true });
+  const run = vitestRunner(runtime("."), 30000, resolve(".work"));
+  const testFile = (...lines: string[]) => {
+    const setup = [
+      "const later=async(v)=>v,fails=async()=>{throw new TypeError('missing')}",
+      "expect.extend({toBreak(){throw new RangeError('broken matcher')}})",
+      "const check=()=>expect(later(1)).resolves.toBe(2)",
+    ].join(";");
+    const files = { [spec]: [setup, ...lines].join("\n") };
+    return run({ files, tests: [spec], links: {}, dynamic: [], unresolved: [] });
+  };
+  const failed = testFile(
+    'it("a",async()=>{await expect(later(1)).resolves.toBe(2)})',
+    'it("b",async()=>{await expect(fails()).resolves.toBe(2)})',
+    'it("c",async()=>{await expect(later(1)).rejects.toThrow()})',
+    'it("d",async()=>{await expect(fails()).rejects.toThrow("other")})',
+    'it("e",async()=>{',
+    "  await expect(later({a:1}),",
+    "  ).resolves.toEqual({a:2})})",
+  );
+  assert.equal(failed.status, "assertion", failed.reason);
+  assert.deepEqual(
+    failed.failures.map((f) => [f.name, f.line]),
+    [
+      ["a", 2],
+      ["b", 3],
+      ["c", 4],
+      ["d", 5],
+      ["e", 8],
+    ],
+  );
+  assert.match(failed.failures[1]!.message, /promise rejected "TypeError: missing" instead of resolving/);
+  assert.equal(failed.failures[4]!.assertion, ").resolves.toEqual({a:2})})");
+  assert.match(failed.failures[4]!.diff!, /"a": 1/);
+  for (const line of [
+    'it("matcher",async()=>{await expect(later(1)).resolves.toBreak()})',
+    'it("not a promise",async()=>{await expect(1).resolves.toBe(1)})',
+    'it("code under test",async()=>{expect(await fails()).toBe(1)})',
+    'it("helper",async()=>{await check()})',
+    'beforeEach(async()=>{await expect(later(1)).resolves.toBe(2)});it("hook",()=>{expect(1).toBe(1)})',
+  ])
+    assert.equal(testFile(line).status, "unknown", line);
+});
+
 test("the runner separates setup assertions, skipped cases, incomplete reports and runtime errors", () => {
   const root = resolve(".work");
   const body = 'beforeEach(()=>{expect(false).toBe(true)})\nit("adult",()=>{expect(false).toBe(true)})';

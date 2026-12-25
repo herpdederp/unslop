@@ -27,21 +27,45 @@ function references(text: string) {
   return [...names];
 }
 
-export function gitTests(repo: string) {
+export type DependencyRecorder = (
+  parent: string,
+  targets: ReadonlySet<string>,
+  purpose: Parameters<TestLookup>[1],
+  trees: ReadonlySet<string>,
+  blobs: ReadonlySet<string>,
+) => void;
+
+export function gitTests(repo: string, recordDependencies?: DependencyRecorder) {
   const index = new Map<string, Blob | null>();
   return (base: string | null, scoped = false): TestLookup =>
     (targets, purpose) => {
       const tests: Change[] = [];
       const paths = new Set<string>(targets);
       if (!base) return { tests, paths };
+      const recording = !scoped && recordDependencies;
+      const trees = recording ? new Set<string>() : undefined;
+      const blobs = recording ? new Set<string>() : undefined;
       const entries = new Map<string, string>();
       let incomplete = false;
-      const records = git(repo, [...offline, "ls-tree", "-r", "-z", "--full-tree", gitSha.parse(base)])
+      const records = git(repo, [
+        ...offline,
+        "ls-tree",
+        recording ? "-rt" : "-r",
+        "-z",
+        "--full-tree",
+        gitSha.parse(base),
+      ])
         .toString()
         .split("\0");
       for (const record of records) {
         const i = record.indexOf("\t");
         if (i < 0) continue;
+        // Recursive ls-tree also needs unchanged subtrees. Never treat their
+        // names as files (even a directory can have a .ts suffix).
+        if (trees && record.startsWith("040000 tree ")) {
+          trees.add(record.slice(12, i));
+          continue;
+        }
         const path = record.slice(i + 1);
         if (!isSource(path) && !aliasConfig(path) && !runnerConfig(path)) continue;
         if (isSource(path)) paths.add(path);
@@ -60,6 +84,7 @@ export function gitTests(repo: string) {
         for (const path of selected) {
           const id = entries.get(path);
           if (!id) continue;
+          blobs?.add(id);
           const list = names.get(id) ?? [];
           list.push(path);
           names.set(id, list);
@@ -136,6 +161,8 @@ export function gitTests(repo: string) {
           );
           const next = new Set<string>();
           for (const path of files) {
+            // A cached specifier list still depends on its original blob.
+            blobs?.add(entries.get(path)!);
             const refs = imports(path, kind);
             if (!refs) {
               incomplete = true;
@@ -197,6 +224,7 @@ export function gitTests(repo: string) {
         for (let i = 0; i < tests.length; i += 12) refresh(tests.slice(i, i + 12).map((t) => t.path));
         return { tests: [...map.values()], paths, incomplete };
       }
+      if (recording && trees && blobs && !incomplete) recording(base, targets, purpose, trees, blobs);
       return { tests, paths, incomplete };
     };
 }

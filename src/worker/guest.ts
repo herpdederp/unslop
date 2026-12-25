@@ -4,6 +4,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync
 import { dirname } from "node:path";
 import { canonical, digest, filePath, requireThat, validTree, type Tree } from "../core.js";
 import { isSource } from "../analysis/syntax.js";
+import { knipConfig } from "../trim/knip.js";
 import { bytesOf } from "../source.js";
 import { strykerConfig, type MutationScope } from "../analysis/mutation.js";
 import type { RiskMap } from "../policy.js";
@@ -146,23 +147,9 @@ function execute(task: Task) {
       return JSON.parse(readFileSync("/tmp/jscpd-report.json", "utf8"));
     }
     case "knip": {
-      const entry = task.production ? task.entries.map((path) => path + "!") : task.entries;
-      const project = task.production
-        ? [
-            "**/*.{ts,tsx,js,jsx,mts,mjs}!",
-            "!**/*.{test,spec}.*!",
-            "!**/{__tests__,tests,test}/**!",
-            "!vitest.config.mjs!",
-          ]
-        : ["**/*.{ts,tsx,js,jsx,mts,mjs}", "!vitest.config.mjs"];
       writeFileSync(
         "line-knip.json",
-        JSON.stringify({
-          ...Object.fromEntries((task.plugins ?? []).map((name) => [name, true])),
-          entry,
-          project,
-          vitest: { entry: ["**/*.{spec,test}.{ts,tsx,js,jsx}", "**/__tests__/**/*.{ts,tsx,js,jsx}"] },
-        }),
+        JSON.stringify(knipConfig(task.entries, task.production, task.plugins)),
       );
       const result = node(
         "knip/bin/knip.js",

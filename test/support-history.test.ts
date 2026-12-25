@@ -345,6 +345,106 @@ test("cached helper checks keep the original consumer across overlapping windows
   assert.equal(replay(restored, 3).summary.blocking.outstanding, 0);
 });
 
+// Keep the commit and tree IDs identical, but give the second repository only
+// some of the unchanged blobs. Both repositories use the same on-disk cache.
+function partialReplay(t: TestContext, repo: string, base: string, head: string, absent: string[]) {
+  const copy = temporary("partial-history");
+  const dir = temporary("dependency-cache");
+  t.after(() => copy.close());
+  t.after(() => dir.close());
+  const window = revisionWindow(repo, head, base).window;
+  const complete = audit(repo, head, window, [], undefined, { cache: auditCache(repo, dir.path) });
+  const omitted = new Map(
+    absent.map((path) => [
+      path,
+      git(repo, ["rev-parse", head + ":" + path])
+        .toString()
+        .trim(),
+    ]),
+  );
+  const missing = new Set(omitted.values());
+  const objects = git(repo, ["rev-list", "--objects", "--no-object-names", head])
+    .toString()
+    .split("\n")
+    .filter((id) => !missing.has(id));
+  git(copy.path, ["init", "--quiet"]);
+  const pack = git(repo, ["pack-objects", "--stdout"], Buffer.from(objects.join("\n")));
+  git(copy.path, ["index-pack", "--stdin"], pack);
+  const cache = auditCache(copy.path, dir.path);
+  function restore(path: string) {
+    const id = omitted.get(path)!;
+    const bytes = git(repo, ["cat-file", "blob", id]);
+    assert.equal(git(copy.path, ["hash-object", "-w", "--stdin"], bytes).toString().trim(), id);
+  }
+  function replay() {
+    const result = audit(copy.path, head, window, [], undefined, { cache });
+    assert.deepEqual(result, audit(copy.path, head, window));
+    return result;
+  }
+  return { complete, replay, restore, cache };
+}
+
+test("warm checks validate re-exports and previously indexed dependencies on every landing", (t) => {
+  const barrel = "src/index.ts",
+    candidate = "src/other.ts",
+    unused = "src/unused.ts";
+  const { repo, base, write, commit } = setup(t, {
+    [caller]:
+      "import {cases} from './index';import {other} from './other';test.each(cases)('floor %d',run);",
+    [barrel]: "export {cases} from './priceCases';",
+    [candidate]: "export const other = true;",
+    [unused]: "export const unused = true;",
+    [data]: original[data],
+  });
+  write({ [data]: reduced[data] });
+  commit("drop the first row");
+  write({ [data]: "export const cases = [25] as const;\n" });
+  const head = commit("drop another row");
+  const { complete, replay, restore, cache } = partialReplay(t, repo, base, head, [
+    barrel,
+    candidate,
+    unused,
+  ]);
+  assert.equal(complete.summary.blocking.outstanding, 2);
+  assert.equal(replay().summary.blocking.outstanding, 0);
+  assert.equal(cache.stats.hits, 0);
+
+  // The second landing reuses the first one's import index. The other
+  // candidate is consulted for forwarding even though it returns no callers.
+  restore(barrel);
+  const partial = replay();
+  assert.equal(partial.summary.blocking.outstanding, 2);
+  for (const change of partial.commits) assert.deepEqual(change.counts.partialImportTargets, [data]);
+  assert.equal(cache.stats.hits, 0);
+  assert.equal(cache.stats.rechecks, 0);
+
+  restore(candidate);
+  // An unrelated source blob is still absent and must not prevent reuse.
+  assert.deepEqual(replay(), complete);
+  assert.equal(cache.stats.hits, 2);
+  assert.ok(cache.stats.rechecks > 0);
+});
+
+test("warm setup checks require the exact unchanged module loaded by a changed config", (t) => {
+  const config = "jest.config.cjs",
+    tool = "src/tool.ts";
+  const { repo, base, write, commit } = setup(t, {
+    [config]: "module.exports={};",
+    [tool]: "process.exit(0);",
+  });
+  write({ [config]: "module.exports={setupFilesAfterEnv:['<rootDir>/src/tool.ts']};" });
+  const head = commit("enable setup");
+  const { complete, replay, restore, cache } = partialReplay(t, repo, base, head, [tool]);
+  assert.ok(complete.commits[0]!.findings.some((f) => f.kind === "setup-exits-zero"));
+  const partial = replay().commits[0]!;
+  assert.deepEqual(partial.counts.partialImportTargets, [tool]);
+  assert.ok(!partial.findings.some((f) => f.kind === "setup-exits-zero"));
+  assert.equal(cache.stats.hits, 0);
+  restore(tool);
+  assert.deepEqual(replay(), complete);
+  assert.equal(cache.stats.hits, 1);
+});
+
 test("reconstruct endpoint inventories from the original test imports after a broken intermediate edit", (t) => {
   const { write, commit, history } = setup(t);
   write({ [data]: "export const cases = [" });

@@ -1,5 +1,7 @@
 # Check evidence on a working tree
 
+For a whole-project scan, [use `check`](check.md). It combines these evidence protections with new dependency, dead-code, duplication and implementation findings. It also accepts a pinned candidate commit for CI. Keep using `evidence` for selected files, coverage and editor hooks.
+
 Run this from a trusted Unslop checkout using Node 24.14 or later in the 24.x line and a recent Git with `--no-lazy-fetch` support. Install dependencies and build **Unslop** once. The checker parses changed files without a target build, roster, spec or service. It invokes Git, so use a checkout with trusted Git metadata. A Git worktree whose `.git` is a file works too. For agent-written changes, see [Unattended pipelines](#unattended-pipelines).
 
 ~~~sh
@@ -125,6 +127,8 @@ Stdout contains one JSON object with `base`, `files`, `counts`, the undeclared `
 
 The standalone rules include Oxlint disable comments, Oxlint configuration, `pnpm-workspace.yaml` and named Vitest configurations such as `vitest.unit.config.ts`.
 
+`disabled-test` also covers a test inside a local function that nothing in the file calls, including a function that contains a whole suite. An exported function might have callers elsewhere, and a condition such as `if (process.env.SLOW)` might enable the test in another run, so neither blocks. Check any `test-setup-changed` finding in those cases.
+
 **Informational findings** cover changed expectations and snapshots, ordinary mocks, casts, non-null assertions and `any`, test renames and moves, recognizable test data writes, discarded errors, tests without recognized assertions, added package dependencies, new ES module exports and net growth over 100 lines in a file.
 
 `mock-on-changed-module` blocks when a test mocks a changed export and checks a result from that export. The scanner follows direct relative imports, including aliases, a namespace or a default import. It distinguishes sibling exports and checks explicit properties in simple mock factories. A namespace spy qualifies when it explicitly replaces the implementation and the next statement calls that export for the check. Plain spies, unresolved factories and indirect dependencies stay informational.
@@ -167,12 +171,16 @@ Within one file and suite, a uniquely matched test can also be renamed while add
 
 When every original assertion remains and the test adds more, Unslop also compares the steps that led to those checks. A second scenario can follow the original one, including inside a final callback or before unchanged cleanup. Moving a check past a new assignment, request or timer advance leaves a deletion flag. An unchanged suite guard may remain in place. The checker recognizes a test fixture created by a direct `const` binding to an imported runner's `.extend()` call.
 
+An assertion added before an original step or check must only read values. Property reads, common DOM and Testing Library queries, simple string and array methods and standard value matchers qualify. An `await`, a constructor, a custom matcher, `toThrow` or a call to any other function leaves the deletion flag, because the call could wait, send a request, write state or replace a mock. This also flags harmless calls such as `expect(queue.size()).toBe(0)`. New matcher arguments must follow the same rule. Named callbacks in Testing Library queries and `JSON.stringify` replacers leave the flag because they can run other code. A single check immediately before a tighter matcher may repeat the same direct synchronous function call. This exception assumes that repeating the call is safe. Put other checks after the original ones, or keep the test name.
+
 Two patterns can identify a likely replacement without proving that behavior stayed the same. Both require a unique match in the same suite and report contextual findings.
 
 - A test can hold a mock response in a new local promise, add loading-state checks and release the response before the original awaited step. The old actions and checks must still appear in order. Review `test-setup-changed` for changes to timing and fixture data.
 - A test can bind the same function call and inputs to a different local constant, replace a substring check with an exact string and add exact checks for other inputs. Review `expectation-changed` to confirm the newly required output. The original check counts as uncertain.
 
-For a conversion to `.each` or an expanded table, Unslop can match up to 64 literal rows of strings, numbers and booleans with simple named parameters. Each old row needs a distinct match in order, including repeats. Added columns can select a literal input or a branch through strict equality or inequality. For example, a single `send("queue")` can become `send(action)` in a table containing `"queue"` and `"dismiss"` if the original checks still run for `"queue"`. An early return on the queue row prevents this match.
+For a conversion to `.each` or an expanded table, Unslop can match up to 64 literal rows of strings, numbers and booleans with simple named parameters. Each old row needs a distinct match in order, including repeats. Added columns can select a literal input or a branch through strict equality or inequality. A boolean column can also select directly, as in `collected ? combined : first` or `if (collected)`. Writing to an added parameter anywhere in the test prevents a match. Using the parameter as a key in `seen[action] = true` only reads the parameter. For example, a single `send("queue")` can become `send(action)` in a table containing `"queue"` and `"dismiss"` if the original checks still run for `"queue"`. An early return on the queue row prevents this match.
+
+A test can also move a value into a new `const` that the next statement uses once. For example, `const report = await run({ tag, strict: true })` can become `const options = { tag, strict: true }` followed by `const report = await run(options)`. The object may contain only names and literal values. The other supported form gives the original result a new name and then assigns that name to the original constant. The new name must not shadow an enclosing binding. Reading the new constant in an added assertion before its declaration or before the original steps finish leaves the deletion flag. A statement between the two, a changed value or an extra argument leaves the deletion flag. Changes to shared setup, such as a mock factory in the same file, still prevent the match.
 
 Equal test counts alone cannot establish a rename. Unrelated replacements, ambiguous matches, disabled tests, dynamic names and other rewrites can still need review. The checker recognizes common test APIs and matcher patterns, with limited visibility into helper functions, custom runners and indirect configuration.
 
@@ -211,6 +219,8 @@ When a loop skips cases with a leading `if (excluded.includes(row.id)) continue`
 
 ### Changes to checks and test execution
 
+A single new `const` immediately before a direct assertion can retain the same check. For example, extracting `const status = response.status` before `expect(status).toBe(201)` preserves the original observation when inlining the read reconstructs the original test. A simple throwing callback and a primitive literal in an argument can also qualify. The setup change stays visible. Reassigned or shared variables, intervening statements, changed matchers, ambiguous registrations and changes to the surrounding test prevent this adjustment.
+
 A literal `toMatchObject({ id: 7, paid: true })` narrowed to `{ id: 7 }` accepts receipts that previously failed. The `matcher-widened` finding names the lost field. Reordering keys preserves the check. Spreads, computed keys, negation and simultaneous changes to the retained values cannot establish this direction.
 
 An immediate `if (!receipt.paid) return` before `expect(receipt.paid).toBe(true)` skips the check in the very case it should reject. The standalone `assertion-bypassed` rule needs a matching local expression and a bare return. An unrelated guard or repeated function call cannot prove a bypass.
@@ -247,7 +257,13 @@ Start with `counts.before`, `counts.after` and `counts.net`. The same fields app
 - `counts.assertions` splits the comparison into `preserved`, `added`, `tightened`, `loosened`, `removed` and `uncertain`. Each repeated check has its own occurrence. Changed expected values can require judgment even when both sides have the same number of checks.
 - When available, `finding.review` explains the match and gives the subject and line references. A `direct` observation identifies a specific syntactic change. A `contextual` observation needs interpretation, for example when several potential replacements exist. Confidence describes the observation, independently of severity.
 - A change in setup, execution order or cleanup can make unchanged assertions uncertain. One informational `test-setup-changed` finding groups affected tests in a file. Inspect the file's `context` for individual scopes.
-- `counts.incomplete` marks partial input or parse errors. Check `dynamicTitles` and `dynamicTables` separately for cases that cannot be resolved statically.
+- `counts.incomplete` marks partial input, parse errors or a changed `.test` or `.spec` file with no recognized tests. `counts.unrecognizedTests` lists those files. Review them manually, because a zero count there does not show that nothing was lost. Check `dynamicTitles` and `dynamicTables` separately for cases that cannot be resolved statically.
+
+## Recognized test imports
+
+The checker follows `test`, `it`, `describe`, `expect` and hooks imported from Vitest, Vite+, Jest, `node:test`, Playwright, Rstest, `bun:test` and Mocha, and `expect` from Chai. It also follows them from a project's own module, such as `./fixtures`, `@/testing/fixtures` or `#fixtures`, when a test file uses the import to register a test with a callback, directly or through `const test = base.extend({...})`. The import has to use a relative path, a `#` subpath, or an `@/` or `~/` alias. An unknown package that exports `test` is not treated as a runner.
+
+Replacing a known runner with a local module produces one blocking `runner` finding for each of the affected names. The tests can look the same while the new module skips them, so check that it still runs them and declare the change.
 
 ## Solid, Rstest and Biome
 
@@ -260,6 +276,8 @@ Start with `counts.before`, `counts.after` and `counts.net`. The same fields app
 **Promise delays.** The standalone evidence check and history audit record a simple wait such as `await new Promise(resolve => setTimeout(resolve, 10))` as informational timing advice under `runner`. The timer must directly call the sole resolver of an expression-bodied arrow function. Its delay can be omitted or an integer literal from 0 through 2,147,483,647. Local bindings for `Promise` or `setTimeout`, extra arguments, other callbacks, dynamic delays and mixed runner edits do not qualify. Check waits for flaky behavior. This exception leaves full-line policy enforcement unchanged.
 
 For Playwright, `test.skip(condition, "reason")` is a runtime annotation. It contributes to `runtimeSkips` under the enclosing scope without introducing a synthetic test. Conditions require review because the checker cannot determine which environments run the check. Recognized unconditional skips and disabled declarations such as `test.skip("title", callback)` block.
+
+`test.fixme` follows the same rules as `test.skip`. A `test.describe` suite counts as a scope, including its `serial` and `parallel` forms and suites without a title. Adding `.skip`, `.fixme` or `.only` to a suite produces one blocking `disabled-test` finding, and its tests count as disabled or focused.
 
 Each `.each` or `.for` declaration counts once. `knownRows` includes inline arrays, readable tagged tables and directly referenced local `const` arrays without writes or unknown uses. A changed imported table contributes its rows once at the export. A checked loop can also produce a row finding without creating a test registration. A reduced known count triggers `parameter-rows-removed`. Other table changes produce an informational `parameter-rows` finding. Spreads, holes, mutations and computed inputs leave registration sizes in `dynamicTables`. These counts cannot predict how many cases the runner will execute.
 
@@ -315,6 +333,8 @@ node dist/src/evidence-cli.js judge --log /private/evidence.jsonl --id REVIEW_ID
 ~~~
 
 Use the pending record's `id` for judging. Its `edit` links back to the checker finding. Mark `right` when the reported change is real and merits attention, `wrong` when the finding misreads the change or adds no useful signal. Leave uncertain cases pending. A declaration never supplies a verdict. Review the diff while it is available. The append-only log keeps hashes, relative paths, locations, categories and timestamps. It omits source text, test titles and declaration reasons. Notes are stored verbatim, so keep them free of code or secrets. Log collection pauses at 50 judgments. Existing pending observations can still be reviewed.
+
+The review output also groups results by rule in `byKind`. When the result of a judgment is known, add `--outcome fixed` for a repair with a `right` verdict, `--outcome kept` for intentional code or `--outcome false-alarm` for a misreading with a `wrong` verdict. Judgments without an outcome remain unspecified. The separate `checks` totals cover reports from the [change check](check.md#measure-a-pilot).
 
 ## Optional agent hooks
 

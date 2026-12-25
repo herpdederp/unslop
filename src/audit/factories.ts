@@ -43,7 +43,9 @@ export function ruleset(protect: string[], unprotect: string[] = [], reporters: 
   const modules = [
     "../core",
     "../analysis/assertions",
+    "../analysis/subject-alias",
     "../analysis/counts",
+    "../analysis/duplicates",
     "./rule-calibration",
     "../analysis/errors",
     "../analysis/ci-settings",
@@ -76,6 +78,7 @@ export function ruleset(protect: string[], unprotect: string[] = [], reporters: 
     "../source",
     "./history",
     "./cache",
+    "./dependencies",
     "./attribution",
     "./calibration",
     "./coverage",

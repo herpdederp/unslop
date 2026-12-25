@@ -6,6 +6,8 @@ The archive uses TypeScript, YAML, Zod and the SAX parser `saxes@6.0.0` with `xm
 
 [Discovery](discovery.md) also runs from the standalone archive. Use `node cli.mjs discover --help` from the extracted package. Its generated examples use Node and the included TypeScript compiler. The local model adapter under `examples/discovery` is opt-in.
 
+[Pre-merge checks](check.md) work with the included compiler and local Git history. The archive reads saved Knip and Fallow results. Direct `--knip` runs require a full Unslop installation.
+
 ## Install from an archive
 
 Get the tarball from a trusted build. Check its SHA-256 against the value supplied by the builder. A matching hash confirms identical bytes, so keep the expected hash somewhere you trust. The archive is a private local build. It has no registry release.
@@ -17,6 +19,7 @@ tar -xzf /path/to/unslop-cli-0.4.9.tgz
 cd package
 npm ci --ignore-scripts --no-audit --no-fund
 node cli.mjs --help
+node cli.mjs check --help
 node cli.mjs evidence --help
 node cli.mjs audit --help
 node cli.mjs evaluate --help

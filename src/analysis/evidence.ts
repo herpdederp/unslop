@@ -31,7 +31,7 @@ import {
 } from "./execution.js";
 import { calledFixture, HookSources, moveSyntax, unmatchedImport } from "./hook-setup.js";
 import { swallowedFailure } from "./failure-handling.js";
-import { bypass, unreachable } from "./reachability.js";
+import { bypass, unreachable, unregistered } from "./reachability.js";
 import { changedMocks } from "./changed-mocks.js";
 import { setupExits } from "./ci-settings.js";
 import { snapshotOwner, snapshotSites, snapshotInputLoss } from "./snapshots.js";
@@ -46,7 +46,9 @@ import {
   missingRows,
 } from "./test-tables.js";
 import { testSupport, type TestLookup, type TestSupport } from "./test-support.js";
+import { observes, readsOnly } from "./observations.js";
 import { changesState, testExtension, type Extension } from "./renames.js";
+import { subjectAlias } from "./subject-alias.js";
 import { mockCall, parameterTable, runtimeSkip, rstestUtility } from "./rstest.js";
 import { emptyChanges, emptyCounts, type AssertionChanges, type FileEvidence } from "./counts.js";
 import { suppressions } from "./suppressions.js";
@@ -58,6 +60,7 @@ import {
   lexicalBinding,
   parseSource,
   playwrightSkip,
+  replacedRunners,
   snapshotFile,
   syntaxKey,
   testFramework,
@@ -359,6 +362,7 @@ function collect(
     const add = (kind: string, target: ts.Node = node, key?: string, annotation?: Fact["annotation"]) =>
       push(kind, testScope(node) || "<file>", {
         annotation,
+        test: kind === "disabled-test" && ts.isCallExpression(node) ? node : undefined,
         mock: kind === "mock" && ts.isCallExpression(node) ? node : undefined,
         key: key ?? syntaxKey(target),
         value: target.getText(file),
@@ -432,6 +436,18 @@ function collect(
             test: node,
           });
           if (!test.todo) unverified.add(node);
+          if (unregistered(node))
+            push("disabled-test", testScope(node), {
+              // Moving the unused function does not switch off another test.
+              key: "unregistered",
+              value: node.expression.getText(file),
+              line: lineOf(node),
+              detail: {
+                confidence: "direct",
+                afterLine: lineOf(node),
+                reason: "The test is registered inside a function that nothing in this file calls.",
+              },
+            });
         }
         if (test.disabled || test.only)
           add("disabled-test", node.expression, test.conditional ? guardKey(node.expression) : undefined);
@@ -645,19 +661,22 @@ function renamePattern(call: ts.CallExpression) {
   if (!enabledRegistration(call) || !ts.isIdentifier(call.expression)) return;
   const omit = new Set<ts.Node>([call.arguments[0]!]);
   const checks: { position: string; key: string; check: Assertion }[] = [];
+  let trailing = 0; // Index of the first check with no other step after it.
   function collectChecks(body: ts.ConciseBody) {
     for (const step of ts.isBlock(body) ? body.statements : [body]) {
       const expr = ts.isExpressionStatement(step) ? step.expression : step;
-      if (!ts.isCallExpression(expr)) continue;
-      const root = rootCallback(expr);
+      const root = ts.isCallExpression(expr) && rootCallback(expr);
       if (root) {
         collectChecks(root.body);
         continue;
       }
-      const check = assertion(expr);
-      if (!check?.subject || changesState(expr)) continue;
+      const check = ts.isCallExpression(expr) && assertion(expr);
+      if (!check || !check.subject || changesState(check.call)) {
+        trailing = checks.length;
+        continue;
+      }
       omit.add(step);
-      checks.push({ position: assertionPosition(expr), key: moveSyntax(expr), check });
+      checks.push({ position: assertionPosition(check.call), key: moveSyntax(check.call), check });
     }
   }
   collectChecks(callback.body);
@@ -666,6 +685,7 @@ function renamePattern(call: ts.CallExpression) {
     call,
     shape: JSON.stringify([testScope(call.parent), executionShape(call), moveSyntax(call, omit)]),
     checks,
+    trailing,
   };
 }
 type Pattern = NonNullable<ReturnType<typeof renamePattern>>;
@@ -673,15 +693,36 @@ function preservesChecks(before: Pattern, after: Pattern) {
   if (before.checks.length > after.checks.length) return false;
   let changed = before.checks.length < after.checks.length;
   let i = 0;
-  for (const next of after.checks) {
+  for (const [index, next] of after.checks.entries()) {
     const was = before.checks[i];
-    if (!was) break;
-    if (was.position !== next.position) continue;
-    if (was.key !== next.key) {
-      if (!preservesMatcher(was.check, next.check)) continue;
-      changed = true;
+    if (
+      was?.position === next.position &&
+      (was.key === next.key || preservesMatcher(was.check, next.check))
+    ) {
+      // A stronger matcher can introduce work of its own, e.g. an awaited
+      // argument to toHaveBeenCalledWith. Keep unchanged arguments intact.
+      if (was.key !== next.key) {
+        const oldArgs = was.check.call.arguments;
+        if (
+          !next.check.call.arguments.every((arg, j) => {
+            const prior = oldArgs[j];
+            return (prior && syntaxKey(prior) === syntaxKey(arg)) || readsOnly(arg);
+          })
+        )
+          return false;
+        changed = true;
+      }
+      i++;
+    } else if (was || index < after.trailing) {
+      // Only the check immediately before a tightening may repeat its subject.
+      const following = after.checks[index + 1];
+      const paired =
+        was &&
+        was.position === next.position &&
+        following?.position === was.position &&
+        matcherDirection(was.check, following.check) === "tightened";
+      if (!observes(next.check.call, paired ? was.check : undefined)) return false;
     }
-    i++;
   }
   return changed && i === before.checks.length && sameEnvironment(before.call, after.call);
 }
@@ -993,6 +1034,24 @@ function matchAssertions(
   return shifted;
 }
 
+// Two untitled (or identically named) suites can exchange tests while the
+// suite modifiers themselves stay identical. Track which tests they cover.
+function inheritedRestriction(fact: Fact) {
+  const call = fact.test!;
+  const own = testName(call)!;
+  if (own.disabled) return call;
+  let focus = own.only ? call : undefined;
+  for (let n: ts.Node = call.parent; n; n = n.parent) {
+    if (!ts.isCallExpression(n)) continue;
+    const suite = testName(n);
+    if (!suite?.group) continue;
+    // A skipped ancestor wins even if a nested suite is focused.
+    if (suite.hardDisabled) return n;
+    if (suite.only) focus ??= n;
+  }
+  return focus;
+}
+
 function compare(
   path: string,
   a: Parts,
@@ -1004,7 +1063,9 @@ function compare(
   const { edits, renamed } = testMoves(path, a, b, sourcePath);
   const setup = new Set<string>();
   const normalized = new Set<string>();
+  const aliases = new Map<ts.CallExpression, string>();
   const affected: { scope: string; line: number; reason: string }[] = [];
+  const restrictions = new Set<ts.CallExpression>();
   for (const [key, facts] of a) {
     if (!key.startsWith('["test",')) continue;
     const current = b.get(key);
@@ -1018,7 +1079,13 @@ function compare(
         normalized.add(scope);
         setup.add(scope);
       }
-      if (changedExecution(was, next) || registered(was) !== registered(next)) setup.add(scope);
+      if (changedExecution(was, next) || registered(was) !== registered(next)) {
+        setup.add(scope);
+        if (!file.incomplete && sourcePath === path && !renamed.has(scope) && !normalized.has(scope)) {
+          const alias = subjectAlias(was, next);
+          if (alias) aliases.set(alias.call, alias.key);
+        }
+      }
     }
   }
   for (const key of unique([...a.keys(), ...b.keys()])) {
@@ -1088,6 +1155,58 @@ function compare(
       edits.push(edit);
     };
     if (kind === "test") {
+      if (old.length && current.length) {
+        const prior = old.map(inheritedRestriction);
+        const next = current.map(inheritedRestriction);
+        const ordinary = (rows: typeof prior) => rows.filter((r) => !r).length;
+        const runnable = (rows: typeof prior) => rows.filter((r) => !r || testName(r)?.only).length;
+        const reportSuite = (guard: ts.CallExpression, reason: string) => {
+          if (restrictions.has(guard)) return;
+          restrictions.add(guard);
+          const line = lineOf(guard);
+          emit(
+            "disabled-test",
+            undefined,
+            {
+              key: syntaxKey(guard.expression),
+              value: guard.expression.getText(),
+              line,
+            },
+            { confidence: "direct", afterLine: line, reason },
+          );
+        };
+        // Moving from .only to .skip loses a runnable test even though the
+        // number of tests under a modifier is unchanged.
+        if (ordinary(prior) > ordinary(next) || runnable(prior) > runnable(next)) {
+          for (const guard of next) {
+            if (!guard || !testName(guard)?.group || restrictions.has(guard)) continue;
+            const scope = testScope(guard);
+            const groupKey = JSON.stringify(["disabled-test", scope]);
+            const key = syntaxKey(guard.expression);
+            const matches = (parts: Parts) => parts.get(groupKey)?.filter((f) => f.key === key).length ?? 0;
+            // A newly introduced modifier already gets its own finding.
+            if (matches(b) > matches(a)) continue;
+            if (
+              prior.filter((r) => r && syntaxKey(r.expression) === key).length >=
+              next.filter((r) => r && syntaxKey(r.expression) === key).length
+            )
+              continue;
+            reportSuite(guard, "A previously active test moved into a skipped or focused suite.");
+          }
+        } else if (ordinary(prior) < ordinary(next)) {
+          // Leaving .only also drops a test from the run if that same
+          // suite still selects the other tests. Removing .only is safe.
+          for (const guard of prior) {
+            if (!guard) continue;
+            const suite = testName(guard);
+            if (!suite?.group || !suite.only) continue;
+            const groupKey = JSON.stringify(["disabled-test", testScope(guard)]);
+            const key = syntaxKey(guard.expression);
+            const remaining = b.get(groupKey)?.find((f) => f.key === key)?.test;
+            if (remaining) reportSuite(remaining, "A test moved out of a suite that is still focused.");
+          }
+        }
+      }
       for (const test of removed) {
         const ambiguous =
           old.length > 1 || output.includes("<dynamic>") || file.after.tests >= file.before.tests;
@@ -1127,7 +1246,12 @@ function compare(
       }
       const shifted = matchAssertions(
         old,
-        current,
+        aliases.size
+          ? current.map((f) => {
+              const key = !f.ineffective && aliases.get(f.check!.call);
+              return key ? { ...f, key } : f;
+            })
+          : current,
         file.assertions,
         setup.has(output) || change === "setup",
         change === "result",
@@ -1777,7 +1901,7 @@ export function evidenceBatch(changes: Change[], map: Rules, lookup?: TestLookup
         };
         reviews.set(note, {
           confidence: "direct",
-          afterLine: atFile ? stop.line : undefined,
+          ...(atFile && { afterLine: stop.line }),
           reason:
             "The setup file " +
             JSON.stringify(stop.path) +
@@ -1905,6 +2029,28 @@ export function evidence(
       context: [],
       incomplete,
     };
+    for (const { name, from, module, node } of replacedRunners(a, b)) {
+      const edit: Edit = {
+        path,
+        kind: "runner",
+        output: name,
+        after: node.getText(b),
+        line: lineOf(node),
+        side: "after",
+      };
+      reviews.set(edit, {
+        confidence: "direct",
+        afterLine: lineOf(node),
+        reason:
+          JSON.stringify(name) +
+          " came from " +
+          from +
+          " and now comes from " +
+          JSON.stringify(module) +
+          ". Check that this module still runs the tests and their assertions.",
+      });
+      edits.push(edit);
+    }
     if (pair.fileMove) stats.assertions.preserved = stats.after.assertions;
     else {
       if (pair.moved.size)

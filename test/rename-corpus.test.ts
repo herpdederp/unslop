@@ -15,7 +15,11 @@ const skip =
 
 // Record a floor for improvements without requiring known false alarms to
 // persist. Any additional match must still be a reviewed positive pair.
-const recognized = new Set([12, 19, 44, 46, 47, 67, 71, 74, 85, 93, 109]);
+// Cases 19 and 74 insert assertions that call application code before an
+// original step. Static analysis cannot show those calls are harmless.
+// Case 117 keeps its test body, but the same PR also edits a mock factory shared
+// by the whole file. The setup comparison flags that independently.
+const recognized = new Set([12, 29, 44, 46, 47, 67, 71, 85, 93, 109]);
 type Case = (typeof cases)[number];
 
 function registration(path: string, text: string, line: number) {

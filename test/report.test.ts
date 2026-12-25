@@ -179,6 +179,7 @@ test("T6.drift · expiry, risk inventory, stale provider, completed flags and ti
     suppressions: 1,
     duplicatePairs: 1,
     missing: ["src/entry.ts"],
+    unlistedDependencies: ["src/x.ts#missing"],
     surface: { ...previous.surface, exports: 1 },
   };
   const result = drift(p, t0, current, previous);
@@ -187,6 +188,7 @@ test("T6.drift · expiry, risk inventory, stale provider, completed flags and ti
     "review-complete-rollout/old",
     "expired-exception/exception",
     "ticket-only/D5",
+    "unlisted-dependencies",
     "inventory-incomplete",
     "rising/suppressions",
     "rising/exports",

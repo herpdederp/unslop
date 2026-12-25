@@ -3,15 +3,8 @@ import ts from "typescript";
 import type { Change } from "../analysis/evidence.js";
 import { hookModulePaths } from "../analysis/hook-setup.js";
 import { mockCall } from "../analysis/rstest.js";
-import {
-  exportNames,
-  isSource,
-  isTest,
-  lexicalBinding,
-  parseSource,
-  syntaxKey,
-  visit,
-} from "../analysis/syntax.js";
+import { exportNames, isSource, isTest, lexicalBinding, parseSource, visit } from "../analysis/syntax.js";
+import { bodyFingerprint } from "../analysis/duplicates.js";
 import { digest, filePath, gitSha } from "../core.js";
 import { git, readBlobs } from "../source.js";
 import type { AuditCache } from "./cache.js";
@@ -25,44 +18,6 @@ type Features = {
   blocks: string[];
   mocks: number;
 };
-
-// One fingerprint per substantial function body. Normalize the names of
-// parameters and locals by binding. Keep literals, property names, globals,
-// shorthand keys and operator order. Never execute the audited code.
-function fingerprint(body: ts.Block) {
-  const fn = body.parent;
-  if (!ts.isFunctionLike(fn) || body.statements.length < 3) return;
-  const replacements = new Map<ts.Node, ts.Node>();
-  const slots = new Map<ts.Node, ts.Node>();
-  visit(body, (n) => {
-    if (
-      !ts.isIdentifier(n) ||
-      ((ts.isPropertyAssignment(n.parent) ||
-        ts.isPropertyAccessExpression(n.parent) ||
-        ts.isMethodDeclaration(n.parent)) &&
-        n.parent.name === n) ||
-      ts.isShorthandPropertyAssignment(n.parent) ||
-      ts.isTypeNode(n.parent)
-    )
-      return;
-    const decl = lexicalBinding(n);
-    if (
-      !decl ||
-      !(ts.isVariableDeclaration(decl) || ts.isParameter(decl)) ||
-      !ts.isIdentifier(decl.name) ||
-      decl.pos < fn.pos ||
-      decl.end > fn.end
-    )
-      return;
-    let slot = slots.get(decl);
-    if (!slot) {
-      slot = ts.factory.createStringLiteral("local-" + slots.size);
-      slots.set(decl, slot);
-    }
-    replacements.set(n, slot);
-  });
-  return digest(syntaxKey(body, undefined, replacements));
-}
 
 function analyze(path: string, text: string): Features | null {
   if (text.startsWith("\u241fbase64:")) return null;
@@ -100,7 +55,7 @@ function analyze(path: string, text: string): Features | null {
         add(n.arguments[0], "*");
     }
     if (product && ts.isBlock(n)) {
-      const key = fingerprint(n);
+      const key = bodyFingerprint(n);
       if (key) blocks.push(key);
     }
   });

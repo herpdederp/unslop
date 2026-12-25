@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { highlighted } from "../check/findings.js";
 import { digest, filePath, gitSha, hash, requireThat, unique } from "../core.js";
 import { readBehavior, seal } from "./behavior.js";
 import { readGaps } from "./gaps.js";
@@ -42,6 +43,14 @@ const landing = z.object({
 });
 const history = z.object({ head: gitSha, commits: z.array(landing) });
 const evidence = z.object({ findings: z.array(signal) });
+const checked = z.object({
+  kind: z.literal("unslop-check-v1"),
+  base: gitSha,
+  head: z.union([gitSha, z.string().regex(/^worktree-[a-f0-9]{64}$/)]),
+  warnings: z.array(z.string()),
+  omitted: z.array(z.string()),
+  status: z.enum(["pass", "fail", "incomplete"]),
+});
 type Change = {
   commit: string;
   parent: string | null;
@@ -78,6 +87,21 @@ type Options = {
 };
 const documentation = /(?:^|\/)(?:AGENTS|CLAUDE|GEMINI)\.md$/i;
 const ranks: Record<string, number> = {
+  "requirement-failed": 98,
+  "undeclared-import": 89,
+  "implementation-stub": 86,
+  "omitted-code": 82,
+  "todo-stub": 59,
+  "silent-catch": 55,
+  any: 45,
+  "promise-fallback": 54,
+  "unused-file": 52,
+  "duplicate-function": 51,
+  "unused-dependency": 50,
+  "unused-export": 48,
+  "redundant-condition": 46,
+  "unused-local": 44,
+  "unused-parameter": 43,
   "runner-tamper": 90,
   "assertion-bypassed": 90,
   "setup-exits-zero": 75,
@@ -89,6 +113,7 @@ const ranks: Record<string, number> = {
   "assertion-removed": 80,
   protected: 76,
   "test-deletion": 74,
+  "unrecognized-tests": 73,
   runner: 65,
   suppression: 64,
   "expectation-changed": 42,
@@ -103,9 +128,10 @@ function staticItem(c: Change, f: z.infer<typeof signal>, context: SourceContext
   ].includes(f.kind);
   let priority = ranks[f.kind] ?? 40;
   let category = isCoverage ? "coverage" : f.kind;
-  let title = isCoverage ? f.output : f.kind + " in " + f.path;
+  const named = highlighted.has(f.kind) && f.output !== "<file>" && f.output !== f.path;
+  let title = isCoverage ? f.output : f.kind + (named ? " " + f.output : "") + " in " + f.path;
   let why = f.review?.reason ?? c.subject;
-  let group = [c.commit, category, f.path, ...(isCoverage ? [f.output] : [])];
+  let group = [c.commit, category, f.path, ...(isCoverage || named ? [f.output] : [])];
   if (f.kind === "runner" || f.kind === "runner-tamper") {
     const type = setupContext(context.file(c.commit, f.path), f.line, f.kind);
     if (type) {
@@ -250,6 +276,10 @@ export function queue(opts: Options) {
   if (raw === undefined && verified)
     raw = z.object({ evidence: z.unknown() }).parse(opts.behavior).evidence;
   const historical = raw !== undefined && typeof raw === "object" && raw !== null && "commits" in raw;
+  const check =
+    raw && typeof raw === "object" && "kind" in raw && raw.kind === "unslop-check-v1"
+      ? checked.parse(raw)
+      : undefined;
   if (historical) {
     const audit = history.parse(raw);
     changes = audit.commits;
@@ -259,6 +289,11 @@ export function queue(opts: Options) {
       .summary.skipped;
   } else if (raw !== undefined) {
     const batch = evidence.parse(raw);
+    if (check) {
+      base = check.base;
+      head = check.head;
+      omitted = check.omitted.length;
+    }
     if (opts.input !== undefined && (verified || gaps)) {
       const anchor = z.object({ base: z.string(), head: z.string() }).parse(raw);
       base = anchor.base;
@@ -293,13 +328,20 @@ export function queue(opts: Options) {
       if (f.severity === "info") {
         counts.info++;
         if (
+          !(check && highlighted.has(f.kind)) &&
           f.kind !== "expectation-changed" &&
           f.kind !== "setup-exits-zero" &&
           !(f.kind === "snapshot" && f.review)
         )
           continue;
       } else counts.open++;
-      add(staticItem(c, f, context));
+      const item = staticItem(c, f, context);
+      if (check && f.severity === "info") item.priority = Math.min(item.priority, 60);
+      // Keep direct blockers above advice. Preserve deliberate changes of
+      // category, such as likely test retirements or retained fields.
+      if (check && f.severity === "blocking" && item.category === f.kind)
+        item.priority = Math.max(item.priority, 61);
+      add(item);
     }
   }
   function checkPair(report: { base: string; head: string }) {
@@ -318,7 +360,9 @@ export function queue(opts: Options) {
     head ??= report.head;
   }
   const faultKeys = new Map<string, string>();
-  const warnings = new Set<string>();
+  const warnings = new Set<string>(check?.warnings);
+  if (check?.status === "incomplete")
+    warnings.add("The project check was incomplete. Inspect skipped files.");
   const coverage = z
     .object({ counts: z.object({ partialImportTargets: z.array(z.string()) }) })
     .safeParse(raw);

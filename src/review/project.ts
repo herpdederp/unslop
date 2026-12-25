@@ -48,6 +48,24 @@ export function revision(repo: string, ref: string): Revision {
 }
 
 const readable = (entry: Entry) => entry.regular && entry.size <= maxFile;
+// Project-wide checks need unchanged importers and the old copy of a new
+// function. Use the same pinned Git blobs and worktree overlay as review.
+// Return files that cannot be read by name so that the caller can judge them.
+export function snapshot(repo: string, version: Revision, include: (path: string) => boolean) {
+  const files = [...version.entries].filter(([path]) => include(path));
+  const usable = files.filter(([path, e]) => allowed(path) && readable(e));
+  requireThat(usable.reduce((bytes, [, e]) => bytes + e.size, 0) <= maxBytes, "oversized-project-snapshot");
+  load(
+    repo,
+    usable.map(([, e]) => e),
+  );
+  const tree: Tree = {};
+  for (const [path, e] of usable)
+    if (e.value !== undefined && text(e.value)) tree[path] = e.value.replaceAll("\r\n", "\n");
+  const unreadable = files.map(([path]) => path).filter((path) => !Object.hasOwn(tree, path));
+  return { tree: validTree(tree), unreadable };
+}
+
 function load(repo: string, entries: Entry[]) {
   const needed = entries.filter((e) => e.value === undefined);
   requireThat(
