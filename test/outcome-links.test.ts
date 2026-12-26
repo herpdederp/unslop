@@ -194,3 +194,27 @@ test("references must follow a known landing in first-parent order and committer
   );
   assert.throws(() => gitOutcomeLinks(repo, "--all", start, start + 4, targets), /invalid-audit-head/);
 });
+
+test("on request, a fix or revert that names a recent change counts as a possible follow-up", (t) => {
+  const { repo, add } = repository(t);
+  const day = 86_400;
+  const one = add(0, "Add sessions (#1)");
+  const two = add(day, "Rename a flag (#2)", one);
+  const fix = add(2 * day, "fix: expire sessions (#3)\n\nMissed in #1. See also other/project#2.", two);
+  const plain = add(3 * day, "Describe sessions (#4)\n\nBuilds on #1 and #2.", fix);
+  const merge = add(4 * day, "Merge pull request #5 from team/flag\n\nRevert the flag from #2", plain);
+  const head = add(30 * day, "fix: typo in #1 (#6)", merge);
+  const targets = [one, two, fix, plain, merge, head].map((commit, i) => ({ commit, pr: i + 1 }));
+  const find = (mentions?: boolean) =>
+    gitOutcomeLinks(repo, head, start, start + 30 * day, targets, mentions).map((e) => [
+      e.source,
+      e.commit,
+      e.kind,
+      e.confidence,
+    ]);
+  assert.deepEqual(find(true), [
+    ["git:" + fix, one, "rework", "possible"],
+    ["git:" + merge, two, "rework", "possible"],
+  ]);
+  assert.deepEqual(find(), []);
+});

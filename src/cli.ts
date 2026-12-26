@@ -68,6 +68,7 @@ const help = `Anti-slop line v0.4.9
   gaps [--contracts FILE] [--execute] generate independent checks and test surviving faults
   review [--input FILE]               show up to five priority findings with a full audit trail
   discover [--execute] [--llm off]    find patterns and generate counterexamples at a commit
+  risk [--since 7d | --after SHA]     list recent changes most likely to need a follow-up
   compare [template] --input FILE     compare measured outcomes on comparable tasks
   experiment prepare | packets | run | blind | score     evaluate incremental review value
   replay --policy FILE [--input FILE]    run the seeded set and any extra regression cases
@@ -119,6 +120,7 @@ const {
     "compare",
     "experiment",
     "discover",
+    "risk",
   ].includes(process.argv[2] ?? "")
     ? process.argv.slice(2, 3)
     : process.argv.slice(2),
@@ -156,6 +158,7 @@ async function main() {
   if (command === "evidence")
     return (await import("./evidence-cli.js")).evidenceMain(process.argv.slice(3));
   if (command === "audit") return (await import("./audit-cli.js")).auditMain(process.argv.slice(3));
+  if (command === "risk") return (await import("./risk-cli.js")).riskMain(process.argv.slice(3));
   if (command === "evaluate")
     return (await import("./evaluation-cli.js")).evaluationMain(process.argv.slice(3));
   if (command === "stats") return tables();
