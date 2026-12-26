@@ -42,7 +42,23 @@ function classify(before: string, after: string, full: boolean, repair: boolean)
 export const repairSubject = (subject: string) =>
   /^(?:fix|bugfix|hotfix|repair|correct|restore)\b/i.test(subject);
 
-function links(body: string, prs: Map<number, string>, landed: Map<string, number>, time: number) {
+// A fix or a revert that names an earlier change often follows up on it,
+// whatever the wording. That's enough to look twice at the same files and too
+// little to call the change a defect.
+function mentioned(lines: string[]) {
+  const merge = /^Merge (?:pull request |PR )?#\d/i.test(lines[0]!);
+  const title = merge ? lines.slice(1).find((line) => line.trim()) : lines[0];
+  if (!title || !(repairSubject(title) || /^revert\b/i.test(title))) return [];
+  return Array.from(lines.join("\n").matchAll(/(?<![\w/&])#([1-9]\d{0,6})\b/g), (ref) => Number(ref[1]));
+}
+
+function links(
+  body: string,
+  prs: Map<number, string>,
+  landed: Map<string, number>,
+  time: number,
+  mentions: boolean,
+) {
   const lines = body.split(/\r?\n/);
   const repair = repairSubject(lines[0]!);
   const found = new Map<string, Link>();
@@ -83,6 +99,12 @@ function links(body: string, prs: Map<number, string>, landed: Map<string, numbe
         found.set(commit, hit);
     }
   }
+  for (const pr of mentions ? mentioned(lines) : []) {
+    const commit = prs.get(pr);
+    const age = time - (landed.get(commit ?? "") ?? time);
+    if (commit && !found.has(commit) && age > 0 && age < 30 * 86_400)
+      found.set(commit, { kind: "rework", confidence: "possible" });
+  }
   return found;
 }
 
@@ -95,6 +117,7 @@ export function gitOutcomeLinks(
   from: number,
   to: number,
   targets: Target[],
+  mentions = false,
 ): OutcomeEvent[] {
   requireThat(tip && !tip.startsWith("-") && !/[\0\r\n]/.test(tip), "invalid-audit-head");
   requireThat(
@@ -146,7 +169,7 @@ export function gitOutcomeLinks(
       encoding ? "unsupported-commit-encoding" : "invalid-outcome-history",
     );
     if (encoding) encoded.set(sha, at);
-    for (const [commit, link] of links(fields[i + 3]!, prs, landed, at))
+    for (const [commit, link] of links(fields[i + 3]!, prs, landed, at, mentions))
       events.push({ commit, at: iso(at), ...link, source: "git:" + sha });
     if (ids.has(sha)) landed.set(sha, at);
   }
