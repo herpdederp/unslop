@@ -1,9 +1,11 @@
-import { unique, type Tree } from "../core.js";
+import { sha256, unique, validTree, type Tree } from "../core.js";
+import { packageArea } from "../analysis/counts.js";
 import { exportNames, isSource, parseSource, productionSource } from "../analysis/syntax.js";
 import { comparison, type Issue } from "./findings.js";
 import { inventory, links, packageFile, projectConfig } from "./imports.js";
 import { duplicates, sourceChecks, type Copy } from "./source.js";
 import { lint } from "./lint.js";
+import type { Snapshot } from "../review/project.js";
 
 export const projectFile = (p: string) =>
   (isSource(p) || packageFile(p) || projectConfig(p)) &&
@@ -29,24 +31,52 @@ function analyze(path: string, text: string, typed: boolean, changed: boolean) {
 }
 
 type Features = ReturnType<typeof analyze>;
+// Retain only normalized identities, config and parsed facts. A change to
+// one importer still needs both complete graphs. A second pass over the
+// candidate can reuse every unchanged module, including failed parses.
 function collect(
-  tree: Tree,
-  other: Tree,
+  source: Snapshot,
+  other: Snapshot,
   entries: string[],
   typed: boolean,
-  unreadable: string[],
-  reuse?: Map<string, Features>,
+  reuse?: { features: Map<string, Features>; identities: Tree; config: Tree },
 ) {
   const features = new Map<string, Features>(),
     modules = new Map<string, NonNullable<Features>["module"]>();
   const issues: Issue[] = [],
     diagnostics: Issue[] = [],
     copies: Copy[] = [],
-    skipped: string[] = [];
-  for (const path of Object.keys(tree).filter(isSource).sort()) {
-    const changed = tree[path] !== other[path];
-    const data = !changed && reuse ? reuse.get(path) : analyze(path, tree[path]!, typed, changed);
-    features.set(path, data);
+    skipped: string[] = [],
+    unreadable = [...source.unreadable];
+  const identities: Tree = Object.create(null);
+  const config: Tree = Object.create(null);
+  const same = (path: string) => source.ids.get(path) === other.ids.get(path);
+  const paths = [...source.ids.keys()].sort();
+  const pending = reuse ? paths.filter((path) => !same(path)) : paths;
+  for (const batch of source.batches(pending)) {
+    for (const [path, body] of Object.entries(batch)) {
+      identities[path] = sha256(body);
+      if (!isSource(path)) {
+        config[path] = body;
+        continue;
+      }
+      // Different object IDs can still represent identical normalized text.
+      const changed = !same(path) && (!other.ids.has(path) || body !== other.read(path));
+      features.set(path, analyze(path, body, typed, changed));
+    }
+  }
+  for (const path of paths) {
+    if (reuse && same(path) && Object.hasOwn(reuse.identities, path)) {
+      identities[path] = reuse.identities[path]!;
+      if (isSource(path)) features.set(path, reuse.features.get(path));
+      else config[path] = reuse.config[path]!;
+    }
+    if (!Object.hasOwn(identities, path)) {
+      unreadable.push(path);
+      continue;
+    }
+    if (!isSource(path)) continue;
+    const data = features.get(path);
     if (!data) {
       skipped.push(path);
       continue;
@@ -56,8 +86,12 @@ function collect(
     copies.push(...data.copies);
     diagnostics.push(...data.diagnostics);
   }
-  const graph = inventory(tree, modules, entries, unreadable);
+  // Validate collisions across the entire revision, including batch boundaries.
+  validTree(identities);
+  const graph = inventory(config, modules, entries, unreadable, source.read);
   return {
+    identities,
+    config,
     features,
     graph,
     issues: issues.concat(graph.issues),
@@ -89,10 +123,33 @@ export function compareSources(
   typed = false,
   unreadable: Unreadable = { base: [], head: [] },
 ) {
-  const base = collect(before, after, entries, typed, unreadable.base);
-  const head = collect(after, before, entries, typed, unreadable.head, base.features);
+  const fromTree = (tree: Tree, skipped: string[]): Snapshot => ({
+    ids: new Map(Object.entries(tree)),
+    unreadable: skipped,
+    batches: (paths) => [Object.fromEntries(paths.map((path) => [path, tree[path]!]))],
+    read: (path) => tree[path]!,
+  });
+  return compareSnapshots(
+    fromTree(before, unreadable.base),
+    fromTree(after, unreadable.head),
+    entries,
+    typed,
+  );
+}
+
+export function compareSnapshots(
+  prior: Snapshot,
+  current: Snapshot,
+  entries: string[],
+  typed = false,
+  listInherited = false,
+) {
+  const base = collect(prior, current, entries, typed);
+  const head = collect(current, prior, entries, typed, base);
+  const before = base.identities,
+    after = head.identities;
   const moves = relocations(before, after);
-  const result = comparison(moves);
+  const result = comparison(moves, listInherited);
   const warnings: string[] = [];
   const skipped = [...new Set([...base.skipped, ...head.skipped])].sort();
   if (skipped.length)
@@ -140,10 +197,14 @@ export function compareSources(
     dynamic: s.graph.dynamic,
     skipped: unique(s.skipped).sort(),
   });
+  const oldOwners = base.graph.owners,
+    owners = head.graph.owners;
   // A failure limited to the base cannot hide a problem in the candidate. Its
   // older problems count as new because there is nothing to compare them with.
   return {
     ...result,
+    identities: { base: before, head: after },
+    areaOf: (path: string) => packageArea(path, Object.hasOwn(after, path) ? owners : oldOwners),
     warnings,
     unresolved: head.skipped,
     ungoverned: head.graph.ungoverned,

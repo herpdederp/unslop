@@ -48,22 +48,56 @@ export function revision(repo: string, ref: string): Revision {
 }
 
 const readable = (entry: Entry) => entry.regular && entry.size <= maxFile;
-// Project-wide checks need unchanged importers and the old copy of a new
-// function. Use the same pinned Git blobs and worktree overlay as review.
-// Return files that cannot be read by name so that the caller can judge them.
-export function snapshot(repo: string, version: Revision, include: (path: string) => boolean) {
-  const files = [...version.entries].filter(([path]) => include(path));
-  const usable = files.filter(([path, e]) => allowed(path) && readable(e));
-  requireThat(usable.reduce((bytes, [, e]) => bytes + e.size, 0) <= maxBytes, "oversized-project-snapshot");
-  load(
-    repo,
-    usable.map(([, e]) => e),
-  );
-  const tree: Tree = {};
-  for (const [path, e] of usable)
-    if (e.value !== undefined && text(e.value)) tree[path] = e.value.replaceAll("\r\n", "\n");
-  const unreadable = files.map(([path]) => path).filter((path) => !Object.hasOwn(tree, path));
-  return { tree: validTree(tree), unreadable };
+// A project snapshot describes pinned inputs. Batch loads never populate the
+// Revision entries: those retain only the diff and explicitly selected files.
+export type Snapshot = {
+  ids: Map<string, string>;
+  unreadable: string[];
+  batches: (paths: string[]) => Iterable<Tree>;
+  read: (path: string) => string;
+};
+
+export function snapshot(repo: string, version: Revision, include: (path: string) => boolean): Snapshot {
+  const ids = new Map<string, string>();
+  const unreadable: string[] = [];
+  for (const [path, entry] of version.entries) {
+    if (!include(path)) continue;
+    if (allowed(path) && readable(entry)) ids.set(path, entry.id);
+    else unreadable.push(path);
+  }
+
+  function* batches(paths: string[]) {
+    for (let i = 0; i < paths.length;) {
+      const start = i;
+      let bytes = 0;
+      const needed: string[] = [];
+      while (i < paths.length && i - start < 1024) {
+        const path = paths[i]!;
+        requireThat(ids.has(path), "unrelated-scanner-path");
+        const entry = version.entries.get(path)!;
+        if (bytes + entry.size > 16 * 1024 * 1024) break;
+        bytes += entry.size;
+        if (entry.value === undefined) needed.push(entry.id);
+        i++;
+      }
+      const blobs = readBlobs(repo, needed, true);
+      const batch: Tree = Object.create(null);
+      for (let j = start; j < i; j++) {
+        const path = paths[j]!;
+        const entry = version.entries.get(path)!;
+        const value = entry.value ?? blobs.get(entry.id)!;
+        if (text(value)) batch[path] = value.replaceAll("\r\n", "\n");
+      }
+      yield batch;
+    }
+  }
+  function read(path: string) {
+    requireThat(ids.has(path), "unrelated-scanner-path");
+    const entry = version.entries.get(path)!;
+    const value = entry.value ?? readBlobs(repo, [entry.id], true).get(entry.id)!;
+    return value.replaceAll("\r\n", "\n");
+  }
+  return { ids, unreadable, batches, read };
 }
 
 function load(repo: string, entries: Entry[]) {

@@ -130,6 +130,7 @@ export function summarize(report, review) {
       duplication,
       formatting,
       survival,
+      survivalStatus: report.flow.survivalStatus,
       missingSources: coverage.peakMissingSources,
       unavailableFiles: coverage.unavailable,
     };

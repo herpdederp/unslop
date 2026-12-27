@@ -29,7 +29,7 @@ import {
   sameEnvironment,
   skipKey,
 } from "./execution.js";
-import { calledFixture, HookSources, moveSyntax, unmatchedImport } from "./hook-setup.js";
+import { calledFixture, HookSources, moveSyntax, setupContext, unmatchedImport } from "./hook-setup.js";
 import { swallowedFailure } from "./failure-handling.js";
 import { bypass, unreachable, unregistered } from "./reachability.js";
 import { changedMocks } from "./changed-mocks.js";
@@ -315,6 +315,7 @@ function collect(
   moved: Set<ts.CallExpression>,
   support?: TestSupport["before"],
   reporters?: ReadonlySet<string>,
+  additions?: ReadonlyMap<ts.CallExpression, ts.CallExpression[]>,
 ) {
   const parts: Parts = new Map();
   const inTest = isTest(file.fileName);
@@ -417,7 +418,12 @@ function collect(
         });
     }
     if (ts.isCallExpression(node)) {
-      if (moved.has(node)) return;
+      if (moved.has(node)) {
+        // Original checks were reserved by the move. Inspect every new
+        // assertion normally, including literal and self-comparison checks.
+        for (const call of additions?.get(node) ?? []) walk(call, node);
+        return;
+      }
       // Match and locate the handler independently of the promise chain.
       if (emptyRejection(node)) add("silent-catch", node.arguments[0]!);
       const expression = node.expression.getText(file);
@@ -650,7 +656,7 @@ function unmatched(a: Fact[], b: Fact[]) {
 
 // Preserve the registration, setup, control flow and order of existing checks.
 // Only direct assertions can be inserted or tightened during a rename.
-function renamePattern(call: ts.CallExpression) {
+function renamePattern(call: ts.CallExpression, newSuiteTitle = false) {
   const callback = call.arguments[1];
   if (
     call.arguments.length !== 2 ||
@@ -661,6 +667,7 @@ function renamePattern(call: ts.CallExpression) {
   if (!enabledRegistration(call) || !ts.isIdentifier(call.expression)) return;
   const omit = new Set<ts.Node>([call.arguments[0]!]);
   const checks: { position: string; key: string; check: Assertion }[] = [];
+  let awaited = false;
   let trailing = 0; // Index of the first check with no other step after it.
   function collectChecks(body: ts.ConciseBody) {
     for (const step of ts.isBlock(body) ? body.statements : [body]) {
@@ -670,20 +677,39 @@ function renamePattern(call: ts.CallExpression) {
         collectChecks(root.body);
         continue;
       }
-      const check = ts.isCallExpression(expr) && assertion(expr);
+      const target = ts.isAwaitExpression(expr) ? expr.expression : expr;
+      const check = ts.isCallExpression(target) && assertion(target);
       if (!check || !check.subject || changesState(check.call)) {
         trailing = checks.length;
         continue;
       }
-      omit.add(step);
+      // Keep the await itself in the skeleton. Changing an argument
+      // cannot silently introduce or remove a suspension point.
+      if (ts.isAwaitExpression(expr)) {
+        awaited = true;
+        omit.add(check.call);
+      } else omit.add(step);
       checks.push({ position: assertionPosition(check.call), key: moveSyntax(check.call), check });
     }
   }
   collectChecks(callback.body);
-  if (!checks.length) return;
+  if (!checks.length || (awaited && helperBody(call))) return;
+  const suites: string[] = [];
+  if (newSuiteTitle) {
+    for (let n: ts.Node | undefined = call.parent; n; n = n.parent) {
+      if (!ts.isCallExpression(n) || !testName(n)?.group) continue;
+      const fn = callbackOf(n);
+      if (!fn || n.arguments.length !== 2 || !ts.isIdentifier(n.expression)) return;
+      suites.push(syntaxKey(n, new Set([n.arguments[0]!, fn.body])));
+    }
+  }
   return {
     call,
-    shape: JSON.stringify([testScope(call.parent), executionShape(call), moveSyntax(call, omit)]),
+    shape: JSON.stringify([
+      newSuiteTitle ? suites : testScope(call.parent),
+      executionShape(call, awaited),
+      moveSyntax(call, omit),
+    ]),
     checks,
     trailing,
   };
@@ -697,7 +723,9 @@ function preservesChecks(before: Pattern, after: Pattern) {
     const was = before.checks[i];
     if (
       was?.position === next.position &&
-      (was.key === next.key || preservesMatcher(was.check, next.check))
+      (was.key === next.key ||
+        preservesMatcher(was.check, next.check) ||
+        addedExpectationFields(was.check, next.check))
     ) {
       // A stronger matcher can introduce work of its own, e.g. an awaited
       // argument to toHaveBeenCalledWith. Keep unchanged arguments intact.
@@ -925,6 +953,9 @@ function inventory(parts: Parts) {
   return counts;
 }
 
+const addedFieldsReason =
+  "The original expected fields remain and new fields are checked. Verify the changed result shape.";
+
 // Prefer the identical check at the same point in execution. In particular,
 // two identical assertions bracketing a signal update are different evidence.
 function matchAssertions(
@@ -1027,7 +1058,7 @@ function matchAssertions(
           : wider
             ? "A recognized matcher became less restrictive on the same subject."
             : addedExpectationFields(check, next.check!)
-              ? "The original expected fields remain and new fields are checked. Verify the changed result shape."
+              ? addedFieldsReason
               : "The expectation changed. Check the intended result."),
     });
   }
@@ -1323,6 +1354,7 @@ type Pair = Change & {
   next?: ts.SourceFile;
   moved: Set<ts.CallExpression>;
   possible?: Set<ts.CallExpression>;
+  additions?: Map<ts.CallExpression, ts.CallExpression[]>;
   notes: Edit[];
   fileMove?: boolean;
   previous?: Change;
@@ -1499,7 +1531,8 @@ function compatibleCaseEdit(before: ts.SourceFile, after: ts.SourceFile) {
   );
 }
 
-function pairs(changes: Change[], standalone = false): Pair[] {
+function pairs(changes: Change[], standalone = false, lookup?: TestLookup): Pair[] {
+  const context = setupContext(changes, lookup);
   // Use the union so removal of the last hook still checks both versions.
   const candidates = new Map<string, boolean>();
   // Check newly extracted or inlined support declarations. Reanalyzing
@@ -1520,7 +1553,7 @@ function pairs(changes: Change[], standalone = false): Pair[] {
   }
   function sources(side: "before" | "after") {
     const texts = new Map<string, string>();
-    for (const change of changes) {
+    for (const change of [...changes, ...context]) {
       const text = change[side];
       if (text !== undefined && isSource(change.path)) texts.set(change.path, text);
     }
@@ -1626,9 +1659,13 @@ function pairs(changes: Change[], standalone = false): Pair[] {
     const stable = new Set(target.map((c) => c.id));
     const pending: { c: Candidate; raw: string; unique: boolean }[] = [];
     const byScope = new Map<string, Candidate | null>();
+    const byTitle = new Map<string, Candidate | null>();
     const plausible = new Map<string, ts.CallExpression | null>();
     const ids = Map.groupBy(source, (c) => c.id);
     for (const c of source) {
+      const title = testName(c.call)!.title;
+      const first = !byTitle.has(title);
+      byTitle.set(title, null);
       if (stable.has(c.id) || !enabledRegistration(c.call, true)) continue;
       const context = hookContext(c.call);
       const raw = moveSyntax(c.call, c.call.arguments[0]);
@@ -1644,6 +1681,7 @@ function pairs(changes: Change[], standalone = false): Pair[] {
         ids.get(c.id)!.length === 1 && (!context.uncertain || (standalone && context.comparable));
       pending.push({ c, raw, unique });
       byScope.set(c.scope, unique && !context.uncertain && !byScope.has(c.scope) ? c : null);
+      if (first && unique && !context.uncertain) byTitle.set(title, c);
     }
     function indexBodies() {
       const byBody = new Map<string, Candidate | null>();
@@ -1658,7 +1696,20 @@ function pairs(changes: Change[], standalone = false): Pair[] {
       }
       return byBody;
     }
-    return { indexBodies, byScope, plausible, stable, ids };
+    // A one-to-one file rename can keep all registrations while an
+    // incidental local utility changes. Compare the entire ordered set,
+    // so splitting the file or editing a check cannot use this exception.
+    let registrations: Map<Pair, string> | undefined;
+    function whole(file: Pair) {
+      if (!registrations) {
+        const groups = Map.groupBy(pending, ({ c }) => c.file);
+        registrations = new Map(
+          [...groups].map(([f, cases]) => [f, digest(cases.map(({ c, raw }) => [c.scope, raw]))]),
+        );
+      }
+      return registrations.get(file);
+    }
+    return { indexBodies, whole, byScope, byTitle, plausible, stable, ids };
   }
   const gone = unmatchedCalls(old, next),
     fresh = unmatchedCalls(next, old);
@@ -1728,40 +1779,79 @@ function pairs(changes: Change[], standalone = false): Pair[] {
       (from.file === to.file || !enabledRegistration(from.call) || !enabledRegistration(to.call))
     )
       continue;
+    if (
+      !possible &&
+      from.file !== to.file &&
+      !sameEnvironment(from.call, to.call) &&
+      (from.file.after !== undefined ||
+        to.file.before !== undefined ||
+        gone.whole(from.file) !== fresh.whole(to.file))
+    )
+      continue;
     if (possible && (hookContext(from.call).factory || hookContext(to.call).factory))
       factoryMatches.set(from.call, to.call);
     move(from, to, [], possible);
   }
-  // A split can both relocate a test and remove a check. Require a unique
+  // A split can relocate a test and gain or lose checks. Require a unique
   // scope, unchanged actions and an ordered subsequence at the same positions.
   for (const [scope, from] of gone.byScope) {
-    const to = fresh.byScope.get(scope);
-    if (
-      !from ||
-      !to ||
-      from.file === to.file ||
-      from.file.moved.has(from.call) ||
-      to.file.moved.has(to.call)
-    )
+    if (!from) continue;
+    const title = testName(from.call)!.title;
+    const newSuiteTitle = !fresh.byScope.has(scope) && gone.byTitle.get(title) === from;
+    const to = newSuiteTitle ? fresh.byTitle.get(title) : fresh.byScope.get(scope);
+    if (!to || from.file === to.file || from.file.moved.has(from.call) || to.file.moved.has(to.call))
       continue;
-    const a = renamePattern(from.call),
-      b = renamePattern(to.call);
-    if (
-      !a ||
-      !b ||
-      a.shape !== b.shape ||
-      a.checks.length <= b.checks.length ||
-      !sameEnvironment(b.call, a.call)
-    )
-      continue;
+    const a = renamePattern(from.call, newSuiteTitle),
+      b = renamePattern(to.call, newSuiteTitle);
+    if (!a || !b || a.shape !== b.shape) continue;
+    const adding = a.checks.length <= b.checks.length;
+    const [shorter, longer] = adding ? [a, b] : [b, a];
+    if (!sameEnvironment(shorter.call, longer.call)) continue;
+    const expanded: { before: Assertion; after: Assertion }[] = [];
     let i = 0;
-    const lost = a.checks.filter(({ position, key }) => {
-      const check = b.checks[i];
-      if (!check || check.position !== position || check.key !== key) return true;
+    const extra = longer.checks.filter(({ position, key, check }) => {
+      const original = shorter.checks[i];
+      if (!original || original.position !== position) return true;
+      if (original.key !== key) {
+        if (!adding || !addedExpectationFields(original.check, check) || !readsOnly(check.argument!))
+          return true;
+        expanded.push({ before: original.check, after: check });
+      }
       i++;
       return false;
     });
-    if (i === b.checks.length) move(from, to, lost);
+    if (i !== shorter.checks.length || (!extra.length && !expanded.length)) continue;
+    if (!adding) move(from, to, extra);
+    else if (extra.every(({ check }) => observes(check.call))) {
+      if (extra.length)
+        (to.file.additions ??= new Map()).set(
+          to.call,
+          extra.map(({ check }) => check.call),
+        );
+      move(from, to);
+      // A changed result shape remains reviewable even when its test moved.
+      for (const { before, after } of expanded) {
+        const edit: Edit = {
+          path: to.file.path,
+          kind: "expectation-changed",
+          output: to.scope,
+          before: before.call.getText(),
+          after: after.call.getText(),
+          line: lineOf(after.call),
+          side: "after",
+        };
+        anchors.set(edit, syntaxKey(before.call));
+        reviews.set(edit, {
+          confidence: "contextual",
+          classification: "uncertain",
+          subject: before.subjectLabel,
+          beforeLine: lineOf(before.call),
+          afterLine: edit.line,
+          reason: addedFieldsReason,
+        });
+        to.file.notes.push(edit);
+      }
+    }
   }
   const inlined = new Set<ts.SourceFile>(),
     unmatched = new Set<ts.SourceFile>();
@@ -1881,7 +1971,7 @@ function bindSnapshots(changes: Change[], lookup?: TestLookup) {
 }
 
 export function evidenceBatch(changes: Change[], map: Rules, lookup?: TestLookup) {
-  const files = pairs(changes, !!map.standalone);
+  const files = pairs(changes, !!map.standalone, lookup);
   const support = testSupport(files, lookup);
   const stops = setupExits(changes, lookup);
   const snapshots = bindSnapshots(changes, lookup);
@@ -2005,7 +2095,7 @@ export function evidence(
         }
       : support?.after;
     const left = collect(a, pair.moved, support?.before, reporters),
-      right = collect(b, pair.moved, afterSupport, reporters);
+      right = collect(b, pair.moved, afterSupport, reporters, pair.additions);
     // Reservation removes exact moves from the finding comparison only. The
     // source and destination still contribute their actual tree inventories.
     const full = (source: ts.SourceFile, parts: Parts) =>
@@ -2058,8 +2148,9 @@ export function evidence(
       if (pair.possible) {
         stats.assertions.uncertain =
           stats.after.assertions - inventory(collect(b, pair.possible, afterSupport, reporters)).assertions;
-        stats.assertions.preserved -= stats.assertions.uncertain;
       }
+      stats.assertions.uncertain += pair.notes.filter((e) => e.kind === "expectation-changed").length;
+      stats.assertions.preserved -= stats.assertions.uncertain;
       stats.assertions.removed += pair.notes.filter((e) => e.kind === "assertion-removed").length;
       edits.push(...compare(path, left, right, stats, pair.previous?.path, support));
       // The source already contributes the base inventory.

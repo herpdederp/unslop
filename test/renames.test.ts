@@ -439,3 +439,38 @@ test("side effects inside added checks cannot pass through the extraction and co
     );
   }
 });
+test("a renamed shape check may gain fields without losing a check or changing its input", () => {
+  const before = 'it("inspect",()=>{expect(actual).toEqual({tone:"blue"})})';
+  const after = before
+    .replace("inspect", "inspect swatch")
+    .replace('tone:"blue"', 'tone:"blue", finish:"matte"');
+  retained(before, after);
+  retained(before, after.replace('finish:"matte"', "id:expect.any(Number)"));
+  const result = scan(before, after);
+  assert.equal(result.counts.assertions.uncertain, 1);
+  assert.ok(result.findings.some((f) => f.kind === "expectation-changed"));
+  lost(
+    before,
+    after.replace("actual", "other"),
+    after.replace('tone:"blue"', "tone:expect.any(String)"),
+    after.replace('finish:"matte"', "finish:mutate()"),
+    after.replace('tone:"blue"', 'tone:"red"'),
+    after + after.replace("swatch", "sample"),
+  );
+});
+test("retitling an awaited shape keeps the receiver and the suspension point", () => {
+  const before =
+    'it("inspect",async()=>{await expect(readPalette(sample)).resolves.toEqual({tone:"blue"});});';
+  const after = before
+    .replace("inspect", "inspect swatch")
+    .replace('tone:"blue"', 'tone:"blue",finish:"matte"');
+  retained(before, after);
+  const result = scan(before, after);
+  assert.equal(result.counts.assertions.uncertain, 1);
+  lost(
+    before,
+    after.replace("await ", ""),
+    after.replace("readPalette(sample)", "readPalette(other)"),
+    after.replace("resolves", "rejects"),
+  );
+});

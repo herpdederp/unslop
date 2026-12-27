@@ -37,7 +37,7 @@ node scripts/feedback.mjs --repo "../project" --after FULL_BASE_SHA --head FULL_
 
 ## Optional weekly measures
 
-Add `--flow` to the current checker for aggregate paydown, test and product line counts, test density, co-change, duplication, export usage and line survival. The earlier build still runs its usual checks. The extra source scan and Git history reads can take time. For a short trial choose a week at least 30 days before the selected head. Replace the dates with a period in your history.
+Add `--flow` to the current checker for aggregate paydown, test and product line counts, test density, co-change, duplication, export usage and line survival. The earlier build still runs its usual checks. The extra source scan and Git history reads can take time. Use `--flow --no-survival` for the other measurements without the follow-up history and blame pass. The local review labels survival and rework as unmeasured and the summary records `settings.survival` as false. For a short trial choose a week at least 30 days before the selected head. Replace the dates with a period in your history.
 
 ~~~sh
 node scripts/feedback.mjs --repo "../project" --head main --from 2025-04-07 --to 2025-04-13 --flow --warm --out "./follow-up"

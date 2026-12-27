@@ -35,6 +35,25 @@ test("protected ratchets compare nonnegative allowances and never count versions
       2,
     ],
     [[], ["one", "two"], 0, 2],
+    [
+      [["a", "b"]],
+      [
+        ["a", "b"],
+        ["b", "c"],
+      ],
+      1,
+      2,
+    ],
+    [{}, { rule: { "a.ts": 1 } }, 0, 1],
+    [{ rule: {} }, { rule: { "a.ts": 1 } }, 0, 1],
+    [{ rule: { "a.ts": 1 } }, { rule: { "a.ts": 2 } }, 1, 2],
+    [
+      { byRule: { casts: { "a.ts": 1 } } },
+      { byRule: { casts: { "a.ts": 1 }, limits: { "b.ts": 3 } } },
+      1,
+      4,
+    ],
+    [{ layer: { rule: { "src/file.ts": 2 } } }, { layer: { rule: { "src/file.ts": 3 } } }, 2, 3],
   ] as const) {
     const left = JSON.stringify(small),
       right = JSON.stringify(large);
@@ -52,7 +71,7 @@ test("protected ratchets compare nonnegative allowances and never count versions
     assert.equal(initial.blocking, 0);
     assert.deepEqual(initial.findings[0]!.ratchet, { direction: "added", after: hi });
   }
-  const balanced = compare('{"counts":{"a":3,"b":1}}', '{"counts":{"a":2,"b":2}}');
+  const balanced = compare('{"counts":{"a":3,"b":1}}', '{"counts":{"b":1,"a":3}}');
   assert.equal(balanced.blocking, 0);
   assert.deepEqual(balanced.findings[0]!.ratchet, { direction: "unchanged", before: 4, after: 4 });
 });
@@ -61,6 +80,8 @@ test("deletions, mixed schemas, inconsistent totals and unrelated protections st
   for (const [before, after, where] of [
     ['{"total":4}', undefined],
     [undefined, "{}"],
+    [undefined, '{"unknown":{}}'],
+    ['{"unknown":{}}', "{}"],
     [undefined, '{"version":3}'],
     ["4", '{"total":3}'],
     ['{"version":1,"total":4}', '{"version":2,"total":3}'],
@@ -74,6 +95,15 @@ test("deletions, mixed schemas, inconsistent totals and unrelated protections st
     ['{"total":4}', '{"total":0,"byFile":{"a":4}}'],
     ['{"coverage":97}', '{"coverage":90}'],
     ['{"minimum":8}', '{"minimum":4}'],
+    ['{"coverage":{"a.ts":88}}', '{"coverage":{"a.ts":76}}'],
+    ['{"unknown":{"n":5}}', '{"unknown":{"n":2}}'],
+    ['{"rule":{"a.ts":1}}', '{"rule":{"a.ts":-1}}'],
+    ['{"rule":{"a.ts":1}}', '{"rule":{"a.ts":2,"a.ts":1}}'],
+    ['{"rule":{"a.ts":1}}', '{"rule":{"a.ts":1},"b.ts":2}'],
+    ['{"counts":{"a.ts":1}}', '{"counts":{"rule":{"a.ts":2}}}'],
+    ['[["a","b"]]', '[["a","b"],["a","b"]]'],
+    ['[["a","b"]]', '[["a",1]]'],
+    ['["a"]', '[["a","b"]]'],
     ['{"entries":[{"path":"a","count":2}]}', '{"entries":[{"path":"a"}]}'],
     ['{"entries":["a"]}', '{"entries":["b","b"]}'],
     ['{"entries":[]}', '{"entries":[{"path":"a","min":4}]}'],
@@ -145,4 +175,69 @@ test("an unreadable or unrecognized baseline cannot establish paydown", (t) => {
     assert.equal(report.commits[1]!.findings[0]!.kind, "protected");
     assert.equal(report.summary.blocking.outstanding, 1);
   }
+});
+
+test("removing the last file pays down an earlier increase", (t) => {
+  const { repo, base } = reviewRepository(t, [
+    ["initial", { [path]: '{"casts":{"a.ts":1}}' }],
+    ["increase", { [path]: '{"casts":{"a.ts":2}}' }],
+    ["clear", { [path]: "{}" }],
+  ]);
+  const { tip, window } = revisionWindow(repo, "HEAD", base);
+  const result = audit(repo, tip, window, protect);
+  assert.equal(result.commits[0]!.findings[0]!.resolvedBy, tip);
+  assert.equal(result.summary.blocking.outstanding, 0);
+  assert.equal(result.summary.ratchets.tightened, 1);
+});
+
+test("a higher leaf or a new entry loosens a flat or falling total", () => {
+  for (const [before, after] of [
+    [{ counts: { a: 3, b: 1 } }, { counts: { a: 2, b: 2 } }],
+    [
+      { "a.ts": 3, "b.ts": 1 },
+      { "a.ts": 2, "b.ts": 2 },
+    ],
+    [{ "a.ts": 3 }, { "a.ts": 1, "b.ts": 1 }],
+    [{ rule: { "a.ts": 4, "b.ts": 1 } }, { rule: { "a.ts": 1, "b.ts": 2 } }],
+    [{ a: { "x.ts": 1 } }, { b: { "x.ts": 1 } }],
+    [
+      { total: 4, byFile: { "a.ts": 4 } },
+      { total: 2, byFile: { "a.ts": 1, "b.ts": 1 } },
+    ],
+    [{ counts: { a: 1 } }, { counts: { a: 1, b: 0 } }],
+    [["a"], ["b"]],
+    [[["a", "b"]], [["a", "c"]]],
+    [{ cycles: [["a", "b"]] }, { cycles: [["b", "a"]] }],
+    [{ entries: [{ path: "a", count: 3 }] }, { entries: [{ path: "b", count: 1 }] }],
+  ]) {
+    const result = compare(JSON.stringify(before), JSON.stringify(after));
+    const change = result.findings[0]!;
+    assert.equal(result.blocking, 1, JSON.stringify(after));
+    assert.equal(change.ratchet?.direction, "loosened");
+    assert.match(change.review!.reason, /increased or a new entry/);
+  }
+  const reordered = compare('["a","b"]', '["b","a"]');
+  assert.equal(reordered.blocking, 0);
+  assert.equal(reordered.findings[0]?.ratchet?.direction, "unchanged");
+});
+
+test("a different leaf cannot keep a repaid allowance open or cancel an unpaid one", (t) => {
+  const map = (a: number, b: number) => ({ [path]: JSON.stringify({ rule: { "a.ts": a, "b.ts": b } }) });
+  const { repo, base } = reviewRepository(t, [
+    ["start", map(2, 16)],
+    ["raise A", map(4, 4)],
+    ["partially repay A", map(3, 1)],
+    ["restore A and raise B", map(2, 24)],
+    ["pay some of B", map(1, 3)],
+    ["restore B", map(1, 1)],
+  ]);
+  const { tip, window } = revisionWindow(repo, "HEAD", base);
+  const report = audit(repo, tip, window, protect);
+  assert.deepEqual(
+    report.commits.map((c) => c.findings[0]?.status),
+    ["resolved", "event", "resolved", "event", "event"],
+  );
+  assert.equal(report.commits[0]!.findings[0]!.resolvedBy, report.commits[2]!.commit);
+  assert.equal(report.commits[2]!.findings[0]!.resolvedBy, report.head);
+  assert.equal(report.summary.blocking.outstanding, 0);
 });

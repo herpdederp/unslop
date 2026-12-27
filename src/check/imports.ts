@@ -7,6 +7,7 @@ import { covers, parseManifest, type Tree } from "../core.js";
 import { hookModuleIndex } from "../analysis/hook-setup.js";
 import { aliasConfig, moduleResolver } from "../analysis/support-modules.js";
 import { packageDependencies } from "../analysis/surface.js";
+import { ownsPackage } from "../analysis/counts.js";
 import { lexicalBinding, productionSource, visit } from "../analysis/syntax.js";
 import type { Issue, Site } from "./findings.js";
 
@@ -166,14 +167,6 @@ const manifest = z
 export const projectConfig = (p: string) => aliasConfig(p) || /(^|\/)tsconfig\.[^/]+\.json$/.test(p);
 export const packageFile = (p: string) => /(^|\/)package\.json$/.test(p);
 
-const groups = [
-  "dependencies",
-  "optionalDependencies",
-  "peerDependencies",
-  "devDependencies",
-  "bundledDependencies",
-  "bundleDependencies",
-];
 export function readManifest(body: string) {
   try {
     const raw = parseManifest(body);
@@ -183,7 +176,7 @@ export function readManifest(body: string) {
     if (pkg.engines && typeof pkg.engines === "object" && "vscode" in pkg.engines) declared.add("vscode");
     // A nested file can set only the module format or an entry point. Package
     // lookup continues in the parent directory, as it does in Node.
-    return { pkg, declared, owns: pkg.name !== undefined || groups.some((key) => Object.hasOwn(raw, key)) };
+    return { pkg, declared, owns: ownsPackage(raw) };
   } catch (error) {
     if (error instanceof SyntaxError || error instanceof z.ZodError || error instanceof TypeError) return;
     throw error;
@@ -240,7 +233,12 @@ function packages(tree: Tree) {
     });
   }
   for (const dir of markers) if (dir !== "." && nearest(packages, dir)) packages.delete(dir);
-  return { packages, invalid, entryPoints };
+  return {
+    packages,
+    invalid,
+    entryPoints,
+    owners: new Set([...packages.keys()].filter((dir) => dir !== "." && !markers.has(dir))),
+  };
 }
 
 function nearest<T>(items: Map<string, T>, path: string) {
@@ -423,12 +421,13 @@ export function inventory(
   modules: Map<string, Module>,
   entries: string[],
   unreadable: string[] = [],
+  read: (path: string) => string = (path) => tree[path]!,
 ) {
   const issues: Issue[] = [];
   const roots = new Set<string>(),
     paths = new Set(modules.keys());
   const index = hookModuleIndex(paths);
-  const { packages: manifests, invalid: badManifests, entryPoints } = packages(tree),
+  const { packages: manifests, invalid: badManifests, entryPoints, owners } = packages(tree),
     { aliases, invalid: badConfigs, forSource } = configs(tree, paths, index, unreadable);
   for (const path of unreadable) if (packageFile(path)) badManifests.set(posix.dirname(path), path);
   // Settings that nothing in production depends on, such as a malformed
@@ -502,7 +501,10 @@ export function inventory(
         pkg.declared.has(types) &&
         configs.every(({ config }) => !config.extends && !config.compilerOptions?.verbatimModuleSyntax)
       ) {
-        emitted ??= configs.map(({ config }) => emittedImports(path, tree[path]!, config.compilerOptions));
+        if (!emitted) {
+          const source = read(path);
+          emitted = configs.map(({ config }) => emittedImports(path, source, config.compilerOptions));
+        }
         if (emitted.every((imports) => !imports.has(dep))) continue;
       }
       const uncertain =
@@ -565,6 +567,12 @@ export function inventory(
   for (const pkg of manifests.values())
     for (const dep of pkg.candidates) {
       if (packagesUsed.has(pkg.path + "#" + dep) || pkg.scripts.includes(dep)) continue;
+      // TypeScript supplies the tsc and tsserver binaries under different names.
+      if (
+        dep === "typescript" &&
+        /(?:^|[\s;&|/\\])(?:tsc|tsserver)(?:\.cmd)?(?=$|[\s;&|])/i.test(pkg.scripts)
+      )
+        continue;
       issues.push({
         kind: "unused-dependency",
         path: pkg.path,
@@ -577,6 +585,7 @@ export function inventory(
     issues,
     incoming,
     packagesUsed,
+    owners,
     dynamic,
     entries: [...roots].filter(productionSource),
     invalid: [...badManifests.values(), ...badConfigs.values()],

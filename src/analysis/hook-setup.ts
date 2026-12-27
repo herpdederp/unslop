@@ -1,12 +1,15 @@
 import { posix } from "node:path";
 import ts from "typescript";
 import { digest } from "../core.js";
+import type { Change } from "./evidence.js";
+import type { TestLookup } from "./test-support.js";
 import { factoryBindings, factoryBody, firstConstruction } from "./setup-factory.js";
 import {
   exported,
   frameworkName,
   has,
   isSource,
+  isTest,
   lexicalBinding,
   parseSource,
   syntaxKey,
@@ -49,6 +52,32 @@ export function hookModuleIndex(paths: ReadonlySet<string>) {
   };
 }
 
+// Read unchanged, explicitly named setup modules once per potential split.
+// Keep the input diff authoritative and consider all extension alternatives.
+export function setupContext(changes: Change[], lookup?: TestLookup): Change[] {
+  if (!lookup) return [];
+  const tests = changes.filter((c) => isTest(c.path) && c.before !== c.after);
+  if (tests.length < 2 || !tests.some((c) => c.before) || !tests.some((c) => c.after)) return [];
+  const changed = new Set(changes.map((c) => c.path));
+  const targets = new Set<string>();
+  for (const { path, before, after } of tests) {
+    for (const text of [before, after]) {
+      if (!text || !/\.(?:testing|setup)\b/.test(text)) continue;
+      for (const { fileName: spec } of ts.preProcessFile(text, true, false).importedFiles) {
+        if (!relative(spec) || !/\.(?:testing|setup)(?:\.[cm]?[jt]sx?)?$/.test(spec)) continue;
+        const base = posix.join(posix.dirname(path), spec);
+        if (base.startsWith("../")) continue;
+        for (const name of hookModulePaths(base))
+          if (!changed.has(name) && isSource(name)) targets.add(name);
+      }
+    }
+  }
+  if (!targets.size) return [];
+  const extra = lookup(targets, "files");
+  if (extra.incomplete) return [];
+  return extra.tests.filter((c) => targets.has(c.path));
+}
+
 function relative(path: string) {
   return /^\.\.?\//.test(path);
 }
@@ -69,6 +98,10 @@ function namedImport(id: ts.Identifier) {
 }
 
 export function importIdentity(id: ts.Identifier, decl = lexicalBinding(id)) {
+  if (decl && ts.isImportSpecifier(decl)) {
+    const forwarded = indices.get(id.getSourceFile())?.forwarded.get(decl);
+    if (forwarded) return forwarded;
+  }
   if (decl && ts.isNamespaceImport(decl) && !decl.parent.isTypeOnly) {
     const spec = decl.parent.parent.moduleSpecifier;
     if (!ts.isStringLiteral(spec)) return;
@@ -290,6 +323,30 @@ function valueKey(decl: Value, depth = 0): string {
   return key;
 }
 
+// A URL for the current directory depends on the containing directory,
+// even though the second argument names the full source file.
+function directoryURL(node: ts.Node) {
+  if (
+    !ts.isNewExpression(node) ||
+    !ts.isIdentifier(node.expression) ||
+    node.expression.text !== "URL" ||
+    lexicalBinding(node.expression) ||
+    node.arguments?.length !== 2
+  )
+    return false;
+  const [path, base] = node.arguments;
+  return (
+    !!path &&
+    ts.isStringLiteralLike(path) &&
+    /^\.\/?$/.test(path.text) &&
+    !!base &&
+    ts.isPropertyAccessExpression(base) &&
+    base.name.text === "url" &&
+    ts.isMetaProperty(base.expression) &&
+    base.expression.keywordToken === ts.SyntaxKind.ImportKeyword
+  );
+}
+
 function boundKey(node: ts.Node, depth = 0) {
   const bindings = new Map<ts.Node, ts.Node | null>();
   let directory = false,
@@ -299,7 +356,11 @@ function boundKey(node: ts.Node, depth = 0) {
   }
   visit(node, (n) => {
     if (ts.isMetaProperty(n) && n.keywordToken === ts.SyntaxKind.ImportKeyword) {
-      if (ts.isPropertyAccessExpression(n.parent) && n.parent.name.text === "dirname") directory = true;
+      if (
+        ts.isPropertyAccessExpression(n.parent) &&
+        (n.parent.name.text === "dirname" || directoryURL(n.parent.parent))
+      )
+        directory = true;
       else file = true;
     }
     if (ts.isCallExpression(n)) {
@@ -350,7 +411,9 @@ function boundKey(node: ts.Node, depth = 0) {
     }
     const source = indices.get(node.getSourceFile());
     const field =
-      source?.factoryInput(n, decl) ?? (ts.isImportSpecifier(decl) && source?.factoryCapture(decl));
+      source?.factoryInput(n, decl) ??
+      (ts.isImportSpecifier(decl) &&
+        (ts.isCallExpression(node) ? source?.fixture(decl) : source?.factoryCapture(decl)));
     if (
       field &&
       ts.isVariableDeclaration(decl) &&
@@ -487,6 +550,18 @@ export type FixtureInitializer = {
   inlineImport?: boolean;
   emptyCollection?: boolean;
 };
+function bindingKey(clause: ts.ImportClause | ts.NamedExportBindings) {
+  // Import declaration order matters, but named specifiers within one
+  // declaration do not affect execution. Retain aliases and type modifiers.
+  if (ts.isImportClause(clause) && clause.namedBindings && ts.isNamedImports(clause.namedBindings))
+    return [
+      clause.name?.text,
+      clause.isTypeOnly,
+      clause.namedBindings.elements.map((s) => syntaxKey(s)).sort(),
+    ];
+  return syntaxKey(clause);
+}
+
 function externalSetup(stmt: ts.ImportDeclaration | ts.ExportDeclaration, base: string, position: number) {
   const declaration = ts.isImportDeclaration(stmt) ? stmt.importClause : stmt.exportClause;
   const kind = ts.isExportDeclaration(stmt)
@@ -503,7 +578,7 @@ function externalSetup(stmt: ts.ImportDeclaration | ts.ExportDeclaration, base: 
         ts.isStringLiteral(stmt.moduleSpecifier) &&
         relative(stmt.moduleSpecifier.text),
       base,
-      declaration && syntaxKey(declaration),
+      declaration && bindingKey(declaration),
       stmt.attributes && syntaxKey(stmt.attributes),
     ]),
     issue: issueAt(stmt, "has an unresolved " + kind + " outside the changed files"),
@@ -512,6 +587,7 @@ function externalSetup(stmt: ts.ImportDeclaration | ts.ExportDeclaration, base: 
 }
 type ModuleSetup = Installer & {
   values: Map<string, Fixture>;
+  forwards: Map<string, string>;
   initializers: FixtureInitializer[];
   issue?: string;
 };
@@ -652,6 +728,21 @@ function comparableInitializer(expr: ts.Expression, nested = false): boolean {
       comparableInitializer(arg, true)
     );
   }
+  if (
+    binding &&
+    !member &&
+    ts.isCallExpression(expr) &&
+    expr.arguments.length === 1 &&
+    directoryURL(expr.arguments[0]!)
+  ) {
+    const imported = namedImport(id);
+    return (
+      !!imported &&
+      !imported.local &&
+      /^(?:node:)?url$/.test(imported.module) &&
+      imported.name === "fileURLToPath"
+    );
+  }
   if (expr.arguments?.some((arg) => !passive(arg))) return false;
   if (binding) {
     return (
@@ -662,6 +753,8 @@ function comparableInitializer(expr: ts.Expression, nested = false): boolean {
   }
   if (ts.isNewExpression(expr))
     return !member && /^(?:Map|Set|WeakMap|WeakSet|Date|URL|AbortController)$/.test(id.text);
+  if (id.text === "String" && member?.name.text === "fromCharCode")
+    return expr.arguments.every(ts.isNumericLiteral);
   if (id.text === "Symbol") return !member || member.name.text === "for";
   return id.text === "Date" && member?.name.text === "UTC";
 }
@@ -688,6 +781,75 @@ function fixtureInitializer(d: ts.VariableDeclaration, position: number): Fixtur
       "has no matching initializer for " + label + " with the same inputs and registration order",
     ),
   };
+}
+
+function fixtureFunction(node: ts.Expression) {
+  if (ts.isArrowFunction(node) || ts.isFunctionExpression(node)) return true;
+  if (!ts.isIdentifier(node)) return false;
+  const d = lexicalBinding(node);
+  if (!d) return false;
+  if (ts.isImportSpecifier(d)) return !!importIdentity(node, d);
+  if (!localValue(d)) return false;
+  return (
+    ts.isFunctionDeclaration(d) ||
+    (ts.isVariableDeclaration(d) &&
+      d.end < node.pos &&
+      !!d.initializer &&
+      (ts.isArrowFunction(d.initializer) || ts.isFunctionExpression(d.initializer)))
+  );
+}
+
+// A fresh plain object can have one of its own function properties
+// initialized immediately after declaration. Include the complete literal,
+// the write and the function's captures in the ordered setup comparison.
+// Do not generalize this to setters, computed keys or assignments on aliases.
+export function fixtureAssignment(expr: ts.Expression) {
+  if (
+    !ts.isBinaryExpression(expr) ||
+    expr.operatorToken.kind !== ts.SyntaxKind.EqualsToken ||
+    !ts.isPropertyAccessExpression(expr.left) ||
+    !ts.isIdentifier(expr.left.expression) ||
+    !fixtureFunction(expr.right) ||
+    !ts.isExpressionStatement(expr.parent) ||
+    !ts.isSourceFile(expr.parent.parent)
+  )
+    return;
+  const decl = lexicalBinding(expr.left.expression);
+  if (
+    !decl ||
+    !ts.isVariableDeclaration(decl) ||
+    !localValue(decl) ||
+    !decl.initializer ||
+    !ts.isObjectLiteralExpression(decl.initializer) ||
+    !ts.isVariableDeclarationList(decl.parent) ||
+    decl.parent.declarations.length !== 1
+  )
+    return;
+  const names = new Set<string>();
+  for (const p of decl.initializer.properties) {
+    if (
+      !ts.isPropertyAssignment(p) ||
+      !ts.isIdentifier(p.name) ||
+      p.name.text === "__proto__" ||
+      names.has(p.name.text) ||
+      !(ts.isArrowFunction(p.initializer) || ts.isFunctionExpression(p.initializer))
+    )
+      return;
+    names.add(p.name.text);
+  }
+  const stmts = expr.parent.parent.statements;
+  const i = stmts.indexOf(expr.parent);
+  if (
+    !names.has(expr.left.name.text) ||
+    stmts[i - 1] !== decl.parent.parent ||
+    stmts
+      .slice(0, i - 1)
+      .some(
+        (s) => ts.isExpressionStatement(s) && ts.isCallExpression(s.expression) && testName(s.expression),
+      )
+  )
+    return;
+  return boundKey(expr);
 }
 
 // Keep opaque actions in the ordered comparison. Matching syntax and bindings
@@ -727,6 +889,7 @@ export class HookSources {
   private readonly files = new Map<string, ts.SourceFile>();
   private readonly modules = new Map<string, ModuleSetup>();
   private readonly fixtures = new WeakMap<ts.ImportSpecifier, Fixture>();
+  readonly forwarded = new WeakMap<ts.ImportSpecifier, string>();
   private readonly returned = new WeakMap<ts.Node, Fixture>();
   private readonly consumers = new WeakSet<ts.SourceFile>();
   readonly construction = new WeakSet<ts.VariableDeclaration>();
@@ -843,6 +1006,8 @@ export class HookSources {
     const keys: string[] = [],
       initializers: FixtureInitializer[] = [],
       locals = new Map<string, Fixture>(),
+      imports = new Map<string, string>(),
+      forwards = new Map<string, string>(),
       values = new Map<string, Fixture>(),
       unsafe = new Map<ts.Node, string>(),
       exports: ts.ExportSpecifier[] = [];
@@ -880,6 +1045,20 @@ export class HookSources {
           (relative(spec.text) && /\.(?:testing|setup)(?:\.[cm]?[jt]sx?)?$/.test(spec.text))
         )
           initializers.push(externalSetup(stmt, origin(source, spec.text).module, keys.length));
+        else if (
+          !stmt.attributes &&
+          stmt.importClause.namedBindings &&
+          ts.isNamedImports(stmt.importClause.namedBindings)
+        ) {
+          // A local export list may forward a named binding. Preserve the
+          // original module and export, even across aliases and directories.
+          for (const binding of stmt.importClause.namedBindings.elements) {
+            const identity = importIdentity(binding.name, binding);
+            if (!identity) continue;
+            if (imports.has(binding.name.text)) issue ??= issueAt(binding, "has a duplicate import");
+            imports.set(binding.name.text, identity);
+          }
+        }
       } else if (ts.isExportDeclaration(stmt)) {
         if (typeOnlyExport(stmt)) continue;
         const spec = stmt.moduleSpecifier;
@@ -892,6 +1071,10 @@ export class HookSources {
         else if (spec || !stmt.exportClause || !ts.isNamedExports(stmt.exportClause))
           issue ??= issueAt(stmt, "has an unresolved re-export");
         else for (const spec of stmt.exportClause.elements) if (!spec.isTypeOnly) exports.push(spec);
+      } else if (ts.isExpressionStatement(stmt) && ts.isBinaryExpression(stmt.expression)) {
+        const key = fixtureAssignment(stmt.expression);
+        if (key) keys.push(key);
+        else issue ??= issueAt(stmt, "has an unverified assignment to a fixture");
       } else if (ts.isExpressionStatement(stmt) && ts.isCallExpression(stmt.expression)) {
         const key = registrationKey(stmt.expression);
         if (key) keys.push(key);
@@ -929,9 +1112,17 @@ export class HookSources {
             : "has an unsupported top-level " + ts.SyntaxKind[stmt.kind],
         );
     }
-    for (const spec of exports) expose(spec.name, locals.get((spec.propertyName ?? spec.name).text));
+    for (const spec of exports) {
+      const local = (spec.propertyName ?? spec.name).text;
+      const identity = imports.get(local);
+      if (forwards.has(spec.name.text) || values.has(spec.name.text))
+        issue ??= issueAt(spec, "has a duplicate export");
+      else if (identity && !locals.has(local)) forwards.set(spec.name.text, identity);
+      else if (identity) issue ??= issueAt(spec, "has an ambiguous imported binding");
+      else expose(spec.name, locals.get(local));
+    }
     issue ??= stateIssues(source, unsafe, values);
-    const item = { source, values, keys, initializers, issue };
+    const item = { source, values, forwards, keys, initializers, issue };
     this.modules.set(path, item);
     return item;
   }
@@ -1101,7 +1292,7 @@ export class HookSources {
         )
           continue;
         issue ??= helper.issue;
-        if (!helper.initializers.length && !helper.values.size) continue;
+        if (!helper.initializers.length && !helper.values.size && !helper.forwards.size) continue;
       }
       const module = this.module(path);
       issue ??= module.issue;
@@ -1115,7 +1306,14 @@ export class HookSources {
         let loaded = false;
         for (const binding of names.elements) {
           if (binding.isTypeOnly || !uses.has(binding)) continue;
-          const value = module.values.get((binding.propertyName ?? binding.name).text);
+          const name = (binding.propertyName ?? binding.name).text;
+          const forward = module.forwards.get(name);
+          if (forward) {
+            loaded = true;
+            this.forwarded.set(binding, forward);
+            continue;
+          }
+          const value = module.values.get(name);
           if (!value) {
             issue ??= issueAt(binding, "imports a value with no verified export in " + path);
             continue;

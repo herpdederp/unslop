@@ -15,7 +15,7 @@ import type { Issue } from "./findings.js";
 
 // Explicit opt-in only. Knip plugins can load code. The default scan and
 // saved JSON readers never invoke a target's packages, scripts or plugins.
-export function runKnip(tree: Tree, entries: string[]): unknown {
+export function runKnip(batches: Iterable<Tree>, entries: string[]): unknown {
   let cli: string;
   try {
     cli = fileURLToPath(new URL("../bin/knip.js", import.meta.resolve("knip")));
@@ -24,7 +24,7 @@ export function runKnip(tree: Tree, entries: string[]): unknown {
   }
   const dir = temporary("check-knip");
   try {
-    materialize(dir.path, tree);
+    for (const batch of batches) materialize(dir.path, batch);
     const config = "line-knip.json";
     writeFileSync(
       join(dir.path, config),
@@ -202,7 +202,12 @@ const aislop = z.object({
 
 // A changed-file scan can include old findings elsewhere in the file. Use
 // changed-line suggestions only, and leave all enforcement to other checks.
-export function styleIssues(raw: unknown, base: Tree, head: Tree) {
+export function styleIssues(
+  raw: unknown,
+  base: Tree,
+  head: Tree,
+  read?: { before: (path: string) => string; after: (path: string) => string },
+) {
   const issues: Issue[] = [];
   const before = new Set(Object.values(base));
   const cached = new Map<string, { current: string[]; prior: Set<string> }>();
@@ -217,12 +222,16 @@ export function styleIssues(raw: unknown, base: Tree, head: Tree) {
           : undefined;
     if (!kind) continue;
     const path = location(d.filePath);
-    const body = head[path];
-    requireThat(typeof body === "string" && body !== base[path], "unrelated-scanner-path");
-    if (!productionSource(path) || before.has(body)) continue;
+    const key = head[path];
+    requireThat(typeof key === "string" && key !== base[path], "unrelated-scanner-path");
+    if (!productionSource(path) || before.has(key)) continue;
     const lines = cached.get(path) ?? {
-      current: body.split("\n"),
-      prior: new Set((base[path] ?? "").split("\n").map((s) => s.trim())),
+      current: (read ? read.after(path) : key).split("\n"),
+      prior: new Set(
+        (read && Object.hasOwn(base, path) ? read.before(path) : (base[path] ?? ""))
+          .split("\n")
+          .map((s) => s.trim()),
+      ),
     };
     cached.set(path, lines);
     const output = lines.current[d.line - 1]?.trim();

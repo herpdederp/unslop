@@ -18,7 +18,7 @@ import { temporary } from "../dist/src/source.js";
 import { indexHistory, selectCases, summarize } from "./feedback-data.mjs";
 import { renderFeedback } from "./feedback-html.mjs";
 
-const usage = `node scripts/feedback.mjs --repo DIR [--out NEW_DIRECTORY] [--compare] [--warm] [--flow]
+const usage = `node scripts/feedback.mjs --repo DIR [--out NEW_DIRECTORY] [--compare] [--warm] [--flow [--no-survival]]
   [--head REV] [--since 7d | --from DATE [--to DATE] | --after SHA] [--top 20]
   [--profile FILE] [--protect GLOB ...] [--factory-map FILE] [--github-prs FILE]
   [--ci-records FILE] [--outcomes FILE | --git-outcomes] [--follow-up-days N] [--compare-from DATE]
@@ -26,6 +26,7 @@ const usage = `node scripts/feedback.mjs --repo DIR [--out NEW_DIRECTORY] [--com
 Runs locally against a trusted Git checkout or bare repository. Uses first-parent history
 and known agent mappings. --compare uses the earlier checker bundled in the offline kit.
 --flow measures debt, test changes and 7, 14 and 30 day line survival on the current build.
+--no-survival skips line history and rework analysis while keeping the other flow measurements.
 Choose an older date range with a later head for follow-up.
 --warm repeats the current audit with a temporary cache. The default output directory
 is ./unslop-feedback. Keep review.html private. Inspect summary.json before sharing.`;
@@ -55,6 +56,7 @@ function options() {
       compare: flag,
       warm: flag,
       flow: flag,
+      "no-survival": flag,
       help: { ...flag, short: "h" },
     },
   }).values;
@@ -130,6 +132,7 @@ async function worker() {
     {
       ...profile,
       flow: !baseline && v.flow,
+      survival: !v["no-survival"],
       flowDetails: false,
       cache: cachePath ? auditCache(repo, cachePath) : undefined,
       progress(stage, done, total, cached) {
@@ -180,6 +183,7 @@ function main() {
   const v = options();
   if (v.help) return console.log(usage);
   requireThat(v.repo?.trim(), "specify-repo");
+  requireThat(!v["no-survival"] || v.flow, "no-survival-requires-flow");
   const repo = resolve(v.repo);
   const top = Number(v.top ?? 20);
   requireThat(Number.isInteger(top) && top >= 1 && top <= 100, "choose-top-1-to-100");
@@ -213,6 +217,7 @@ function main() {
       top,
       settings: {
         flow: !!v.flow,
+        ...(v.flow && { survival: !v["no-survival"] }),
         profile: v.profile !== undefined,
         protect: !!profile.protect.length,
         ci: v["ci-records"] !== undefined,
