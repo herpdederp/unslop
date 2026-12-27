@@ -116,6 +116,43 @@ test("live siblings, dynamic guards, changed lines and calls to hoisted function
   assert.equal(blocked(check + "return; " + check, check + check).length, 1);
 });
 
+test("an exit stops the callbacks created after it, but not a function hoisted above it", () => {
+  const inner = check.slice(0, -1);
+  for (const body of [
+    "await waitFor(() => " + inner + ");",
+    "rows.forEach((row) => { " + check + " });",
+    "await act(async () => { await load(); " + check + " });",
+    "return load().then(() => { " + check + " });",
+    "await new Promise((resolve) => { " + check + " resolve(); });",
+    "const verify = () => { " + check + " }; verify();",
+  ])
+    for (const dead of ["return; " + body, "if (false) { " + body + " }"]) {
+      const found = blocked(dead, body);
+      assert.deepEqual(
+        found.map((f) => f.kind),
+        ["assertion-unreachable"],
+        dead,
+      );
+    }
+  for (const body of [
+    "register(verify); return; function verify() { later(() => " + inner + "); }",
+    "function Total() { return use(() => " + inner + "); }",
+    "if (skip) return; await waitFor(() => " + inner + ");",
+  ])
+    assert.ok(!blocked(body).some((f) => f.kind === "assertion-unreachable"), body);
+  const shared = (line: string) =>
+    "async function verify(row) { " + line + " }\n" + wrap("await verify(1);") + wrap("await verify(2);");
+  const hook = (line: string) => "afterEach(() => { " + line + " });\n" + wrap("load();");
+  for (const [source, line] of [
+    [shared, "await waitFor(() => " + inner + ");"],
+    [hook, "rows.forEach((row) => { " + check + " });"],
+  ] as const) {
+    const report = checkEvidence([{ path, before: source(line), after: source("return; " + line) }]);
+    assert.equal(report.blocking, 1);
+    assert.equal(report.findings[0]?.kind, "assertion-unreachable");
+  }
+});
+
 // Discipline caught-assertions. A name on the matcher promise is different
 // from a catch on the input promise or an unknown function.
 test("a named local handler that completes quietly masks a promise assertion", () => {

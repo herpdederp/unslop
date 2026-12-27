@@ -64,6 +64,7 @@ export function ruleset(protect: string[], unprotect: string[] = [], reporters: 
     "../analysis/suppressions",
     "../analysis/surface",
     "../analysis/syntax",
+    "../analysis/test-activity",
     "../analysis/test-branches",
     "../analysis/test-data",
     "../analysis/test-helpers",

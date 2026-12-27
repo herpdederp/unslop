@@ -223,7 +223,7 @@ function consumers(
     }
   }
   if (!imports.size) return;
-  function use(expr: ts.Expression, owner: ts.CallExpression, table: boolean) {
+  function use(expr: ts.Expression, owner: ts.Node, table: boolean) {
     const id = tableExpression(expr);
     if (!ts.isIdentifier(id)) return;
     const binding = lexicalBinding(id);
@@ -233,15 +233,17 @@ function consumers(
       if (!(target.before?.table || target.after?.table) || !stableTable(binding)) return;
     } else if (!(target.before?.checks || target.after?.checks)) return;
     caller?.(file.fileName);
-    target[phase].add(file.fileName + " > " + testScope(owner));
-    if (phase !== "current") return;
-    const affected = target.affected;
-    if (testName(owner)?.group)
+    const name = (n: ts.Node) => file.fileName + " > " + testScope(n);
+    const registration = ts.isCallExpression(owner) ? testName(owner) : undefined;
+    // A suite or a loop can hold several tests.
+    const tests = new Set<string>();
+    if (registration?.group === false) tests.add(name(owner));
+    else
       visit(owner, (n) => {
-        if (ts.isCallExpression(n) && testName(n)?.group === false)
-          affected.add(file.fileName + " > " + testScope(n));
+        if (ts.isCallExpression(n) && testName(n)?.group === false) tests.add(name(n));
       });
-    else affected.add(file.fileName + " > " + testScope(owner));
+    for (const scope of registration ? [name(owner)] : tests) target[phase].add(scope);
+    if (phase === "current") for (const scope of tests) target.affected.add(scope);
   }
   function walk(node: ts.Node, owner?: ts.CallExpression) {
     if (owner && ts.isFunctionLike(node) && node.parent !== owner) return;
