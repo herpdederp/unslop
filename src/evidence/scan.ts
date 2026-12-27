@@ -7,6 +7,7 @@ import { logFindings } from "./log.js";
 import { workingChanges } from "./worktree.js";
 import { relatedChanges } from "./context.js";
 import { gitTests } from "./test-context.js";
+import { workingAreas } from "./package-index.js";
 import { patchCoverage } from "./patch-coverage.js";
 import { patchMutation } from "./patch-mutation.js";
 
@@ -40,7 +41,8 @@ export function scan(options: {
   const { root, base, changes } = workingChanges(options.repo, options.base, options.file);
   const partial = !!options.file?.length;
   const lookup = gitTests(root)(base, partial);
-  const context = { unprotect, reporters, lookup };
+  const areaOf = workingAreas(root, base, changes);
+  const context = { unprotect, reporters, lookup, areaOf };
   let report = checkEvidence(changes, declarations, partial, protect, context);
   if (
     partial &&

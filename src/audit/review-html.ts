@@ -52,7 +52,8 @@ export const reviewView = {
   add(m,'code',short(r.commit));
   if(!r.contextual){
    add(m,'span',r.score+' points','tag');
-   if(r.coChange.length)add(m,'span','Production change · '+r.coChange.join(' · '),'tag');
+   if(r.coChange.length)add(m,'span','Production change in same area · '+r.coChange.join(' · '),'tag');
+   if(r.imports?.length)add(m,'span','Direct import · '+[...new Set(r.imports.map(x=>x.path))].join(' · '),'tag');
    if(r.policyCleanup)add(m,'span','Policy cleanup · '+r.policyCleanup,'tag');
    add(m,'span','Verified net assertion loss '+num(r.assertionLoss)+' · widened matcher groups '+num(r.widened));
   }

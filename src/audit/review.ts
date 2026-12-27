@@ -1,4 +1,6 @@
 import ts from "typescript";
+import { posix } from "node:path";
+import { hookModulePaths } from "../analysis/hook-setup.js";
 import { covers, digest, gitSha, LineError, requireThat } from "../core.js";
 import { balance, emptyChanges, packageArea } from "../analysis/counts.js";
 import {
@@ -8,7 +10,7 @@ import {
   unrecognizedTestsWarning,
 } from "../evidence/check.js";
 import type { Change } from "../analysis/evidence.js";
-import { parseSource, productionSource, testName, testScope, visit } from "../analysis/syntax.js";
+import { isTest, parseSource, productionSource, testName, testScope, visit } from "../analysis/syntax.js";
 import { weakeningKinds } from "./calibration.js";
 import { discussions, type ReviewThreads } from "./review-threads.js";
 import { precedingBase, revisionWindow, type Window } from "./history.js";
@@ -66,13 +68,65 @@ function tool(output: string) {
 }
 
 export { productionSource };
-// Use paths as a proxy for the code under test. Keep only area names in the
-// report, even for large landings with many source paths.
-export function productionAreas(files: { path: string }[]) {
+// Area overlap is only a proxy. Report a direct relative import separately
+// when it resolves to exactly one changed source on the relevant side.
+export function productionImports(
+  changes: Change[],
+  findings: AuditFinding[],
+  exists: (path: string, side: "before" | "after") => boolean,
+) {
+  const changed = new Set(changes.filter((c) => productionSource(c.path)).map((c) => c.path));
+  const links: { test: string; path: string; side: "before" | "after" }[] = [];
+  if (!changed.size) return links;
+  const tests = Map.groupBy(
+    findings.filter((f) => weakeningKinds.has(f.kind) && isTest(f.path)),
+    (f) => f.path,
+  );
+  if (!tests.size) return links;
+  for (const c of changes) {
+    const cases = tests.get(c.path);
+    if (!cases) continue;
+    for (const side of new Set(cases.map((f) => f.side ?? "after"))) {
+      const text = c[side];
+      if (!text || !text.includes("import")) continue;
+      const file = parseSource(c.path, text);
+      if (
+        "parseDiagnostics" in file &&
+        Array.isArray(file.parseDiagnostics) &&
+        file.parseDiagnostics.length
+      )
+        continue;
+      const matched = new Set<string>();
+      for (const stmt of file.statements) {
+        if (!ts.isImportDeclaration(stmt) || !ts.isStringLiteral(stmt.moduleSpecifier)) continue;
+        const clause = stmt.importClause,
+          names = clause?.namedBindings;
+        if (
+          !clause ||
+          clause.isTypeOnly ||
+          (!clause.name && names && ts.isNamedImports(names) && names.elements.every((e) => e.isTypeOnly))
+        )
+          continue;
+        const spec = stmt.moduleSpecifier.text;
+        if (!/^\.\.?\//.test(spec)) continue;
+        const base = posix.join(posix.dirname(c.path), spec);
+        const alternatives = hookModulePaths(base);
+        alternatives.add(base + ".json");
+        alternatives.add(base + "/index.json");
+        const paths = [...alternatives].filter((p) => exists(p, side));
+        if (paths.length === 1 && changed.has(paths[0]!)) matched.add(paths[0]!);
+      }
+      for (const path of matched) links.push({ test: c.path, path, side });
+    }
+  }
+  return links;
+}
+
+export function productionAreas(files: { path: string }[], areaOf: (path: string) => string = packageArea) {
   const areas = new Set<string>();
   for (const { path } of files) {
     if (!productionSource(path)) continue;
-    areas.add(packageArea(path));
+    areas.add(areaOf(path));
   }
   return [...areas].sort();
 }
@@ -96,11 +150,11 @@ export function reviewScope(
     paths: patterns,
     included,
     excludeMerges,
-    observe(commit: string, files: { path: string }[]) {
+    observe(commit: string, files: { path: string }[], areaOf: (path: string) => string = packageArea) {
       if (!patterns.length && !included.length) return;
       const kept = files.filter((f) => !excluded(f.path));
       const removed = files.length - kept.length;
-      if (removed) omittedPaths.set(commit, { removed, productionAreas: productionAreas(kept) });
+      if (removed) omittedPaths.set(commit, { removed, productionAreas: productionAreas(kept, areaOf) });
     },
     select(report: Period) {
       return report.commits.flatMap((c) => {
@@ -141,6 +195,9 @@ export function reviewScope(
             ...c,
             counts,
             productionAreas: omitted.productionAreas,
+            productionImports: c.productionImports?.filter(
+              (link) => !excluded(link.path) && !excluded(link.test),
+            ),
             paths: c.paths - removed,
             skipped,
             findings: c.findings.filter((f) => !excluded(f.path)),
@@ -385,8 +442,15 @@ function entry(
   const coChange = c.productionAreas.filter((area) =>
     direct.some((e) => e.area === area && weakeningKinds.has(e.kind)),
   );
+  const imports =
+    c.productionImports?.filter((link) =>
+      checks.some((e) => e.path === link.test && e.ref === (link.side === "before" ? c.parent : c.commit)),
+    ) ?? [];
   const priority = [
-    ...(coChange.length ? ["Production code also changed in " + coChange.join(", ") + "."] : []),
+    ...(imports.length ? ["A test file directly imports changed production code."] : []),
+    ...(coChange.length
+      ? ["Production code also changed in " + coChange.join(", ") + ". This is an area match."]
+      : []),
     ...(c.policyCleanup ? ["Policy cleanup matched by " + c.policyCleanup + ". Ranked lower."] : []),
   ];
   if (contextual && c.policyCleanup) notes.push("Policy cleanup matched by " + c.policyCleanup + ".");
@@ -397,6 +461,7 @@ function entry(
     assertionLoss,
     widened,
     coChange,
+    imports,
     policyCleanup: c.policyCleanup,
     reason: [
       lead.why,

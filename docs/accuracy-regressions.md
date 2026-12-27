@@ -11,7 +11,11 @@ npm test
 npm run test:accuracy
 ~~~
 
-The first command runs the full suite. The second runs the focused regression tests for detection, review, measurement, outcomes and repeat audits. All cases live in ordinary `.test.ts` files so failures also break the default test run.
+The first command runs the full suite. The second runs the focused regression tests for detection, review, measurement, outcomes and repeat audits. All cases live in ordinary `.test.ts` files so failures also break the default test run. To isolate the large-project, edited-split and package-area checks after the build, run the following command.
+
+~~~sh
+node --test dist/test/check-scale.test.js dist/test/edited-splits.test.js dist/test/package-areas.test.js
+~~~
 
 The first complete run of the synthetic suite passed all nine controls. Fourteen acceptance cases failed, with seven covering moves and confidence, five covering matcher direction and two covering review priorities. One of those two specifies a new filter. These are targeted examples, so the pass rate cannot estimate real-world accuracy.
 
@@ -19,11 +23,16 @@ All examples use synthetic source and disposable Git repositories. [The split fi
 
 | Area | Behavior protected | Recovery checks |
 | --- | --- | --- |
+| [Large projects](../test/check-scale.test.ts) | Batch source reads and retain cross-file effects on unchanged code. | Remove the last importer beyond 64 MiB and inspect inherited findings separately. |
+| [Edited splits](../test/edited-splits.test.ts) and [retitles](../test/renames.test.ts) | An extra observation or added field can preserve every original check. | Change a captured value, hook, subject or execution path. Reject ambiguous matches. |
+| [Added fields](../test/additive-fields.test.ts) | Compare nested objects and tuples recursively, including disjoint static spreads. | Retain warnings for unknown spreads and replacement of existing exact fields. |
+| [Package areas](../test/package-areas.test.ts) | Use the nearest owning manifest for each revision. | Distinguish adjacent packages, same-package changes and direct imports with a unique target. |
+| [Flow](../test/flow.test.ts) | Skip line survival and rework on request. | Distinguish unmeasured data from an observed zero in compact and full reports. |
 | [Shared setup](../test/split-hooks.test.ts) | An inline split preserves the checks. Dropped hooks, duplicate destinations, dead registrations and unrelated replacements stay visible. | Recognize imported setup, keep a genuine missing assertion and explain uncertain matches. |
 | [Mixed setup modules](../test/shared-setup.test.ts) | Bare imports, named fixture imports and local aliases preserve equivalent hooks in splits, joins and renames. | Reject missing teardown, changed mocks, ambiguous modules, shadowed or unused values and duplicate destinations. Compare scoped scans with the full change. |
 | [Fixture extraction](../test/shared-setup.test.ts) | Local export lists, spies, hook state and simple factory results can travel with the hooks. | Change a captured value, drop a table row, move an initializer past a hook or delete an unread setup call. Check the source location on unverified moves. |
 | [Configuration](../test/config-accuracy.test.ts) | Ordinary package setup, isolated Rstest alias edits and TypeScript path additions are informational. | Keep risky or unreadable settings protected and verify the same exceptions in both CLIs. |
-| [Baselines](../test/ratchet.test.ts) | Protected upper bounds report direction and credit reductions. | Keep partial increases open and preserve protection for ambiguous data. |
+| [Baselines](../test/ratchet.test.ts) | Protected upper bounds report direction and credit reductions. | Track increases on individual keys even when a total falls. Preserve protection for ambiguous data. |
 | [Error handling](../test/error-handling.test.ts) | Catch empty handlers and recognize failure results, state changes and configured reporters. | Ignore reports inside nested callbacks and preserve useful promise fallbacks. |
 | [Weekly review](../test/review-priorities.test.ts) | Same-package production changes affect rank, cleanup rules lower priority and pinned durations use committer time. | Exclude unrelated paths and keep complete contextual results in JSON and HTML. |
 | [Attribution](../test/agent-mappings.test.ts) | Recognized credits are optional and preserve workflow scope. | Exercise exact aliases, lookalikes and caller overrides. |

@@ -47,13 +47,21 @@ export function gitTests(repo: string, recordDependencies?: DependencyRecorder) 
       const blobs = recording ? new Set<string>() : undefined;
       const entries = new Map<string, string>();
       let incomplete = false;
+      // Exact requests need no import graph. Keep full tree receipts for
+      // cache validation, and never interpret a filename as a pathspec.
+      const wanted =
+        purpose === "files" && !recording ? [...targets].filter((p) => filePath.safeParse(p).success) : [];
+      const selection = wanted.join(" ").length < 12000 ? wanted : [];
       const records = git(repo, [
         ...offline,
+        "--literal-pathspecs",
         "ls-tree",
         recording ? "-rt" : "-r",
         "-z",
         "--full-tree",
         gitSha.parse(base),
+        "--",
+        ...selection,
       ])
         .toString()
         .split("\0");
@@ -75,8 +83,10 @@ export function gitTests(repo: string, recordDependencies?: DependencyRecorder) 
           kind !== "blob" ||
           !id ||
           !filePath.safeParse(path).success
-        )
+        ) {
+          if (purpose === "files" && targets.has(path)) incomplete = true;
           continue;
+        }
         entries.set(path, id);
       }
       function read(selected: Iterable<string>, visit: (path: string, text: string, info: Blob) => void) {

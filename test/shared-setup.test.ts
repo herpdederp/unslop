@@ -994,3 +994,21 @@ test("contextual losses identify the setup file, line and unverified operation w
     }
   }
 });
+test("pure string creation and a URL for this directory keep a fixture local", () => {
+  const url = 'import {fileURLToPath as toPath} from "node:url";';
+  const init =
+    url + 'const marker=String.fromCharCode(0x51);const folder=toPath(new URL("./",import.meta.url));';
+  const base = fixture + init + hooks;
+  const shared = core + exported + init + hooks;
+  const c = split(base, named, shared);
+  preserves(c);
+  assert.equal(checkEvidence(c).counts.assertions.uncertain, 0);
+  for (const variant of [
+    shared.replace("node:url", "helpers"),
+    shared.replace("0x51", "0x52"),
+    shared.replace('URL("./"', 'URL("../"'),
+  ])
+    loss(split(base, named, variant), variant);
+  for (const part of c.slice(1)) part.path = part.path.replace("src/", "src/other/");
+  loss(c, "changed URL base directory");
+});

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { alternatives, covers, digest, requireThat } from "../core.js";
 import { builtinProtected } from "../policy.js";
-import { evidenceCounts, packageArea } from "../analysis/counts.js";
+import { evidenceCounts, packageArea, packageChanges } from "../analysis/counts.js";
 import type { TestLookup, TestSupport } from "../analysis/test-support.js";
 import { configChanges, configNote } from "../analysis/rstest.js";
 import { ratchetChange, ratchetReason } from "../analysis/ratchet.js";
@@ -190,9 +190,9 @@ function extra({ path, before, after }: Change, edits: Edit[]) {
 
 // A deleted package can explain a test loss, but the diff cannot establish
 // whether the behavior disappeared or where its replacement is tested.
-function removalContext(changed: Change[]) {
+function removalContext(changed: Change[], areaOf: (path: string) => string) {
   const areas = new Set<string>();
-  for (const [area, files] of Map.groupBy(changed, (c) => packageArea(c.path))) {
+  for (const [area, files] of Map.groupBy(changed, (c) => areaOf(c.path))) {
     if (
       area !== "(root)" &&
       files.every((c) => c.after === undefined) &&
@@ -226,6 +226,7 @@ export function checkEvidence(
     unprotect?: string[];
     reporters?: string[];
     lookup?: TestLookup;
+    areaOf?: (path: string) => string;
     caller?: (path: string) => void;
     support?: (change: Change, inputs: TestSupport) => void;
   },
@@ -239,6 +240,7 @@ export function checkEvidence(
     if (extra?.incomplete) for (const path of targets) partialImportTargets.add(path);
     return {
       tests: [...supplied, ...(extra?.tests ?? [])],
+      incomplete: extra?.incomplete,
       paths: new Set([...supplied.map((c) => c.path), ...(extra?.paths ?? [])]),
       uncertain: (path) => {
         ambiguousImports.add(path);
@@ -262,7 +264,8 @@ export function checkEvidence(
   );
   const occurrences = new Map<string, number>();
   const protections = protectionReviews(changed, partial || !!context?.skipped);
-  const removals = !partial && !context?.skipped && removalContext(changed);
+  const areaOf = context?.areaOf ?? packageChanges(changes).areaOf;
+  const removals = !partial && !context?.skipped && removalContext(changed, areaOf);
   const findings = changed.flatMap((change) => {
     const { edits, support } = results.get(change.path)!;
     if (support?.callers.size) context?.support?.(change, support);
@@ -306,7 +309,7 @@ export function checkEvidence(
         !note && Object.hasOwn(blocking, kind) && (!ratchet || ratchet.direction === "loosened")
           ? ("blocking" as const)
           : ("info" as const);
-      const area = packageArea(path);
+      const area = areaOf(path);
       const config = kind === "protected" ? configChanges(path, change.before, change.after) : undefined;
       const details = kind === "protected" ? protections.get(path) : undefined;
       const review: Review | undefined = ratchet
@@ -383,7 +386,12 @@ export function checkEvidence(
     })
     .map((c) => c.path);
   const counts = evidenceCounts(
-    changed.flatMap(({ path }) => results.get(path)!.counts ?? []),
+    changed.flatMap(({ path }) => {
+      const file = results.get(path)!.counts;
+      if (!file) return [];
+      const area = areaOf(path);
+      return area === packageArea(path) ? file : { ...file, area };
+    }),
     partial || !!context?.skipped || partialImportTargets.size > 0 || unrecognized.length > 0,
     deletions,
     context?.subject,

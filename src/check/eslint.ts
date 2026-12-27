@@ -35,7 +35,7 @@ function pathOf(input: string, tree: Tree) {
   return path;
 }
 
-function scan(raw: unknown, tree: Tree) {
+function scan(raw: unknown, tree: Tree, read?: (path: string) => string) {
   const files = new Set<string>();
   const issues: Issue[] = [];
   for (const row of result.parse(raw)) {
@@ -46,7 +46,7 @@ function scan(raw: unknown, tree: Tree) {
     if (!productionSource(path)) continue;
     const messages = row.messages.filter((d) => d.ruleId === "@typescript-eslint/no-unnecessary-condition");
     if (!messages.length) continue;
-    const text = tree[path]?.replace(/^\uFEFF/, "");
+    const text = (read ? read(path) : tree[path])?.replace(/^\uFEFF/, "");
     requireThat(
       text !== undefined && row.source?.replaceAll("\r\n", "\n").replace(/^\uFEFF/, "") === text,
       "stale-eslint-source",
@@ -90,9 +90,15 @@ function scan(raw: unknown, tree: Tree) {
   return { files, issues };
 }
 
-export function eslintIssues(reports: { base: unknown; head: unknown }, before: Tree, after: Tree) {
-  const a = scan(reports.base, before),
-    b = scan(reports.head, after);
+export function eslintIssues(
+  reports: { base: unknown; head: unknown },
+  before: Tree,
+  after: Tree,
+  readBase?: (path: string) => string,
+  readHead?: (path: string) => string,
+) {
+  const a = scan(reports.base, before, readBase),
+    b = scan(reports.head, after, readHead);
   requireThat(a.files.size || b.files.size, "empty-eslint-comparison");
   for (const path of new Set([...a.files, ...b.files]))
     if (Object.hasOwn(before, path) && Object.hasOwn(after, path))

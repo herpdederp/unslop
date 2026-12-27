@@ -55,7 +55,8 @@ export function keyOf(i: Issue, path = i.path) {
 }
 
 type Count = { introduced: number; inherited: number; resolved: number };
-export function comparison(moves: Map<string, string>) {
+export function comparison(moves: Map<string, string>, listInherited = false) {
+  const inherited: Issue[] = [];
   const counts = new Map<Rule, Count>();
   const added: (Issue & { engines: Engine[] })[] = [];
   const records = new Map<string, "inherited" | "resolved" | (typeof added)[number]>();
@@ -81,6 +82,7 @@ export function comparison(moves: Map<string, string>) {
           count.resolved--;
           count.inherited++;
           records.set(id, "inherited");
+          if (listInherited) inherited.push(f);
         } else if (typeof existing === "object" && outcome === "introduced") {
           existing.engines.push(engine);
         }
@@ -93,6 +95,7 @@ export function comparison(moves: Map<string, string>) {
         records.set(id, item);
       } else {
         records.set(id, outcome);
+        if (listInherited && outcome === "inherited") inherited.push(f);
       }
     }
     for (const f of after) {
@@ -105,7 +108,7 @@ export function comparison(moves: Map<string, string>) {
     }
     for (const [key, rest] of old) for (const f of rest) record(key, f, "resolved");
   }
-  return { added, counts, compare };
+  return { added, counts, compare, inherited };
 }
 
 type Added = ReturnType<typeof comparison>["added"][number];

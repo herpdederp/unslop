@@ -293,16 +293,65 @@ function asymmetric(expr: ts.Expression) {
   return { name: member.name.text, args: expr.arguments };
 }
 
-// Only compare statically named, unique fields. A spread or computed key
-// can change the value of a field that appears identical on the two sides.
-function fields(expr: ts.Expression, shorthand = false) {
+// Only expand a local const object if its binding never escapes or receives a
+// write. An opaque spread may already provide the allegedly new property.
+const escapedSpreads = new WeakMap<ts.SourceFile, Set<ts.Node>>();
+function spreadLiteral(expr: ts.Expression) {
+  const value = unwrap(expr);
+  if (!ts.isIdentifier(value)) return value;
+  const decl = lexicalBinding(value);
+  if (
+    !decl ||
+    !ts.isVariableDeclaration(decl) ||
+    !ts.isIdentifier(decl.name) ||
+    !ts.isVariableDeclarationList(decl.parent) ||
+    !(decl.parent.flags & ts.NodeFlags.Const) ||
+    !decl.initializer ||
+    decl.end > value.pos ||
+    !ts.isVariableStatement(decl.parent.parent) ||
+    decl.parent.parent.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)
+  )
+    return;
+  const file = value.getSourceFile();
+  let escaped = escapedSpreads.get(file);
+  if (!escaped) {
+    const other = new Set<ts.Node>();
+    visit(file, (node) => {
+      if (!ts.isIdentifier(node) || ts.isSpreadAssignment(node.parent)) return;
+      const binding = lexicalBinding(node);
+      if (binding && binding !== node.parent) other.add(binding);
+    });
+    escapedSpreads.set(file, (escaped = other));
+  }
+  return escaped.has(decl) ? undefined : unwrap(decl.initializer);
+}
+
+// Exact expected objects may include disjoint static spreads. Keep callers
+// checking partial predicates or literal data on their stricter grammar.
+function fields(
+  expr: ts.Expression,
+  exact = false,
+  seen = new Set<ts.Expression>(),
+): Map<string, ts.Expression> | undefined {
   if (!ts.isObjectLiteralExpression(expr)) return;
   const result = new Map<string, ts.Expression>();
   for (const prop of expr.properties) {
+    if (exact && ts.isSpreadAssignment(prop)) {
+      const value = spreadLiteral(prop.expression);
+      if (!value || seen.has(value)) return;
+      seen.add(value);
+      const spread = fields(value, true, seen);
+      if (!spread) return;
+      for (const [key, field] of spread) {
+        if (result.has(key)) return;
+        result.set(key, field);
+      }
+      continue;
+    }
     if (
       !(
         ts.isPropertyAssignment(prop) ||
-        (shorthand && ts.isShorthandPropertyAssignment(prop) && !prop.objectAssignmentInitializer)
+        (exact && ts.isShorthandPropertyAssignment(prop) && !prop.objectAssignmentInitializer)
       ) ||
       !(ts.isIdentifier(prop.name) || ts.isStringLiteralLike(prop.name)) ||
       prop.name.text === "__proto__" ||
@@ -370,37 +419,62 @@ function receiver(call: ts.CallExpression) {
   return;
 }
 
-// True only when every change is an added asymmetric field. Exact
-// equality changes the expected shape, so retain an informational review.
-function additiveFields(a: ts.Expression, b: ts.Expression): boolean {
-  if (ts.isArrayLiteralExpression(a) && ts.isArrayLiteralExpression(b)) {
-    return (
-      a.elements.length === b.elements.length &&
-      a.elements.every(
-        (item, i) =>
-          !ts.isSpreadElement(item) && !ts.isOmittedExpression(item) && retained(item, b.elements[i]!),
-      )
+function additionalValue(expr: ts.Expression): boolean {
+  const value = unwrap(expr);
+  if (isLiteral(value) || partial.test(asymmetric(value)?.name ?? "")) return true;
+  if (ts.isArrayLiteralExpression(value))
+    return value.elements.every(
+      (element) =>
+        !ts.isSpreadElement(element) && !ts.isOmittedExpression(element) && additionalValue(element),
     );
-  }
-  if (ts.isConditionalExpression(a) && ts.isConditionalExpression(b))
-    return (
-      syntaxKey(a.condition) === syntaxKey(b.condition) &&
-      retained(a.whenTrue, b.whenTrue) &&
-      retained(a.whenFalse, b.whenFalse)
-    );
-  const old = fields(a, true),
-    next = fields(b, true);
-  if (!old || !next || !old.size) return false;
-  for (const [name, value] of old) {
-    const replacement = next.get(name);
-    if (!replacement || !retained(value, replacement)) return false;
-  }
-  for (const [name, value] of next)
-    if (!old.has(name) && !partial.test(asymmetric(value)?.name ?? "")) return false;
-  return true;
+  const data = fields(value, true);
+  return !!data && [...data.values()].every(additionalValue);
 }
-function retained(a: ts.Expression, b: ts.Expression): boolean {
-  return syntaxKey(a) === syntaxKey(b) || additiveFields(a, b);
+
+// Track additions independently at every level. Removing just one argument
+// from the entire expression misses several calls that gained the same field.
+function additiveFields(a: ts.Expression, b: ts.Expression): boolean {
+  let added = false;
+  function retained(left: ts.Expression, right: ts.Expression): boolean {
+    if (syntaxKey(left) === syntaxKey(right)) return true;
+    const old = unwrap(left),
+      next = unwrap(right);
+    if (ts.isArrayLiteralExpression(old) && ts.isArrayLiteralExpression(next)) {
+      if (
+        old.elements.length > next.elements.length ||
+        [...old.elements, ...next.elements].some((e) => ts.isSpreadElement(e) || ts.isOmittedExpression(e))
+      )
+        return false;
+      let i = 0;
+      for (const element of next.elements) {
+        const prior = old.elements[i];
+        if (prior && retained(prior, element)) i++;
+        else if (additionalValue(element)) added = true;
+        else return false;
+      }
+      return i === old.elements.length;
+    }
+    if (ts.isConditionalExpression(old) && ts.isConditionalExpression(next))
+      return (
+        syntaxKey(old.condition) === syntaxKey(next.condition) &&
+        retained(old.whenTrue, next.whenTrue) &&
+        retained(old.whenFalse, next.whenFalse)
+      );
+    const prior = fields(old, true),
+      current = fields(next, true);
+    if (!prior || !current) return false;
+    for (const [name, value] of prior) {
+      const replacement = current.get(name);
+      if (!replacement || !retained(value, replacement)) return false;
+    }
+    for (const [name, value] of current) {
+      if (prior.has(name)) continue;
+      if (!additionalValue(value)) return false;
+      added = true;
+    }
+    return true;
+  }
+  return retained(a, b) && added;
 }
 
 export function addedExpectationFields(a: Assertion, b: Assertion) {
@@ -412,8 +486,7 @@ export function addedExpectationFields(a: Assertion, b: Assertion) {
     a.matcher !== b.matcher ||
     !/^(toEqual|toStrictEqual)$/.test(a.matcher) ||
     a.call.arguments.length !== 1 ||
-    b.call.arguments.length !== 1 ||
-    b.wildcards.length <= a.wildcards.length
+    b.call.arguments.length !== 1
   )
     return false;
   const member = a.call.expression,
@@ -440,28 +513,6 @@ export function addedExpectationFields(a: Assertion, b: Assertion) {
     ts.isIdentifier(base.expression) &&
     frameworkName(base.expression) === "expect" &&
     additiveFields(a.argument!, b.argument!)
-  );
-}
-
-// A new argument changes the expected arity. Only discount a wildcard if
-// removing that one array element reconstructs the entire old expectation.
-function addedArgument(a: ts.Expression, b: ts.Expression): boolean {
-  if (!ts.isArrayLiteralExpression(a) || !ts.isArrayLiteralExpression(b)) return false;
-  const old = a.elements,
-    next = b.elements;
-  if (
-    next.length < old.length ||
-    next.length > old.length + 1 ||
-    next.some((n) => ts.isSpreadElement(n) || ts.isOmittedExpression(n))
-  )
-    return false;
-  const i = next.findIndex((item, j) => !old[j] || syntaxKey(item) !== syntaxKey(old[j]!));
-  if (i < 0) return false;
-  if (old.length < next.length)
-    return partial.test(asymmetric(next[i]!)?.name ?? "") && syntaxKey(a) === syntaxKey(b, next[i]!);
-  return (
-    addedArgument(old[i]!, next[i]!) &&
-    old.slice(i + 1).every((item, j) => syntaxKey(item) === syntaxKey(next[i + j + 1]!))
   );
 }
 
@@ -777,22 +828,34 @@ export function matcherDirection(a: Assertion, b: Assertion) {
   }
   if (addedExpectationFields(a, b)) return "uncertain";
   if (direct && tighterPredicate(a, b)) return "tightened";
-  if (
-    direct &&
-    a.matcher === b.matcher &&
-    /^(toEqual|toStrictEqual)$/.test(a.matcher) &&
-    a.call.arguments.length === 1 &&
-    b.call.arguments.length === 1 &&
-    b.wildcards.length > a.wildcards.length &&
-    addedArgument(a.argument!, b.argument!)
-  )
-    return "uncertain";
   return widerPredicate(a, b) ? "loosened" : "uncertain";
 }
 
 export function preservesMatcher(a: Assertion, b: Assertion) {
   const direction = matcherDirection(a, b);
   return direction === "tightened" || direction === "preserved";
+}
+
+// A wildcard can move from one property to another without increasing the
+// total. Check aligned original values even when the cardinalities agree.
+function replacedExact(a: ts.Expression, b: ts.Expression): boolean {
+  if (syntaxKey(a) === syntaxKey(b)) return false;
+  const left = unwrap(a),
+    right = unwrap(b);
+  if (asymmetric(right) && !asymmetric(left)) return impliesArgument(left, right);
+  if (ts.isArrayLiteralExpression(left) && ts.isArrayLiteralExpression(right))
+    return (
+      left.elements.length === right.elements.length &&
+      left.elements.some((v, i) => replacedExact(v, right.elements[i]!))
+    );
+  const old = fields(left, true),
+    next = fields(right, true);
+  if (!old || !next) return false;
+  for (const [name, value] of old) {
+    const replacement = next.get(name);
+    if (replacement && replacedExact(value, replacement)) return true;
+  }
+  return false;
 }
 
 function widerPredicate(before: Assertion, after: Assertion) {
@@ -825,7 +888,13 @@ function widerPredicate(before: Assertion, after: Assertion) {
     );
   if (
     after.wildcards.length > before.wildcards.length ||
-    after.wildcards.some((name) => !before.wildcards.includes(name))
+    after.wildcards.some((name) => !before.wildcards.includes(name)) ||
+    (after.wildcards.length &&
+      before.matcher === after.matcher &&
+      /^(?:toEqual|toStrictEqual)$/.test(before.matcher) &&
+      before.call.arguments.length === 1 &&
+      after.call.arguments.length === 1 &&
+      replacedExact(before.argument!, after.argument!))
   )
     return true;
   if (before.matcher !== after.matcher) {

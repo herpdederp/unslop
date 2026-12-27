@@ -15,6 +15,7 @@ export function htmlReport(
   const data = JSON.stringify({
     ...report,
     flow: report.flow && {
+      survivalStatus: report.flow.survivalStatus,
       overall: report.flow.overall,
       weekly: report.flow.weekly,
       coverage: report.flow.coverage,

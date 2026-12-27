@@ -19,7 +19,7 @@ const help = [
   "--typed checks local types under strict null checking. --entry adds project entry points.",
   "Read paired Knip or ESLint JSON, a Fallow audit, aislop style advice or an executed gaps report.",
   "Evidence blockers always apply. --advisory makes additional checks informational.",
-  "Use --all for every advisory and declaration, or --json for machine-readable results.",
+  "Use --all for every advisory, declaration and inherited quality issue. --json gives machine-readable results.",
   "Additional defaults  " + defaultBlockers.join(", "),
   "Rules for --fail-on  " + [...selectable].join(", "),
   "Exit 0 passes, 1 has open blockers, 2 is incomplete or invalid.",
@@ -70,6 +70,20 @@ function checkText(report: ReturnType<typeof checkProject>, all = false) {
   }
   if (visible.length < sorted.length)
     lines.push("", sorted.length - visible.length + " more findings available with --all or --json.");
+  for (const item of report.quality.inherited ?? [])
+    lines.push(
+      "",
+      clean(
+        "[inherited] " +
+          item.path +
+          (item.line ? ":" + item.line : "") +
+          "  " +
+          item.kind +
+          "  " +
+          item.output,
+      ),
+      "  " + clean(item.reason),
+    );
   for (const note of report.warnings) lines.push("Warning  " + clean(note));
   for (const path of new Set([
     ...report.omitted,
@@ -125,6 +139,7 @@ export function checkMain(args: string[]) {
     const report = checkProject(p, {
       entries: v.entry,
       typed: v.typed,
+      listInherited: v.all,
       advisory: v.advisory,
       failOn: v["fail-on"],
       profile: loadProfile(repo, v.profile, v.protect, v.unprotect),
@@ -157,7 +172,12 @@ export function checkMain(args: string[]) {
             : error instanceof Error && "code" in error && typeof error.code === "string"
               ? error.code
               : "could-not-check-project";
-    console.error(JSON.stringify({ error: message, usage: help }));
+    const argumentError =
+      message.startsWith("ERR_PARSE_ARGS_") ||
+      /^(?:invalid-revision|task-needs-log|supply-one-|conflicting-quality-policy|unknown-quality-rule|requirement-rule-needs-gaps)/.test(
+        message,
+      );
+    console.error(JSON.stringify({ error: message, ...(argumentError && { usage: help }) }));
     process.exitCode = 2;
   }
 }

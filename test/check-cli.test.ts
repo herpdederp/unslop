@@ -59,6 +59,27 @@ test("public check compares the worktree by default and a pinned candidate ignor
   assert.equal(ranked.items[0].category, "undeclared-import");
 });
 
+test("public --all lists inherited dependencies separately from reportable changes", (t) => {
+  const manifest = {
+    name: "sample",
+    scripts: { build: "tsc --noEmit" },
+    devDependencies: { typescript: "6", retired: "1" },
+  };
+  const f = fixture(t, { ...initial, "package.json": JSON.stringify(manifest) });
+  f.write(main, "export const entry=2;");
+  const all = report(f.repo, 0, "--all", "--fail-on", "unused-dependency");
+  assert.deepEqual(
+    all.quality.inherited?.map((item) => [item.path, item.output]),
+    [["package.json", "retired"]],
+  );
+  assert.equal(all.quality.byKind["unused-dependency"]?.inherited, 1);
+  assert.equal(all.findings.length, 0);
+  assert.match(
+    run(0, "check", "--repo", f.repo, "--all"),
+    /\[inherited\] package.json\s+unused-dependency\s+retired/,
+  );
+});
+
 test("new rules can be piloted or promoted without weakening test protections", (t) => {
   const f = fixture(t);
   f.write(
@@ -164,6 +185,9 @@ test("broken syntax and missing comparison inputs never produce a clean verdict"
   const result = report(f.repo, 2);
   assert.equal(result.status, "incomplete");
   assert.deepEqual(result.quality.scope.head.skipped, [main]);
+  assert.deepEqual(JSON.parse(run(2, "check", "--repo", f.repo, "--base", "no-such-base")), {
+    error: "git-rev-parse-failed",
+  });
   for (const args of [
     ["--knip-head", "missing.json"],
     ["--fail-on", "unknown"],
@@ -171,6 +195,7 @@ test("broken syntax and missing comparison inputs never produce a clean verdict"
   ]) {
     const error = JSON.parse(run(2, "check", "--repo", f.repo, ...args));
     assert.ok(error.error);
+    assert.match(error.usage, /unslop check/);
   }
 });
 

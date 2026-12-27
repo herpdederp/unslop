@@ -1,3 +1,6 @@
+import { parseManifest } from "../core.js";
+import type { Change } from "./evidence.js";
+
 // Counts describe syntax in changed files. A parameterized registration is one
 // declaration regardless of how many cases the runner creates at runtime.
 export function emptyCounts() {
@@ -21,6 +24,7 @@ export type AssertionChanges = ReturnType<typeof emptyChanges>;
 export type Counts = ReturnType<typeof emptyCounts>;
 export type FileEvidence = {
   path: string;
+  area?: string;
   before: Counts;
   after: Counts;
   assertions: AssertionChanges;
@@ -38,9 +42,42 @@ function delta(before: Counts, after: Counts) {
   return net;
 }
 
-// Keep example code and end-to-end fixtures separate from unit projects.
-// This is a path convention, not an attempt to execute workspace config.
-export function packageArea(path: string) {
+export const manifestSuffix = "/package.json";
+
+// A nested package.json may only set the module format. Such files do
+// not own a package's dependencies and should not split its test counts.
+export function ownsPackage(raw: Record<string, unknown>) {
+  return (
+    typeof raw.name === "string" ||
+    [
+      "dependencies",
+      "optionalDependencies",
+      "peerDependencies",
+      "devDependencies",
+      "bundledDependencies",
+      "bundleDependencies",
+    ].some((key) => Object.hasOwn(raw, key))
+  );
+}
+
+export function manifestOwner(text?: string) {
+  if (!text) return false;
+  try {
+    const raw = parseManifest(text);
+    return !!raw && typeof raw === "object" && ownsPackage(raw);
+  } catch (error) {
+    if (error instanceof SyntaxError) return false;
+    throw error;
+  }
+}
+
+export function packageArea(path: string, roots?: ReadonlySet<string>) {
+  if (roots?.size)
+    for (let i = path.lastIndexOf("/"); i > 0; i = path.lastIndexOf("/", i - 1)) {
+      const dir = path.slice(0, i);
+      if (roots.has(dir)) return dir;
+    }
+  // Repositories with no nested manifest still use the path convention.
   const [top, dir, ...rest] = path.split("/");
   if (rest.length && /^(packages|apps|services)$/.test(top!)) return top + "/" + dir;
   if (dir && /^(examples|e2e)$/.test(top!)) return top!;
@@ -48,7 +85,31 @@ export function packageArea(path: string) {
   return "(root)";
 }
 
-type Boundary = Pick<FileEvidence, "path" | "before" | "after" | "incomplete">;
+// A deletion belongs to the old package, including when the manifest
+// disappears in the same landing. Other paths use the new boundaries.
+export function packageChanges(changes: Change[], initial?: ReadonlySet<string>) {
+  const manifests = changes.filter((c) => c.path.endsWith(manifestSuffix));
+  const prior =
+    initial ??
+    new Set(
+      manifests.filter((c) => manifestOwner(c.before)).map((c) => c.path.slice(0, -manifestSuffix.length)),
+    );
+  let current = prior;
+  if (manifests.length) {
+    const next = new Set(prior);
+    for (const c of manifests) {
+      const directory = c.path.slice(0, -manifestSuffix.length);
+      if (manifestOwner(c.after)) next.add(directory);
+      else next.delete(directory);
+    }
+    current = next;
+  }
+  const deleted = new Set(changes.filter((c) => c.after === undefined).map((c) => c.path));
+  const areaOf = (path: string) => packageArea(path, deleted.has(path) ? prior : current);
+  return { areaOf, prior, current };
+}
+
+type Boundary = Pick<FileEvidence, "path" | "area" | "before" | "after" | "incomplete">;
 function total(files: Boundary[]) {
   const before = emptyCounts(),
     after = emptyCounts();
@@ -59,7 +120,7 @@ function total(files: Boundary[]) {
   return { before, after, net: delta(before, after) };
 }
 export function balance<T extends Boundary>(files: T[], partial = false) {
-  const packages = [...Map.groupBy(files, (f) => packageArea(f.path))].map(([name, entries]) => ({
+  const packages = [...Map.groupBy(files, (f) => f.area ?? packageArea(f.path))].map(([name, entries]) => ({
     name,
     ...total(entries),
     incomplete: entries.some((f) => f.incomplete),

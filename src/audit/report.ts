@@ -1,10 +1,23 @@
 import { checkEvidence, fileLines, growthLines, protectedEntry, type Report } from "../evidence/check.js";
 import { cleanupSubject, effectiveProfile, type ProfileOptions } from "../evidence/profile.js";
-import { productionAreas, registrationHistory, type WeeklyReview, type ReviewScope } from "./review.js";
+import {
+  productionAreas,
+  productionImports,
+  registrationHistory,
+  type WeeklyReview,
+  type ReviewScope,
+} from "./review.js";
 import { gitTests } from "../evidence/test-context.js";
 import type { TestLookup } from "../analysis/test-support.js";
-import { balance, type FileEvidence } from "../analysis/counts.js";
+import { packageIndex } from "../evidence/package-index.js";
+import { balance, packageArea, type FileEvidence } from "../analysis/counts.js";
 import { isSource } from "../analysis/syntax.js";
+import {
+  allowanceStatus,
+  measureBaseline,
+  watchAllowances,
+  type AllowanceWatch,
+} from "../analysis/ratchet.js";
 import { confidence, type AttributionMap } from "./attribution.js";
 import { calibrate } from "./calibration.js";
 import { ruleCollector } from "./rule-calibration.js";
@@ -42,6 +55,7 @@ type Baseline = {
   path: string;
   before?: string;
   growthBase?: number;
+  allowances?: AllowanceWatch;
   beforeId: string | undefined;
   skipped?: boolean;
   parent: string | null;
@@ -163,12 +177,14 @@ function summarize(
   };
 }
 
-type Boundary = Pick<FileEvidence, "path" | "before" | "after" | "incomplete">;
+type Boundary = Pick<FileEvidence, "path" | "area" | "before" | "after" | "incomplete">;
 function endpoints(
   repo: string,
   rows: ReturnType<typeof history>["rows"],
   commits: { counts: Report["counts"]; skipped: { path: string }[] }[],
   tests: ReturnType<typeof gitTests>,
+  baseRoots: ReadonlySet<string>,
+  headRoots: ReadonlySet<string>,
 ) {
   const first = rows[0],
     last = rows.at(-1);
@@ -178,6 +194,7 @@ function endpoints(
   let partial = false;
   if (first && last) {
     const files = endpointFiles(repo, first, last).filter((file) => isSource(file.path));
+    const deleted = new Set(files.filter((f) => !f.after).map((f) => f.path));
     // The first and last inventories are reusable only on a continuous chain.
     // A path that was skipped at either end needs a fresh direct comparison.
     const cached = new Map<string, Boundary>();
@@ -218,6 +235,10 @@ function endpoints(
       for (const { path, before, after, incomplete } of counts.files)
         result.push({ path, before, after, incomplete });
     }
+    for (const file of result) {
+      const area = packageArea(file.path, deleted.has(file.path) ? baseRoots : headRoots);
+      if (area !== packageArea(file.path)) file.area = area;
+    }
   }
   return {
     base: first?.parent ?? null,
@@ -246,6 +267,7 @@ export function audit(
     cache?: AuditCache;
     progress?: AuditProgress;
     flow?: boolean;
+    survival?: boolean;
     flowDetails?: boolean;
   } = {},
 ) {
@@ -267,6 +289,7 @@ export function audit(
         cache: options.cache,
         scope: options.scope,
         details: options.flowDetails,
+        survival: options.survival,
         progress: options.progress,
       })
     : undefined;
@@ -283,7 +306,6 @@ export function audit(
   options.progress?.("evidence", 0, rows.length, 0);
   const last = new Map<string, string>();
   for (const row of rows) {
-    options.scope?.observe(row.commit, row.files);
     for (const { path } of row.files) last.set(path, row.commit);
   }
   // Only retain the original text for open signals on paths touched again.
@@ -305,16 +327,31 @@ export function audit(
       const previous = claims.get(pr.mergeCommit.oid);
       if (!previous?.uncertain) claims.set(pr.mergeCommit.oid, claim);
     }
+  const start = packageIndex(repo, rows[0]?.parent ?? null, rows);
+  let index = start;
   for (const { entries, changes, ...row } of landings(repo, rows, followed)) {
     const { commit } = row;
+    const i: number = analyzed.length;
+    const revision = rows[i]!;
+    // Date filters can skip an intermediate parent. Reset at each gap.
+    if (i && rows[i - 1]!.commit !== row.parent) index = packageIndex(repo, row.parent, rows.slice(i));
+    const { areaOf, exists } = index.advance(revision.files);
+    options.scope?.observe(commit, revision.files, areaOf);
     const findings: AuditFinding[] = [];
     const opened = new Map<string, Open[]>();
     const moves = new Map<string, string>();
     const lookup = tests(row.parent);
-    const cache = options.cache?.(commit, namespace, [row.parent, row.subject, [...entries], row.skipped]);
+    const cache = options.cache?.(commit, namespace, [
+      row.parent,
+      row.subject,
+      [...entries],
+      row.skipped,
+      changes.map((c) => areaOf(c.path)),
+    ]);
     const compute = (lookup: TestLookup) =>
       checkEvidence(changes, [], false, protect, {
         lookup,
+        areaOf,
         unprotect,
         reporters,
         subject: row.subject,
@@ -374,7 +411,7 @@ export function audit(
       directory: reason === "not-regular",
     }));
     const guarded = new Map<string, Open>();
-    for (const item of checkEvidence(unread, [], false, protect, { unprotect }).findings) {
+    for (const item of checkEvidence(unread, [], false, protect, { unprotect, areaOf }).findings) {
       const { id, kind, path, line, side, output, area, severity, instruction, signal } = item;
       if (kind !== "protected") continue;
       const finding: AuditFinding = {
@@ -418,6 +455,8 @@ export function audit(
       const entry = entries.get(path)!;
       const prior = pending.get(path) ?? [];
       const destination = moves.get(path);
+      const latest =
+        after !== undefined && prior.some((b) => b.allowances) ? measureBaseline(after, true) : undefined;
       let lines: number | undefined;
       for (const base of prior) {
         if (destination) {
@@ -433,7 +472,16 @@ export function audit(
           }
         }
         if (base.skipped) revisitProtected(base, entry.after, commit);
-        else if (base.growthBase !== undefined) {
+        else if (base.allowances) {
+          const status = allowanceStatus(base.allowances, latest);
+          if (status !== "outstanding") {
+            for (const { finding } of base.open) {
+              finding.status = status;
+              if (status === "resolved") finding.resolvedBy = commit;
+            }
+            base.open = [];
+          }
+        } else if (base.growthBase !== undefined) {
           // Each baseline can have a different introducing parent. The
           // current file only needs counting once, even after many edits.
           if (!growthLines(base.growthBase, (lines ??= fileLines(after)))) {
@@ -459,13 +507,19 @@ export function audit(
       const keep = prior.filter((b) => b.open.length);
       const open = opened.get(path);
       if (open) {
-        // Growth has no syntax or subject predicate. Retain just the line
-        // count for these parents. Mixed findings still use the full scan.
-        const baseline =
-          open.length === 1 && open[0]!.finding.kind === "growth"
-            ? { parent: row.parent, growthBase: fileLines(before) }
-            : { before, parent: row.parent };
-        keep.push({ path, ...baseline, beforeId: entry.before, open });
+        // Keep only the original raised bounds or line count when possible.
+        // Mixed findings still use the full scan.
+        const sole = open.length === 1 ? open[0]!.finding : undefined;
+        const allowances =
+          sole?.ratchet && before !== undefined && after !== undefined
+            ? watchAllowances(before, after)
+            : undefined;
+        const baseline = allowances
+          ? { allowances }
+          : sole?.kind === "growth"
+            ? { growthBase: fileLines(before) }
+            : { before };
+        keep.push({ path, ...baseline, parent: row.parent, beforeId: entry.before, open });
       }
       if (keep.length && last.get(path) !== commit) pending.set(path, keep);
       else pending.delete(path);
@@ -478,7 +532,8 @@ export function audit(
       row.skipped,
       findings,
     );
-    flow?.observe(row, changes, findings, checked.counts, entries);
+    const imports = productionImports(changes, findings, exists);
+    flow?.observe(row, changes, findings, checked.counts, entries, areaOf, imports);
     const work = factories && !row.skipped.length && changes.length ? workCategory(changes) : undefined;
     const cleanup = factories?.attribution.policyCleanups?.has(commit)
       ? "label"
@@ -488,7 +543,8 @@ export function audit(
     analyzed.push({
       ...row,
       ...(sizes && { size: sizes.get(commit) }),
-      productionAreas: productionAreas(changes),
+      productionAreas: productionAreas(changes, areaOf),
+      ...(imports.length && { productionImports: imports }),
       ...(cleanup && { policyCleanup: cleanup }),
       ...(row.factory && { factoryConfidence: confidence(row.factory) }),
       counts: checked.counts,
@@ -504,7 +560,7 @@ export function audit(
     ...openLossGroups(candidates),
   }));
   const summary = summarize(commits);
-  const boundaries = endpoints(repo, rows, commits, tests);
+  const boundaries = endpoints(repo, rows, commits, tests, start.initial, index.current);
   if (flow) options.progress?.("flow", commits.length, rows.length, cached);
   const measured = flow?.finish(
     tip,

@@ -298,7 +298,8 @@ function review() {
       missingSources,
       unavailableFiles,
     } = current.flow;
-    add(audit, "h3", "Flow and rework");
+    const skipped = current.flow.survivalStatus === "not-measured";
+    add(audit, "h3", skipped ? "Weekly flow" : "Flow and rework");
     table(
       ["Measure", "Current period"],
       [
@@ -309,6 +310,14 @@ function review() {
         ["Debt signals removed", debt.removed],
         ["Net debt signals", debt.delta],
         ["Landings with co-change weakening", coChange.landings],
+        ...(coChange.directImportLandings === undefined
+          ? []
+          : [
+              [
+                "Landings with weakening and a direct import of changed code",
+                coChange.directImportLandings,
+              ],
+            ]),
         ["New exports with no observed relative importer", exports.noImporter],
         ["Exports with unknown usage", exports.unknown],
         ["Duplicate blocks added", duplication.added],
@@ -316,22 +325,32 @@ function review() {
         ["Mocks per changed test file", tests.mocksPerFile],
       ],
     );
-    table(
-      ["Follow-up", "Mature landings", "Measured", "Originated lines", "Retained lines", "Lost over half"],
-      survival.map((h) => [
-        h.days + " days",
-        h.mature,
-        h.measured,
-        h.originated,
-        h.retained,
-        h.lostMajority,
-      ]),
-    );
-    add(
-      audit,
-      "p",
-      "Only mature landings with readable history contribute to line survival. A later pinned head can provide follow-up for an earlier cohort.",
-    );
+    if (skipped) add(audit, "p", "Line survival and rework not measured (--no-survival).");
+    else {
+      table(
+        [
+          "Follow-up",
+          "Mature landings",
+          "Measured",
+          "Originated lines",
+          "Retained lines",
+          "Lost over half",
+        ],
+        survival.map((h) => [
+          h.days + " days",
+          h.mature,
+          h.measured,
+          h.originated,
+          h.retained,
+          h.lostMajority,
+        ]),
+      );
+      add(
+        audit,
+        "p",
+        "Only mature landings with readable history contribute to line survival. A later pinned head can provide follow-up for an earlier cohort.",
+      );
+    }
     if (missingSources || unavailableFiles)
       add(audit, "p", "Incomplete source or line history limits these measurements.");
   }

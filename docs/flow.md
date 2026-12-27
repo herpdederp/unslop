@@ -10,6 +10,7 @@ Choose a trusted local Git repository. Use an older week and a later head so Git
 
 ~~~sh
 unslop audit --repo /work/project --head main --from 2025-04-07 --to 2025-04-13 --flow --summary > totals.json
+unslop audit --repo /work/project --head main --since 8w --flow --no-survival --summary > changes.json
 unslop audit --repo /work/project --head main --since 8w --flow --html > weekly.html
 unslop audit --repo /work/project --head main --since 8w --flow --json --cache /private/history-cache > landings.json
 ~~~
@@ -17,6 +18,7 @@ unslop audit --repo /work/project --head main --since 8w --flow --json --cache /
 From a built checkout use `node dist/src/audit-cli.js` in place of `unslop audit`. Save the exact head and date range for a repeatable run. The last selected landing can precede the observation head. The audit uses the head's committer time to decide which follow-up horizons have elapsed. With `--after BASE --head TIP`, the tip ends both the cohort and follow-up. The newest landings will be immature.
 
 - The text report shows totals and the number of mature observations measured at each horizon.
+- Add `--no-survival` to `--flow` to skip follow-up history and Git blame. This keeps change, debt, test, export, duplication and baseline measurements. JSON sets `flow.survivalStatus` to `not-measured`, leaves the survival and rework tables empty and uses null for unavailable history measurements. The default `--flow` run still measures survival. Compact output alone does not skip that work.
 - In the HTML report expand **Weekly flow and line survival**. Pick a factory and a view. Weeks begin on Monday UTC. A dash means no rate was measurable.
 - `--summary` writes compact JSON with `flow.overall`, `flow.weekly`, `flow.rework` and `flow.coverage`. Each week includes a `factories` array. `--json` adds a `flow.landings` array. Join it to the main audit by commit ID. Each landing includes `survival.share` by horizon and a `removals` list with the original path and, where available, the parent line number.
 - `--flow` enables [factory attribution](factories.md). Supply the same private map, PR export or known-agent options you use in a regular audit. A null factory groups unassigned landings. Inspect attribution coverage and conflicts before comparing groups.
@@ -29,7 +31,7 @@ From a built checkout use `node dist/src/audit-cli.js` in place of `unslop audit
 | `lines` | Git additions and deletions in product and test files. An exact file move within a class contributes no lines. An edited rename can count as a deletion and an addition. `withoutTests` counts product additions in areas without a changed test file in that landing. |
 | `debt` | Additions minus removals across casts, explicit any, non-null assertions, suppressions, silent catches, dependencies and tests without assertions. A negative delta means more signals were removed than introduced. `perThousandAdded` divides the signed delta by product additions and multiplies by 1,000. |
 | `byKind` | Each rule's introductions and their end-of-audit status. A reverse comparison counts removals even for debt that predates the window. It also tracks mocks and exports separately. A null removal or delta means the rule lacks a symmetric comparison. |
-| `coChange` | A landing counts once when a blocking test weakening outside the contextual category and a product change share an area. The denominator is all selected landings in the group. |
+| `coChange` | A landing counts once when a blocking test weakening outside the contextual category and a product change share an area. The denominator is all selected landings in the group. `directImportLandings` separately counts landings where a weakened test file directly imports a changed production source. Such imports can cross package boundaries. |
 | `ratchets` | Recognized protected baselines tightened, loosened, unchanged or newly added. Configure additional protected paths with your profile. |
 | `tests` | Assertions per test and mock calls per file in the resulting versions of changed test files. Repeated edits of the same file contribute one observation per landing. `lines.testToProduct` compares added test lines with added product lines. |
 | `exports` | For each new product export, the status at the last selected snapshot of its UTC week. A named or default relative import or named re-export is positive evidence. A missing name at that path counts as removed. A namespace, wildcard, ambiguous edge or missing source can leave usage unknown. |
@@ -37,7 +39,7 @@ From a built checkout use `node dist/src/audit-cli.js` in place of `unslop audit
 
 For example, suppose the first landing removes two old casts and introduces one suppression. The second removes that suppression. The period has one introduction, one resolution, three removals and a signed delta of −2. The same suppression contributed to both resolution and removal. Subtracting both from introductions would double count it.
 
-Areas use the audit's package and source path conventions. Co-change and test presence say nothing about which lines a test executes. Export usage is a static local signal. Consumers outside the repository, package aliases, generated code and dynamic resolution can be invisible. Treat missing importers and similar function bodies as leads for inspection.
+Areas follow the [nearest package manifest](weekly-review.md) at each revision, with a path-based fallback. Co-change and test presence say nothing about which lines a test executes. Export usage is a static local signal. Consumers outside the repository, package aliases, generated code and dynamic resolution can be invisible. Treat missing importers and similar function bodies as leads for inspection.
 
 ## Trace originated product lines
 

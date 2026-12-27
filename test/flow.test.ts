@@ -347,6 +347,29 @@ test("compact output omits commits, subjects, code and individual findings and r
   assert.equal(parsed.commits, undefined);
   assert.equal(parsed.flow.weekly.length, 2);
   assert.ok(parsed.review.trends.length);
+  const compact = run("--flow", "--no-survival", "--summary", "--review", "--progress", "--fail-on-open");
+  assert.equal(compact.status, 1, compact.stderr);
+  assert.doesNotMatch(compact.stderr, /survival/i);
+  const skipped = JSON.parse(compact.stdout);
+  assert.equal(skipped.flow.survivalStatus, "not-measured");
+  assert.deepEqual(skipped.flow.overall, { ...parsed.flow.overall, survival: [] });
+  assert.deepEqual(skipped.flow.rework, []);
+  assert.equal(skipped.flow.coverage.files, null);
+  assert.equal(skipped.flow.coverage.unavailable, null);
+  assert.equal(skipped.flow.coverage.through, null);
+  for (const w of skipped.flow.weekly) {
+    assert.deepEqual(w.survival, []);
+    for (const f of w.factories) assert.deepEqual(f.survival, []);
+  }
+  assert.deepEqual(skipped.summary, parsed.summary);
+  assert.equal(run("--no-survival").status, 2);
+  const text = run("--flow", "--no-survival");
+  assert.equal(text.status, 0, text.stderr);
+  assert.match(text.stdout, /Line survival and rework not measured/);
+  assert.doesNotMatch(text.stdout, /mature landings measured/);
+  const html = run("--flow", "--no-survival", "--html");
+  assert.equal(html.status, 0, html.stderr);
+  assert.match(html.stdout, /"survivalStatus":"not-measured"/);
   const legacy = run("--summary");
   assert.equal(legacy.status, 0);
   assert.equal(JSON.parse(legacy.stdout).flow, undefined);

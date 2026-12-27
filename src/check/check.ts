@@ -4,7 +4,7 @@ import { testFile } from "../analysis/syntax.js";
 import { checkEvidence, protectedEntry, protectGlobs } from "../evidence/check.js";
 import { effectiveProfile } from "../evidence/profile.js";
 import { snapshot, type Project } from "../review/project.js";
-import { compareSources, projectFile } from "./compare.js";
+import { compareSnapshots, projectFile } from "./compare.js";
 import { packageFile, readManifest } from "./imports.js";
 import { finding, keyOf, selectable, type Issue, type Rule } from "./findings.js";
 import { fallowIssues, knipIssues, requirementIssues, runKnip, styleIssues } from "./reports.js";
@@ -22,6 +22,7 @@ type Options = {
   declarations?: Declared[];
   entries?: string[];
   typed?: boolean;
+  listInherited?: boolean;
   advisory?: boolean;
   failOn?: string[];
   knip?: true | { base: unknown; head: unknown };
@@ -75,17 +76,18 @@ export function checkProject(p: Project, options: Options = {}) {
   };
   const before = snapshot(p.repo, p.base, projectFile),
     after = snapshot(p.repo, p.head, projectFile);
-  const base = before.tree,
-    head = after.tree;
-  const comparison = compareSources(base, head, entries, policy.typed, {
-    base: before.unreadable,
-    head: after.unreadable,
-  });
+  const comparison = compareSnapshots(before, after, entries, policy.typed, options.listInherited);
+  const { base, head } = comparison.identities;
   const { warnings, unresolved, ungoverned } = comparison;
   const engines = ["source", "typescript"];
   if (options.knip) {
     const reports =
-      options.knip === true ? { base: runKnip(base, entries), head: runKnip(head, entries) } : options.knip;
+      options.knip === true
+        ? {
+            base: runKnip(before.batches(Object.keys(base)), entries),
+            head: runKnip(after.batches(Object.keys(head)), entries),
+          }
+        : options.knip;
     if (options.knip !== true)
       warnings.push("Knip JSON has no commit IDs. Verify both snapshots and settings.");
     comparison.compare(
@@ -100,12 +102,16 @@ export function checkProject(p: Project, options: Options = {}) {
     engines.push("fallow");
   }
   if (options.aislop !== undefined) {
-    comparison.compare("aislop", [], styleIssues(options.aislop, base, head));
+    comparison.compare(
+      "aislop",
+      [],
+      styleIssues(options.aislop, base, head, { before: before.read, after: after.read }),
+    );
     warnings.push("aislop suggestions have no commit IDs. Verify the changed lines against the candidate.");
     engines.push("aislop");
   }
   if (options.eslint) {
-    const reports = eslintIssues(options.eslint, base, head);
+    const reports = eslintIssues(options.eslint, base, head, before.read, after.read);
     comparison.compare("eslint", reports.before, reports.after);
     warnings.push("ESLint JSON has no commit IDs. Verify both snapshots and settings.");
     engines.push("eslint");
@@ -156,6 +162,7 @@ export function checkProject(p: Project, options: Options = {}) {
     profile.protect,
     {
       lookup: p.lookup,
+      areaOf: comparison.areaOf,
       unprotect: profile.unprotect,
       reporters: profile.reporters,
       skipped: omitted.length,
@@ -178,6 +185,7 @@ export function checkProject(p: Project, options: Options = {}) {
     declarations,
   );
   for (const f of quality) {
+    f.area = comparison.areaOf(f.path);
     const declared = declarations.find((d) => d.edit === f.id);
     if (declared) {
       f.declared = true;
@@ -214,6 +222,7 @@ export function checkProject(p: Project, options: Options = {}) {
       policy,
       policyDigest: digest([profile.profileDigest, policy, engines]),
       byKind: Object.fromEntries(comparison.counts),
+      ...(options.listInherited && { inherited: comparison.inherited }),
       scope: comparison.scope,
     },
     warnings,

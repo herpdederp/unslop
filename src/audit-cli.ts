@@ -38,8 +38,9 @@ const usage = [
   "             [--github-prs FILE] [--ci-records FILE] [--attribution-only]",
   "             [--outcomes FILE] [--git-outcomes [--same-test-fixes]] [--github-outcomes FILE] [--follow-up-days 30]",
   "             [--cache DIR | --cache-dir DIR] [--progress | --no-progress]",
-  "             [--flow] [--summary]",
+  "             [--flow [--no-survival]] [--summary]",
   "--flow measures weekly changes, removals and line survival by factory. It reads additional local history.",
+  "--no-survival skips line history and rework analysis while retaining weekly flow totals.",
   "--summary writes compact JSON without individual commits or findings. It works with --flow and --review.",
   "Use a trusted directory outside the repository for --cache. Progress goes to stderr.",
   "Audits first-parent landings. Attribution can read merged branch trailers. Defaults to HEAD and the last 48 hours.",
@@ -423,14 +424,18 @@ function readable(report: AuditReport, all: boolean) {
         overall.debt.removed +
         " removed · net " +
         overall.debt.delta,
-      "Co-change weakening · " +
+      "Weakening in a changed area · " +
         overall.coChange.landings +
+        " landings · Direct imports of changed code in weakened test files · " +
+        overall.coChange.directImportLandings +
         " landings · " +
         overall.exports.noImporter +
         " new exports with no observed importer · " +
         overall.duplication.added +
         " added duplicate blocks",
     );
+    if (report.flow.survivalStatus === "not-measured")
+      lines.push("Line survival and rework not measured (--no-survival).");
     for (const h of overall.survival)
       lines.push(
         h.days +
@@ -448,11 +453,14 @@ function readable(report: AuditReport, all: boolean) {
       lines.push(
         "Check flow coverage · " +
           coverage.peakMissingSources +
-          " unavailable sources at peak · " +
-          coverage.unavailable +
-          " missing line histories · " +
-          coverage.clockReversals +
-          " clock reversals",
+          " unavailable sources at peak" +
+          (coverage.unavailable === null
+            ? ""
+            : " · " +
+              coverage.unavailable +
+              " missing line histories · " +
+              coverage.clockReversals +
+              " clock reversals"),
       );
     lines.push("Use --flow --summary for weekly factory totals and --flow --json for individual landings.");
   }
@@ -681,6 +689,7 @@ export function auditMain(args: string[]) {
         "attribution-only": flag,
         cache: string,
         flow: flag,
+        "no-survival": flag,
         "no-progress": flag,
         outcomes: string,
         "git-outcomes": flag,
@@ -702,6 +711,7 @@ export function auditMain(args: string[]) {
       },
     });
     if (v.help) return console.log(usage);
+    requireThat(!v["no-survival"] || v.flow, "no-survival-requires-flow");
     requireThat(!(v.progress && v["no-progress"]), "choose-one-progress-mode");
     const showProgress = !!v.progress || (!!process.stderr.isTTY && !v["no-progress"]);
     requireThat(v.cache === undefined || v["cache-dir"] === undefined, "choose-one-cache-directory");
@@ -899,6 +909,7 @@ export function auditMain(args: string[]) {
     const report: AuditReport = audit(repo, head, window, profile.protect, factories, {
       ...options,
       flow: v.flow,
+      survival: !v["no-survival"],
       flowDetails: !!v.json && !v.summary,
       progress: progress("Current", showProgress, cache),
     });

@@ -12,6 +12,7 @@ import {
   initializedMock,
   inlineEffect,
   fixtureInput,
+  fixtureAssignment,
   moveSyntax,
   type FixtureInitializer,
 } from "./hook-setup.js";
@@ -57,7 +58,7 @@ function setup(scope: Scope) {
     if (!ts.isExpressionStatement(step)) continue;
     const call = step.expression;
     if (ts.isBinaryExpression(call) && call.operatorToken.kind === ts.SyntaxKind.EqualsToken)
-      hooks.set(call, [syntaxKey(call)]);
+      hooks.set(call, [fixtureAssignment(call) ?? syntaxKey(call)]);
     if (!ts.isCallExpression(call)) continue;
     if (testName(call)) continue;
     const registration = hookRegistration(call);
@@ -409,8 +410,9 @@ export function executionKey(call: ts.CallExpression, includeLocalFixtures = fal
   return execution(call, includeLocalFixtures).key;
 }
 
-export function executionShape(call: ts.CallExpression) {
-  return execution(call).shape;
+export function executionShape(call: ts.CallExpression, separateBody = false) {
+  const context = execution(call);
+  return separateBody ? context.environment : context.shape;
 }
 
 // Adding a check can introduce a new import. For a retained registration,
@@ -435,7 +437,12 @@ export function changedExecution(a: ts.CallExpression, b: ts.CallExpression) {
 // retain its binding, including an unbound name that could now be shadowed.
 export function sameEnvironment(a: ts.CallExpression, b: ts.CallExpression) {
   if (initializerIssue(a, b)) return false;
-  const fixtures = hookContext(a).fixtures || hookContext(b).fixtures;
+  // A local function in a different file can have the same name but a
+  // different implementation or captures. Compare the declarations read.
+  const fixtures =
+    a.getSourceFile().fileName !== b.getSourceFile().fileName ||
+    hookContext(a).fixtures ||
+    hookContext(b).fixtures;
   const old = execution(a, fixtures),
     next = execution(b, fixtures);
   if (old.environment !== next.environment) return false;

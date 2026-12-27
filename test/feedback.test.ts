@@ -119,3 +119,24 @@ test("feedback refuses to write inside the audited repository or overwrite an ex
   assert.deepEqual(readdirSync(dir.path), ["summary.json"]);
   assert.equal(readFileSync(saved, "utf8"), "original");
 });
+test("feedback can keep flow metrics while skipping line history on cold and warm runs", (t) => {
+  const tmp = temporary("feedback-skipped");
+  t.after(() => tmp.close());
+  const { repo, base } = reviewRepository(t, [
+    ["base", { "src/item.ts": "export const id=0;" }],
+    ["change", { "src/item.ts": "export const id=1;" }],
+  ]);
+  const out = join(tmp.path, "result");
+  const run = feedback(repo, out, "--after", base, "--flow", "--no-survival", "--warm");
+  assert.equal(run.status, 0, run.stderr);
+  assert.doesNotMatch(run.stderr, /Line survival/);
+  const summary = JSON.parse(readFileSync(join(out, "summary.json"), "utf8"));
+  assert.equal(summary.settings.survival, false);
+  assert.equal(summary.current.flow.survivalStatus, "not-measured");
+  assert.deepEqual(summary.current.flow.survival, []);
+  assert.equal(summary.current.flow.lines.productAdded, 1);
+  assert.equal(summary.current.flow.unavailableFiles, null);
+  assert.equal(summary.warm.cacheHits, 1);
+  assert.match(readFileSync(join(out, "review.html"), "utf8"), /Line survival and rework not measured/);
+  assert.notEqual(feedback(repo, join(tmp.path, "bad"), "--after", base, "--no-survival").status, 0);
+});

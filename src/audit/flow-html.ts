@@ -24,6 +24,8 @@ export const flowView = {
   script: `
 {
  const panel=el('flow'),flow=report.flow,all=flow.overall;
+ const omitted=flow.survivalStatus==='not-measured';
+ if(omitted)el('flow-title').textContent='Weekly flow · Line survival and rework not measured';
  const pct=x=>x===null?'—':(100*x).toFixed(1)+'%';
  const rate=x=>x===null?'—':x.toFixed(2);
  const count=(n,label)=>num(n)+' '+label+(n===1?'':'s');
@@ -36,15 +38,15 @@ export const flowView = {
   factories.forEach((f,i)=>add(pick,'option',f===null?'Unassigned':'Factory · '+f).value=String(i));
   const views=[
    {
-    name:'Changes', titles:['Product +','Test +','No test change','Debt +','Debt −','Net debt','Net per 1k','Co-change'],
-    cells:r=>[r.lines.productAdded,r.lines.testAdded,r.lines.withoutTests,r.debt.introduced,r.debt.removed,r.debt.delta,rate(r.debt.perThousandAdded),pct(r.coChange.share)],
-    note:'No test change counts added product lines in packages without a changed test. Co-change shows the share of landings with direct weakening and product changes in the same area.'
+    name:'Changes', titles:['Product +','Test +','No test change','Debt +','Debt −','Net debt','Net per 1k','Co-change','Direct imports'],
+    cells:r=>[r.lines.productAdded,r.lines.testAdded,r.lines.withoutTests,r.debt.introduced,r.debt.removed,r.debt.delta,rate(r.debt.perThousandAdded),pct(r.coChange.share),r.coChange.directImportLandings],
+    note:'No test change counts added product lines in packages without a changed test. Co-change shows the share of landings with direct weakening and product changes in the same area. The direct import count includes landings where a weakened test file imports changed code from any package.'
    },
-   {
+   ...(omitted ? [] : [{
     name:'Line survival', titles:['7 days','14 days','30 days','7-day sample','14-day sample','30-day sample','Format or lint'],
     cells:r=>[...r.survival.map(h=>pct(h.share)),...r.survival.map(h=>num(h.measured)+' / '+num(h.mature)),r.formatting.landings],
     note:'Survival is the share of nonblank product lines still attributed to the landing. Each sample shows measured / mature landings. Formatting and lint sweeps are counted separately.'
-   },
+   }]),
    {
     name:'Tests and ratchets', titles:['Test / product','Checks / test','Mocks / file','Tightened','Loosened','Unchanged','New baselines'],
     cells:r=>[rate(r.lines.testToProduct),rate(r.tests.assertionsPerTest),rate(r.tests.mocksPerFile),r.ratchets.tightened,r.ratchets.loosened,r.ratchets.unchanged,r.ratchets.added],

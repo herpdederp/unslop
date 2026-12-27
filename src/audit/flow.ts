@@ -1,5 +1,4 @@
 import type { Change } from "../analysis/evidence.js";
-import { packageArea } from "../analysis/counts.js";
 import { isTest } from "../analysis/syntax.js";
 import { covers } from "../core.js";
 import { checkEvidence, type Report } from "../evidence/check.js";
@@ -40,6 +39,7 @@ type Options = {
   reporters: string[];
   scope?: ReviewScope;
   details?: boolean;
+  survival?: boolean;
   cache?: AuditCache;
   progress?: AuditProgress;
 };
@@ -85,6 +85,7 @@ type Row = {
   partial: boolean;
   formatting: boolean;
   coChange: boolean;
+  directImport: boolean;
   duplicateBlocks: number | null;
   counts: Counts;
   survival: ReturnType<typeof emptySurvival>;
@@ -92,7 +93,7 @@ type Row = {
   removals: Removal[];
 };
 
-function summarize(rows: Row[]) {
+function summarize(rows: Row[], measure: boolean) {
   const counts = counters();
   const byKind = new Map<string, Kind>();
   let partial = 0,
@@ -171,7 +172,11 @@ function summarize(rows: Row[]) {
       unchanged: counts.unchanged,
       added: counts.baselinesAdded,
     },
-    coChange: { landings: coChanges, share: ratio(coChanges, rows.length) },
+    coChange: {
+      landings: coChanges,
+      share: ratio(coChanges, rows.length),
+      directImportLandings: rows.filter((r) => r.directImport).length,
+    },
     exports: {
       imported: counts.imported,
       noImporter: counts.noImporter,
@@ -180,7 +185,7 @@ function summarize(rows: Row[]) {
     },
     duplication: { added: duplicates, unknownLandings: duplicateUnknown },
     formatting: { landings: format, productAdded: formatLines },
-    survival: horizons.map((days) => {
+    survival: (measure ? horizons : []).map((days) => {
       const mature = rows.filter((r) => r.survival.mature.includes(days));
       const measured = mature.filter(
         (r) => r.survival.retained[days] !== null && r.survival.originated !== null,
@@ -205,7 +210,8 @@ function summarize(rows: Row[]) {
 export function flowCollector(repo: string, options: Options) {
   const { namespace, cache, scope, progress } = options;
   const excluded = new Set(scope?.commits);
-  const included = (path: string) => !scope || !covers(path, scope.paths);
+  const included = (path: string) =>
+    !scope || (!covers(path, scope.paths) && (!scope.included.length || covers(path, scope.included)));
   const index = new FlowSources(repo, included, namespace, cache, progress);
   const lines = new Map<string, Map<string, [number | null, number | null]>>();
   const pending = new Map<string, { path: string; name: string; row: Row }>();
@@ -233,6 +239,8 @@ export function flowCollector(repo: string, options: Options) {
     all: AuditFinding[],
     counts: Report["counts"],
     entries: ReadonlyMap<string, { after?: string }>,
+    areaOf: (path: string) => string,
+    imports: { test: string; path: string; side: "before" | "after" }[],
   ) {
     const { commit, parent, committedAt, subject, skipped } = landing;
     const incoming = weekOf(committedAt);
@@ -250,7 +258,12 @@ export function flowCollector(repo: string, options: Options) {
     lines.delete(commit);
     const files = changes.filter((f) => included(f.path));
     const missing = skipped.filter((f) => included(f.path));
-    if (excluded.has(commit) || (scope && landing.paths > 0 && !files.length && !missing.length)) return;
+    if (
+      excluded.has(commit) ||
+      (scope?.excludeMerges && landing.merge) ||
+      (scope && !files.length && !missing.length && (landing.paths > 0 || scope.included.length))
+    )
+      return;
     const findings = all.filter((f) => included(f.path));
     const moved = new Set(
       findings
@@ -263,8 +276,12 @@ export function flowCollector(repo: string, options: Options) {
         )
         .flatMap((f) => [f.path, f.output]),
     );
-    const areas = new Set(files.filter((f) => productionSource(f.path)).map((f) => packageArea(f.path)));
-    const testAreas = new Set(files.filter((f) => isTest(f.path)).map((f) => packageArea(f.path)));
+    const areas = new Set(files.filter((f) => productionSource(f.path)).map((f) => areaOf(f.path)));
+    const testAreas = new Set(files.filter((f) => isTest(f.path)).map((f) => areaOf(f.path)));
+    const weak = findings.filter(
+      (f) =>
+        f.severity === "blocking" && f.review?.confidence !== "contextual" && weakeningKinds.has(f.kind),
+    );
     const row: Row = {
       commit,
       week,
@@ -274,12 +291,11 @@ export function flowCollector(repo: string, options: Options) {
         /^(?:style|format|lint|prettier|chore\((?:format|lint|prettier)\))(?:\([^)]*\))?(?:[!: ]|$)/i.test(
           subject,
         ),
-      coChange: findings.some(
-        (f) =>
-          f.severity === "blocking" &&
-          f.review?.confidence !== "contextual" &&
-          weakeningKinds.has(f.kind) &&
-          areas.has(f.area),
+      coChange: weak.some((f) => areas.has(f.area)),
+      directImport: imports.some(
+        (link) =>
+          included(link.path) &&
+          weak.some((f) => f.path === link.test && link.side === (f.side ?? "after")),
       ),
       counts: counters(),
       duplicateBlocks,
@@ -302,7 +318,7 @@ export function flowCollector(repo: string, options: Options) {
       } else {
         c.productAdded += added;
         c.productDeleted += deleted;
-        if (!testAreas.has(packageArea(path))) c.withoutTests += added;
+        if (!testAreas.has(areaOf(path))) c.withoutTests += added;
       }
     }
     const inventory = new Map(counts.files.map((f) => [f.path, f]));
@@ -346,7 +362,10 @@ export function flowCollector(repo: string, options: Options) {
       return removed;
     };
     const removed = cache
-      ? cache.derived([namespace, "removed", commit, parent, scope?.paths, skipped], reversed)
+      ? cache.derived(
+          [namespace, "removed", commit, parent, scope?.paths, scope?.included, skipped],
+          reversed,
+        )
       : reversed();
     if (options.details !== false) row.removals = removed;
     for (const { kind } of removed) {
@@ -365,9 +384,22 @@ export function flowCollector(repo: string, options: Options) {
         row.byKind.set(f.kind, k);
       }
     }
-    const selected = new Map(rows.filter((r) => !r.formatting).map((r) => [r.commit, r.survival]));
-    const coverage = lineSurvival(repo, tip, revisions, selected, included, namespace, cache, progress);
-    const rework = horizons.map((days) => {
+    const measure = options.survival !== false;
+    // Skipping survival must avoid the follow-up history and every blame
+    // request, including on warm runs. Missing measurements are not zeros.
+    const coverage = measure
+      ? lineSurvival(
+          repo,
+          tip,
+          revisions,
+          new Map(rows.filter((r) => !r.formatting).map((r) => [r.commit, r.survival])),
+          included,
+          namespace,
+          cache,
+          progress,
+        )
+      : { through: null, files: null, unavailable: null, clockReversals: null };
+    const rework = (measure ? horizons : []).map((days) => {
       const inputs = commits.flatMap((commit) => {
         const entry = observations.get(commit.commit);
         if (!entry || entry.row.partial) return [];
@@ -409,23 +441,24 @@ export function flowCollector(repo: string, options: Options) {
     });
     return {
       version: 1,
+      survivalStatus: measure ? ("enabled" as const) : ("not-measured" as const),
       coverage: { ...coverage, gaps, peakMissingSources: peakMissing, filtered: !!scope },
-      overall: summarize(rows),
+      overall: summarize(rows, measure),
       weekly: [...Map.groupBy(rows, (r) => r.week)]
         .sort(([a], [b]) => a.localeCompare(b))
         .map(([week, group]) => ({
           week,
-          ...summarize(group),
+          ...summarize(group, measure),
           factories: [...Map.groupBy(group, (r) => r.factory)]
             .sort(([a], [b]) => (a ?? "").localeCompare(b ?? ""))
-            .map(([factory, bucket]) => ({ factory, ...summarize(bucket) })),
+            .map(([factory, bucket]) => ({ factory, ...summarize(bucket, measure) })),
         })),
       rework,
       landings:
         options.details === false
           ? []
           : rows.map((r) => ({
-              ...summarize([r]),
+              ...summarize([r], measure),
               commit: r.commit,
               week: r.week,
               factory: r.factory,

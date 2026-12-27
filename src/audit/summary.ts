@@ -74,6 +74,7 @@ export function summaryReport(report: AuditReport) {
     },
     flow: flow && {
       version: flow.version,
+      survivalStatus: flow.survivalStatus,
       coverage: flow.coverage,
       overall: flow.overall,
       weekly: flow.weekly,
