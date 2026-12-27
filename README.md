@@ -20,6 +20,15 @@ Pull requests into Unslop’s `main` branch must pass [Unslop change check](.git
 
 A separate [Tests](.github/workflows/tests.yml) workflow runs the format check, lint and test suite on the proposed change merged into its base. It runs proposed code, so it has read-only access and shares nothing with the trusted checker.
 
+## Find landed changes that are likely to need a follow-up
+
+[Unslop risk](docs/risk.md) ranks recent changes by how likely they are to need a fix or a revert later. It compares each change with the 512 before it, using Git history alone, and lists the ones that stand out. In 222 public projects it listed 8% of the merged pull requests, and those held 23% of the reported failures. The list is advisory.
+
+~~~sh
+npm run build
+node dist/src/cli.js risk --repo /path/to/project --since 7d
+~~~
+
 ## Discover issues without a model
 
 Run [Unslop discovery](docs/discovery.md) at a Git commit. It learns patterns, follows context across calls and generates differential, property, metamorphic and state checks. The default invocation analyzes source and plans examples. On a trusted checkout, add `--execute` to run isolated function examples.
